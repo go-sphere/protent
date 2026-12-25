@@ -45,6 +45,21 @@ err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 admins, err = client.Admin.Raw(ctx, "SELECT * FROM admins WHERE id % 2 = ?", 0)
 ```
 
+For joins and reports, `QueryAs` reads the result into any message, a table or
+not. The query is built or written by hand:
+
+```go
+rows, err := protent.QueryAs[shopv1.CategorySales](ctx, client, sql.Expr(`
+	SELECT c.name AS category_name, SUM(i.price * i.quantity) AS amount
+	FROM order_items i
+	JOIN products p ON p.id = i.product_id
+	JOIN categories c ON c.id = p.category_id
+	GROUP BY c.name`))
+```
+
+[examples/shop](examples/shop) is a project with 17 tables, which shows every
+option, common services, and reports with joins.
+
 ## Generating the client
 
 ```yaml
@@ -85,6 +100,7 @@ one you use, such as `github.com/go-sql-driver/mysql` or `modernc.org/sqlite`.
 - SQLite: `Migrate` needs foreign keys to be on, with `_pragma=foreign_keys(1)`
   for `modernc.org/sqlite`. Changing a column rebuilds the table, so make a
   backup before an upgrade.
+- SQLite has no integers from 2^63 on: writing such a `uint64` fails.
 
 `Migrate` also takes over a database that ent created. Rows keep their values,
 with these changes:
@@ -123,17 +139,18 @@ with these changes:
 | `proto/sphere/protent` | The options |
 | `sphere/protent` | Their Go code, package `protentpb` |
 | `cmd/protoc-gen-protent`, `internal/plugin` | The generator |
-| `.` | What services use next to the generated client: options, aggregates, sorting by name, errors, transactions, `Migrate`, `RedactDeep` |
+| `.` | What services use next to the generated client: options, aggregates, sorting by name, `QueryAs`, errors, transactions, `Migrate`, `RedactDeep` |
 | `runtime` | The builders behind the generated client. Only generated code should call its functions |
 | `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh`; do not edit |
 | `internal/example` | Example tables, the client generated from them, and the contract tests. A module of its own, because it needs database drivers and ent |
+| `examples/shop` | An example project, also a module of its own |
 
 ## Development
 
 ```sh
 make check           # dependencies, lint, and the tests on SQLite
-make test-databases  # the contract tests on MySQL 8.4, MySQL 8.0 and MariaDB; needs Docker
-make generate        # Go code of the protos and the example clients; publishes nothing
+make test-databases  # the tests of the examples on MySQL 8.4, MySQL 8.0 and MariaDB; needs Docker
+make generate        # Go code of the protos and the examples; publishes nothing
 make sync-ent ENT_VERSION=latest  # move ent/ to another version of ent
 ```
 
@@ -146,6 +163,6 @@ the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
 `ent/` out. After `make sync-ent`, run `make check` and `make test-databases`.
 `make check` also fails if `ent/` was edited by hand.
 
-To run the contract tests on a server of your own, set
+To run the tests of the examples on a server of your own, set
 `PROTENT_TEST_MYSQL='user:password@tcp(host:3306)/'`. Every test creates and drops
 its own database.

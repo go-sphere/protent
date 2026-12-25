@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/internal/example/db/admin"
 	"github.com/go-sphere/protent/internal/example/db/smsoutbox"
 	"github.com/go-sphere/protent/internal/example/dbpb"
@@ -59,6 +60,8 @@ func TestLessCommonColumns(t *testing.T) {
 	want.Id, want.SentAt, want.SeenAt, want.Trace = created.Id, created.SentAt, created.SeenAt, "trace"
 	equal(t, "Save", created, want)
 	equal(t, "Get", must[*other.SMSOutbox](t)(client.SMSOutbox.Get(ctx, created.Id)), want)
+	rows := must[[]*other.SMSOutbox](t)(protent.QueryAs[other.SMSOutbox](ctx, client, sql.Expr("SELECT * FROM sms_outboxes")))
+	equal(t, "QueryAs", rows[0], want)
 
 	// Predicates between tables of two proto packages, and a custom column
 	// name of the primary key.

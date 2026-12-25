@@ -1,0 +1,18 @@
+version: v2
+clean: true
+# buf.yaml is that of the repository, which also has the module of the options.
+# A project of its own has a buf.yaml with that module in its deps.
+inputs:
+  - directory: proto
+plugins:
+  - local: protoc-gen-go
+    out: api
+    opt: module=github.com/go-sphere/protent/examples/shop/api
+  - local: ["go", "tool", "protoc-gen-protent"]
+    out: internal/db
+    strategy: all
+    opt:
+      - import_path=github.com/go-sphere/protent/examples/shop/internal/db
+      - func.next_id=github.com/go-sphere/protent/examples/shop/internal/id;Next
+      - func.order_no=github.com/go-sphere/protent/examples/shop/internal/id;OrderNo
+      - func.session_id=github.com/go-sphere/protent/examples/shop/internal/id;Session

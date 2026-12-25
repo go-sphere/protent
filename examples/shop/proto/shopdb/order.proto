@@ -1,0 +1,254 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package shopdb;
+
+import "google/protobuf/timestamp.proto";
+import "shopdb/account.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/examples/shop/api/shopdb";
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_PENDING = 1 [(sphere.protent.enum_string) = "pending"];
+  ORDER_STATUS_PAID = 2 [(sphere.protent.enum_string) = "paid"];
+  ORDER_STATUS_COMPLETED = 3 [(sphere.protent.enum_string) = "completed"];
+  ORDER_STATUS_CANCELLED = 4 [(sphere.protent.enum_string) = "cancelled"];
+}
+
+message Order {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "user_id",
+          "status",
+          "created_at"
+        ]
+      },
+      {
+        fields: [
+          "status",
+          "created_at"
+        ]
+      }
+    ]
+  };
+
+  int64 id = 1 [(sphere.protent.column) = {default_func: "next_id"}];
+  string order_no = 2 [(sphere.protent.column) = {
+    default_func: "order_no"
+    unique: true
+    immutable: true
+    size: 40
+  }];
+  int64 user_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    references: "shopdb.User"
+  }];
+  OrderStatus status = 4 [(sphere.protent.column) = {default: "ORDER_STATUS_PENDING"}];
+  int64 goods_amount = 5;
+  int64 discount = 6;
+  int64 total_amount = 7;
+  optional int64 coupon_id = 8 [(sphere.protent.column) = {references: "shopdb.Coupon"}];
+  // ship_to is a copy: later changes of the address do not affect the order.
+  Address ship_to = 9 [(sphere.protent.column) = {immutable: true}];
+  string remark = 10;
+  google.protobuf.Timestamp paid_at = 11;
+  google.protobuf.Timestamp closed_at = 12;
+  int64 created_at = 13 [(sphere.protent.column) = {
+    auto_time: AUTO_TIME_CREATE
+    time_unit: TIME_UNIT_MILLI
+  }];
+  int64 updated_at = 14 [(sphere.protent.column) = {
+    auto_time: AUTO_TIME_UPDATE
+    time_unit: TIME_UNIT_MILLI
+  }];
+
+  repeated OrderItem items = 20 [(sphere.protent.column) = {ignore: true}];
+}
+
+message OrderItem {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "order_id",
+          "sku_id"
+        ]
+        unique: true
+      },
+      {
+        fields: ["product_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 order_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Order"
+  }];
+  int64 product_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Product"
+  }];
+  int64 sku_id = 4 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Sku"
+  }];
+  // The title, the specs and the price are those of the day of the order.
+  string title = 5 [(sphere.protent.column) = {immutable: true}];
+  map<string, string> specs = 6 [(sphere.protent.column) = {immutable: true}];
+  int64 price = 7 [(sphere.protent.column) = {immutable: true}];
+  uint32 quantity = 8 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+  }];
+}
+
+enum PaymentProvider {
+  PAYMENT_PROVIDER_UNSPECIFIED = 0;
+  PAYMENT_PROVIDER_WECHAT = 1;
+  PAYMENT_PROVIDER_ALIPAY = 2;
+  PAYMENT_PROVIDER_CARD = 3;
+}
+
+message PaymentEvent {
+  string name = 1;
+  google.protobuf.Timestamp at = 2;
+}
+
+message Payment {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        // A provider reports a payment more than once.
+        fields: [
+          "provider",
+          "trade_no"
+        ]
+        unique: true
+        name: "payment_trade"
+      },
+      {
+        fields: ["order_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 order_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Order"
+  }];
+  PaymentProvider provider = 3 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+  }];
+  string trade_no = 4 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    size: 64
+  }];
+  int64 amount = 5 [(sphere.protent.column) = {immutable: true}];
+  // payload is the notification as it was received.
+  bytes payload = 6 [(sphere.protent.column) = {
+    sensitive: true
+    size: 65535
+  }];
+  repeated PaymentEvent events = 7;
+}
+
+enum CouponKind {
+  COUPON_KIND_UNSPECIFIED = 0;
+  // COUPON_KIND_AMOUNT takes value cents off.
+  COUPON_KIND_AMOUNT = 1;
+  // COUPON_KIND_PERCENT takes value percent off.
+  COUPON_KIND_PERCENT = 2;
+}
+
+message Coupon {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+  string code = 2 [(sphere.protent.column) = {
+    unique: true
+    required: true
+    size: 32
+  }];
+  CouponKind kind = 3 [(sphere.protent.column) = {required: true}];
+  int64 value = 4 [(sphere.protent.column) = {required: true}];
+  int64 min_amount = 5;
+  // quota is how many users can claim it, and claimed how many did.
+  uint32 quota = 6;
+  uint32 claimed = 7;
+  google.protobuf.Timestamp starts_at = 8;
+  google.protobuf.Timestamp ends_at = 9;
+}
+
+// UserCoupon is a coupon that a user claimed.
+message UserCoupon {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "user_id",
+          "coupon_id"
+        ]
+        unique: true
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 user_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.User"
+  }];
+  int64 coupon_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Coupon"
+  }];
+  // order_id is NULL until the coupon is used.
+  optional int64 order_id = 4 [(sphere.protent.column) = {references: "shopdb.Order"}];
+}
+
+enum StockReason {
+  STOCK_REASON_UNSPECIFIED = 0;
+  STOCK_REASON_IMPORT = 1;
+  STOCK_REASON_ORDER = 2;
+  STOCK_REASON_CANCEL = 3;
+}
+
+// StockLog has one row for each change of a stock.
+message StockLog {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: ["sku_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 sku_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Sku"
+  }];
+  sint32 delta = 3 [(sphere.protent.column) = {immutable: true}];
+  StockReason reason = 4 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+  }];
+  optional int64 order_id = 5 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Order"
+  }];
+  int64 created_at = 6 [(sphere.protent.column) = {
+    auto_time: AUTO_TIME_CREATE
+    time_unit: TIME_UNIT_SECOND
+  }];
+}

@@ -1,5 +1,8 @@
 version: v2
 clean: false
+inputs:
+  - directory: proto
+  - directory: internal/example/proto
 managed:
   enabled: true
 plugins:

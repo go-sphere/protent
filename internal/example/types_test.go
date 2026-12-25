@@ -1,6 +1,7 @@
 package example_test
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/internal/example/db/sample"
 	"github.com/go-sphere/protent/internal/example/dbpb"
 )
@@ -80,6 +82,15 @@ func TestRoundTrip(t *testing.T) {
 			// A statement without arguments uses the text protocol of MySQL.
 			all := must[[]*dbpb.Sample](t)(client.Sample.Query().Order(sample.ById()).All(t.Context()))
 			equal(t, "All", all[len(all)-1], want)
+
+			// Both protocols again, for messages that are not known to be tables.
+			for op, query := range map[string]sql.Querier{
+				"QueryAs":                sql.Select("*").From(sql.Table(sample.Table)).Where(sql.EQ(sample.FieldId, want.Id)),
+				"QueryAs, text protocol": sql.Expr(fmt.Sprintf("SELECT * FROM samples WHERE id = %d", want.Id)),
+			} {
+				rows := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](t.Context(), client, query))
+				equal(t, op, rows[0], want)
+			}
 
 			updated := must[*dbpb.Sample](t)(client.Sample.UpdateOneID(created.Id).SetSample(want).SetUpdatedAt(want.UpdatedAt).Save(t.Context()))
 			equal(t, "UpdateOneID", updated, want)

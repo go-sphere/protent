@@ -1,0 +1,222 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package shopdb;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/examples/shop/api/shopdb";
+
+// Category is a tree: the parent_id of a root is 0.
+message Category {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "parent_id",
+          "sort"
+        ]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 parent_id = 2 [(sphere.protent.column) = {references: "shopdb.Category"}];
+  string name = 3 [(sphere.protent.column) = {
+    required: true
+    size: 50
+  }];
+  string slug = 4 [(sphere.protent.column) = {
+    unique: true
+    required: true
+    size: 80
+  }];
+  int32 sort = 5;
+}
+
+message Tag {
+  option (sphere.protent.table) = {};
+
+  uint32 id = 1;
+  string name = 2 [(sphere.protent.column) = {
+    unique: true
+    required: true
+    size: 50
+  }];
+}
+
+enum ProductStatus {
+  PRODUCT_STATUS_UNSPECIFIED = 0;
+  PRODUCT_STATUS_DRAFT = 1 [(sphere.protent.enum_string) = "draft"];
+  PRODUCT_STATUS_ON_SALE = 2 [(sphere.protent.enum_string) = "on_sale"];
+  PRODUCT_STATUS_OFF_SALE = 3 [(sphere.protent.enum_string) = "off_sale"];
+}
+
+message Product {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "category_id",
+          "status",
+          "created_at"
+        ]
+        name: "product_listing"
+      }
+    ]
+  };
+
+  int64 id = 1 [(sphere.protent.column) = {default_func: "next_id"}];
+  int64 category_id = 2 [(sphere.protent.column) = {references: "shopdb.Category"}];
+  string title = 3 [(sphere.protent.column) = {
+    required: true
+    size: 200
+  }];
+  string slug = 4 [(sphere.protent.column) = {
+    unique: true
+    required: true
+    size: 120
+  }];
+  string description = 5 [(sphere.protent.column) = {text: true}];
+  ProductStatus status = 6 [(sphere.protent.column) = {default: "PRODUCT_STATUS_DRAFT"}];
+  repeated string images = 7;
+  map<string, string> attributes = 8;
+  repeated Faq faqs = 9;
+  // extra holds what an integration sends, in any shape.
+  google.protobuf.Struct extra = 10;
+  // rating is the average score of the reviews, or NULL without any.
+  optional double rating = 11;
+  uint32 review_count = 12;
+  uint64 views = 13;
+  // min_price is the lowest price of the SKUs, for sorting.
+  int64 min_price = 14;
+  // deleted_at marks a deleted product, which orders still refer to.
+  google.protobuf.Timestamp deleted_at = 15;
+  google.protobuf.Timestamp created_at = 16 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  google.protobuf.Timestamp updated_at = 17 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
+
+  // The service fills these in from other tables.
+  Category category = 20 [(sphere.protent.column) = {ignore: true}];
+  repeated Sku skus = 21 [(sphere.protent.column) = {ignore: true}];
+  repeated Tag tags = 22 [(sphere.protent.column) = {ignore: true}];
+}
+
+message Faq {
+  string question = 1;
+  string answer = 2;
+}
+
+// ProductTag joins products and tags, which are many-to-many.
+message ProductTag {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "product_id",
+          "tag_id"
+        ]
+        unique: true
+      },
+      {
+        fields: ["tag_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 product_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Product"
+  }];
+  uint32 tag_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Tag"
+  }];
+  int32 position = 4;
+}
+
+// Sku is one variant of a product.
+message Sku {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "product_id",
+          "price"
+        ]
+      }
+    ]
+  };
+
+  int64 id = 1 [(sphere.protent.column) = {default_func: "next_id"}];
+  int64 product_id = 2 [(sphere.protent.column) = {references: "shopdb.Product"}];
+  string code = 3 [(sphere.protent.column) = {
+    name: "sku_code"
+    unique: true
+    required: true
+    size: 64
+  }];
+  map<string, string> specs = 4;
+  // price is in cents, like every amount.
+  int64 price = 5 [(sphere.protent.column) = {required: true}];
+  // cost is not for customers.
+  int64 cost = 6 [(sphere.protent.column) = {sensitive: true}];
+  int64 stock = 7;
+  // weight is in kilograms.
+  double weight = 8 [(sphere.protent.column) = {
+    default: "0.1"
+    sql_type: {
+      key: "mysql"
+      value: "decimal(10,3)"
+    }
+    sql_type: {
+      key: "sqlite3"
+      value: "real"
+    }
+  }];
+  // spec_hash finds the variant with given specs. It is signed, because SQLite
+  // has no integers from 2^63 on.
+  sfixed64 spec_hash = 9;
+  // version counts the changes, for optimistic locks.
+  int64 version = 10 [(sphere.protent.column) = {default: "1"}];
+  bool enabled = 11 [(sphere.protent.column) = {default: "true"}];
+  int64 updated_at = 12 [(sphere.protent.column) = {
+    auto_time: AUTO_TIME_UPDATE
+    time_unit: TIME_UNIT_MILLI
+  }];
+}
+
+message Review {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "product_id",
+          "score"
+        ]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 order_item_id = 2 [(sphere.protent.column) = {
+    unique: true
+    immutable: true
+    references: "shopdb.OrderItem"
+  }];
+  int64 product_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Product"
+  }];
+  int64 user_id = 4 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.User"
+  }];
+  int32 score = 5 [(sphere.protent.column) = {required: true}];
+  string content = 6 [(sphere.protent.column) = {text: true}];
+  optional string reply = 7 [(sphere.protent.column) = {text: true}];
+  map<int64, bool> votes = 8;
+  google.protobuf.Timestamp created_at = 9 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+}

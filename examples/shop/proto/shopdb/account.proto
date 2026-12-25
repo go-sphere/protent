@@ -1,0 +1,141 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package shopdb;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/examples/shop/api/shopdb";
+
+// Role is stored as a number.
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_CUSTOMER = 1;
+  ROLE_STAFF = 2;
+  ROLE_ADMIN = 3;
+}
+
+// UserStatus is stored as a string.
+enum UserStatus {
+  USER_STATUS_UNSPECIFIED = 0;
+  USER_STATUS_ACTIVE = 1 [(sphere.protent.enum_string) = "active"];
+  USER_STATUS_BLOCKED = 2 [(sphere.protent.enum_string) = "blocked"];
+}
+
+// User is a customer or a member of the staff.
+message User {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "status",
+          "created_at"
+        ]
+      }
+    ]
+  };
+
+  // Profile has no table option, so it is stored as JSON in its column.
+  message Profile {
+    string real_name = 1;
+    // id_card is inside of a JSON column. RedactDeep clears it there.
+    string id_card = 2 [(sphere.protent.column) = {sensitive: true}];
+    google.protobuf.Timestamp birthday = 3;
+    repeated string interests = 4;
+  }
+
+  int64 id = 1 [(sphere.protent.column) = {default_func: "next_id"}];
+  string email = 2 [(sphere.protent.column) = {
+    unique: true
+    required: true
+    size: 191
+  }];
+  // phone is NULL if it is unknown: several users can have none.
+  optional string phone = 3 [(sphere.protent.column) = {
+    unique: true
+    size: 20
+  }];
+  // password is a hash.
+  string password = 4 [(sphere.protent.column) = {
+    sensitive: true
+    required: true
+    size: 100
+  }];
+  string nickname = 5 [(sphere.protent.column) = {
+    default: "guest"
+    size: 50
+  }];
+  Role role = 6 [(sphere.protent.column) = {default: "ROLE_CUSTOMER"}];
+  UserStatus status = 7 [(sphere.protent.column) = {default: "USER_STATUS_ACTIVE"}];
+  // balance is in cents and negative if the user owes money.
+  sint64 balance = 8;
+  repeated string labels = 9;
+  Profile profile = 10;
+  optional int64 inviter_id = 11 [(sphere.protent.column) = {references: "shopdb.User"}];
+  google.protobuf.Timestamp last_login_at = 12;
+  google.protobuf.Timestamp created_at = 13 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  google.protobuf.Timestamp updated_at = 14 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
+
+  // addresses is not a column. The service fills it in.
+  repeated Address addresses = 20 [(sphere.protent.column) = {ignore: true}];
+}
+
+// Session is a login. Its key is a string.
+message Session {
+  option (sphere.protent.table) = {name: "user_sessions"};
+
+  string id = 1 [(sphere.protent.column) = {
+    default_func: "session_id"
+    size: 32
+  }];
+  int64 user_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    references: "shopdb.User"
+  }];
+  string token_hash = 3 [(sphere.protent.column) = {
+    unique: true
+    immutable: true
+    sensitive: true
+    required: true
+    size: 64
+  }];
+  fixed32 client_ipv4 = 4 [(sphere.protent.column) = {
+    name: "ip"
+    immutable: true
+  }];
+  google.protobuf.Timestamp expires_at = 5 [(sphere.protent.column) = {immutable: true}];
+  google.protobuf.Timestamp revoked_at = 6;
+  int64 created_at = 7 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+
+  // The members of a oneof cannot be columns.
+  oneof client {
+    string app_version = 10 [(sphere.protent.column) = {ignore: true}];
+    string browser = 11 [(sphere.protent.column) = {ignore: true}];
+  }
+}
+
+// Address is a table, and orders also keep a copy of it as JSON.
+message Address {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: ["user_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 user_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.User"
+  }];
+  string receiver = 3 [(sphere.protent.column) = {required: true}];
+  string phone = 4 [(sphere.protent.column) = {size: 20}];
+  string city = 5 [(sphere.protent.column) = {size: 50}];
+  string street = 6 [(sphere.protent.column) = {text: true}];
+  double latitude = 7;
+  double longitude = 8;
+  bool is_default = 9;
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the contract tests on every supported server database. Each one runs in
-# a container that is removed at the end; the data lives in memory.
+# Runs the tests of the examples on every supported server database. Each one
+# runs in a container that is removed at the end; the data lives in memory.
 # Extra arguments go to go test: scripts/test-databases.sh -run TestUpsert
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -38,7 +38,9 @@ for image in mysql:8.4 mysql:8.0 mariadb:11.4; do
 
 	address="$(docker port "$container" 3306/tcp)"
 	echo "== $image"
-	GOWORK=off PROTENT_TEST_MYSQL="root:protent@tcp($address)/" \
-		go -C internal/example test -count=1 "$@" . || failed=1
+	for dir in internal/example examples/shop; do
+		GOWORK=off PROTENT_TEST_MYSQL="root:protent@tcp($address)/" \
+			go -C "$dir" test -count=1 "$@" ./... | grep -v 'no test files' || failed=1
+	done
 done
 exit "$failed"

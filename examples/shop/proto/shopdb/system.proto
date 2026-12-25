@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package shopdb;
+
+import "google/protobuf/struct.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/examples/shop/api/shopdb";
+
+// Setting is a key and a value.
+message Setting {
+  option (sphere.protent.table) = {};
+
+  string id = 1 [(sphere.protent.column) = {
+    required: true
+    size: 64
+  }];
+  bytes value = 2;
+  float weight = 3 [(sphere.protent.column) = {default: "0.5"}];
+}
+
+// DailySales sums up the sales of a product on one day.
+message DailySales {
+  option (sphere.protent.table) = {
+    name: "daily_sales"
+    indexes: [
+      {
+        fields: [
+          "day",
+          "product_id"
+        ]
+        unique: true
+      }
+    ]
+  };
+
+  int64 id = 1;
+  // day is in the form 2006-01-02.
+  string day = 2 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    size: 10
+  }];
+  int64 product_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Product"
+  }];
+  int64 quantity = 4;
+  int64 amount = 5;
+}
+
+message AuditLog {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: ["actor_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  // actor_id is NULL for jobs.
+  optional int64 actor_id = 2 [(sphere.protent.column) = {references: "shopdb.User"}];
+  string action = 3 [(sphere.protent.column) = {
+    required: true
+    size: 64
+  }];
+  google.protobuf.Struct detail = 4;
+  int64 created_at = 5 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+}

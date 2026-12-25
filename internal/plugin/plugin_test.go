@@ -21,9 +21,8 @@ import (
 )
 
 const (
-	repo    = "../.."
-	example = "internal/example"
-	module  = "github.com/go-sphere/protent/"
+	repo   = "../.."
+	module = "github.com/go-sphere/protent/"
 )
 
 // compile returns the descriptors of the protos in a buf workspace.
@@ -68,21 +67,31 @@ func generate(t *testing.T, files []*descriptorpb.FileDescriptorProto, prefix st
 	return out, res.GetError()
 }
 
-// TestExample compares the output with the client in internal/example/db, whose
-// behaviour the contract tests there check. "make generate" updates it.
-func TestExample(t *testing.T) {
-	files := compile(t, repo)
-	params := []string{
-		"import_path=" + module + example + "/db",
-		"func.nextid=" + module + example + "/nextid;Next",
-		"func.trace_id=" + module + example + "/nextid;Trace",
-	}
+// TestExamples compares the output with the clients of the examples, whose tests
+// check the behaviour. "make generate" updates them.
+func TestExamples(t *testing.T) {
+	t.Run("contract tests", func(t *testing.T) {
+		testExample(t, "internal/example", "db",
+			"func.nextid="+module+"internal/example/nextid;Next",
+			"func.trace_id="+module+"internal/example/nextid;Trace")
+	})
+	t.Run("shop", func(t *testing.T) {
+		testExample(t, "examples/shop", "internal/db",
+			"func.next_id="+module+"examples/shop/internal/id;Next",
+			"func.order_no="+module+"examples/shop/internal/id;OrderNo",
+			"func.session_id="+module+"examples/shop/internal/id;Session")
+	})
+}
+
+func testExample(t *testing.T, example, db string, params ...string) {
+	files := compile(t, filepath.Join(repo, example, "proto"))
+	params = append(params, "import_path="+module+example+"/"+db)
 	got, msg := generate(t, files, "", params...)
 	if msg != "" {
 		t.Fatal(msg)
 	}
 	want := make(map[string]string)
-	root := os.DirFS(filepath.Join(repo, example, "db"))
+	root := os.DirFS(filepath.Join(repo, example, db))
 	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err

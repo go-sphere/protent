@@ -5,8 +5,11 @@ import (
 	stdsql "database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect/sql"
@@ -253,6 +256,55 @@ func TestQuery(t *testing.T) {
 			t.Errorf("QueryContext counted %d", n)
 		}
 	})
+}
+
+func TestQueryAs(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	at := timestamppb.New(time.Date(2026, 1, 2, 3, 4, 5, 600000000, time.UTC))
+	first := client.Sample.Create().SetCode("a").SetStatus(dbpb.Status_STATUS_PAID).SetAt(at)
+	if err := client.Sample.CreateBulk(first, client.Sample.Create().SetCode("b")).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// SQLite returns the aggregate of a time as text. A field with ignore can
+	// take a value that is computed.
+	s := sql.Expr("SELECT MAX(at) AS at, MAX(status) AS status, 'x' AS computed, NULL AS i64 FROM samples")
+	got := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client, s))
+	equal(t, "QueryAs", got[0], &dbpb.Sample{At: at, Status: dbpb.Status_STATUS_PAID, Computed: "x"})
+
+	none := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client, sql.Expr("SELECT id FROM samples WHERE id < ?", 0)))
+	if none == nil || len(none) != 0 {
+		t.Errorf("no rows: %v", none)
+	}
+	err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+		if err := tx.Sample.Create().SetCode("c").Exec(ctx); err != nil {
+			return err
+		}
+		if rows := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, tx, sql.Expr("SELECT id FROM samples"))); len(rows) != 3 {
+			t.Errorf("%d rows in the transaction", len(rows))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
+	}
+
+	for name, tt := range map[string]struct {
+		query sql.Querier
+		want  string
+	}{
+		"unknown column": {sql.Expr("SELECT 1 AS nope"), `column "nope"`},
+		"unknown enum":   {sql.Expr("SELECT 'lost' AS status"), `"lost" is not a stored value of dbpb.Status`},
+		"overflow":       {sql.Expr("SELECT 3000000000 AS i32"), "i32"},
+		"not a time":     {sql.Expr("SELECT 'soon' AS at"), `"soon" is not a time`},
+		"invalid SQL":    {sql.Expr("SELECT FROM"), "dbpb.Sample"},
+		"selector error": {sql.Select("id").From(sql.Table(sample.Table)).Where(sql.P(func(b *sql.Builder) { b.AddError(errors.New("broken")) })), "broken"},
+	} {
+		if _, err := protent.QueryAs[dbpb.Sample](ctx, client, tt.query); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }
 
 func TestLock(t *testing.T) {

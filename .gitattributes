@@ -9,3 +9,4 @@ Makefile linguist-detectable=false
 /internal/example/db/** linguist-generated=true
 /internal/example/entdb/** linguist-generated=true
 /internal/example/entdb/schema/** linguist-generated=false
+/examples/shop/internal/db/** linguist-generated=true
