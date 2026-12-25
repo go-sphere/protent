@@ -10,9 +10,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/go-sphere/orm"
-	"github.com/go-sphere/orm/internal/example/db/sample"
-	"github.com/go-sphere/orm/internal/example/dbpb"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/internal/example/db/sample"
+	"github.com/go-sphere/protent/internal/example/dbpb"
 )
 
 func fullSample(t testing.TB) *dbpb.Sample {
@@ -133,7 +133,7 @@ func TestTimestampIsCutToMicroseconds(t *testing.T) {
 		}
 	}
 	_, err := client.Sample.Create().SetCode("b").SetAt(&timestamppb.Timestamp{Nanos: -1}).Save(t.Context())
-	if !orm.IsValidationError(err) {
+	if !protent.IsValidationError(err) {
 		t.Errorf("invalid timestamp: %v", err)
 	}
 }
@@ -173,7 +173,7 @@ func TestEnumString(t *testing.T) {
 		Status string
 		Count  int
 	}
-	err := client.Sample.Query().Order(sample.ByStatus()).GroupBy(sample.FieldStatus).Aggregate(orm.Count()).Scan(ctx, &groups)
+	err := client.Sample.Query().Order(sample.ByStatus()).GroupBy(sample.FieldStatus).Aggregate(protent.Count()).Scan(ctx, &groups)
 	if groups = rows(groups, err); len(groups) != 2 || groups[0].Status != "" || groups[1].Status != "paid" {
 		t.Errorf("stored strings: %+v", groups)
 	}
@@ -191,7 +191,7 @@ func TestEnumString(t *testing.T) {
 			t.Errorf("%s: ids %v, want [%d]", name, tt.got, tt.want)
 		}
 	}
-	if err := client.Sample.UpdateOneID(paid.Id).SetStatus(77).Exec(ctx); !orm.IsValidationError(err) {
+	if err := client.Sample.UpdateOneID(paid.Id).SetStatus(77).Exec(ctx); !protent.IsValidationError(err) {
 		t.Errorf("writing an unknown number: %v", err)
 	}
 	if _, err := client.ExecContext(ctx, "UPDATE samples SET status = 'refunded' WHERE code = 'a'"); err != nil {

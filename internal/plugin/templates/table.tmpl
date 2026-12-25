@@ -2,9 +2,9 @@
 {{- $n := $t.GoName}}{{$l := lower $n}}{{$adders := adders $t -}}
 package {{.Package}}
 
-var {{$l}}Table = {{orm "NewTable"}}({{in $t "Table"}}, func(m *{{$m}}) *{{$k}} { return &m.{{$t.Key.Field.GoName}} },
+var {{$l}}Table = {{runtime "NewTable"}}({{in $t "Table"}}, func(m *{{$m}}) *{{$k}} { return &m.{{$t.Key.Field.GoName}} },
 {{- range $t.Columns}}
-	&{{orm "Column"}}[{{$m}}]{
+	&{{runtime "Column"}}[{{$m}}]{
 		Name: {{in $t (printf "Field%s" .Field.GoName)}},
 		Codec: {{codec .}},
 {{- if .Opts.GetImmutable}}
@@ -33,15 +33,15 @@ var {{$l}}Table = {{orm "NewTable"}}({{in $t "Table"}}, func(m *{{$m}}) *{{$k}} 
 )
 
 type (
-	{{$l}}Client = {{orm "TableClient"}}[{{$m}}, {{$p}}, {{$k}}]
-	{{$l}}Create = {{orm "Create"}}[{{$m}}, {{$k}}]
-	{{$l}}Update = {{orm "Update"}}[{{$m}}, {{$p}}, {{$k}}]
-	{{$l}}UpdateOne = {{orm "UpdateOne"}}[{{$m}}, {{$p}}, {{$k}}]
-	{{$l}}Upsert = {{orm "Upsert"}}[{{$m}}, {{$k}}]
+	{{$l}}Client = {{runtime "TableClient"}}[{{$m}}, {{$p}}, {{$k}}]
+	{{$l}}Create = {{runtime "Create"}}[{{$m}}, {{$k}}]
+	{{$l}}Update = {{runtime "Update"}}[{{$m}}, {{$p}}, {{$k}}]
+	{{$l}}UpdateOne = {{runtime "UpdateOne"}}[{{$m}}, {{$p}}, {{$k}}]
+	{{$l}}Upsert = {{runtime "Upsert"}}[{{$m}}, {{$k}}]
 )
 
 // {{$n}}Query builds a query on {{$t.Name}}.
-type {{$n}}Query = {{orm "Query"}}[{{$m}}, {{$p}}, {{$k}}]
+type {{$n}}Query = {{runtime "Query"}}[{{$m}}, {{$p}}, {{$k}}]
 
 // {{$n}}Client reads and writes {{$t.Name}}.
 {{- with doc $t.Msg.Comments}}
@@ -54,28 +54,28 @@ type {{$n}}Client struct {
 }
 
 func new{{$n}}Client(drv {{dialect "Driver"}}) *{{$n}}Client {
-	return &{{$n}}Client{ {{- $l}}Client: {{orm "NewTableClient"}}[{{$m}}, {{$p}}](drv, {{$l}}Table), drv: drv}
+	return &{{$n}}Client{ {{- $l}}Client: {{runtime "NewTableClient"}}[{{$m}}, {{$p}}](drv, {{$l}}Table), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *{{$n}}Client) Create() *{{$n}}Create {
-	b := &{{$n}}Create{ {{- $l}}Create: {{orm "NewCreate"}}(c.drv, {{$l}}Table)}
+	b := &{{$n}}Create{ {{- $l}}Create: {{runtime "NewCreate"}}(c.drv, {{$l}}Table)}
 	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}Create]{b.Mutation(), b}
 	return b
 }
 
 // CreateBulk inserts the rows of several builders with one statement.
-func (c *{{$n}}Client) CreateBulk(builders ...*{{$n}}Create) *{{orm "CreateBulk"}}[{{$m}}, {{$k}}] {
-	creates := make([]*{{orm "Create"}}[{{$m}}, {{$k}}], len(builders))
+func (c *{{$n}}Client) CreateBulk(builders ...*{{$n}}Create) *{{runtime "CreateBulk"}}[{{$m}}, {{$k}}] {
+	creates := make([]*{{runtime "Create"}}[{{$m}}, {{$k}}], len(builders))
 	for i, b := range builders {
 		creates[i] = b.{{$l}}Create
 	}
-	return {{orm "NewCreateBulk"}}(c.drv, {{$l}}Table, creates)
+	return {{runtime "NewCreateBulk"}}(c.drv, {{$l}}Table, creates)
 }
 
 // Update starts an UPDATE of every row that matches.
 func (c *{{$n}}Client) Update() *{{$n}}Update {
-	b := &{{$n}}Update{ {{- $l}}Update: {{orm "NewUpdate"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table)}
+	b := &{{$n}}Update{ {{- $l}}Update: {{runtime "NewUpdate"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table)}
 	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}Update]{b.Mutation(), b}
 {{- if $adders}}
 	b.{{$l}}Adders = {{$l}}Adders[*{{$n}}Update]{b.Mutation(), b}
@@ -85,7 +85,7 @@ func (c *{{$n}}Client) Update() *{{$n}}Update {
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *{{$n}}Client) UpdateOneID(id {{$k}}) *{{$n}}UpdateOne {
-	b := &{{$n}}UpdateOne{ {{- $l}}UpdateOne: {{orm "NewUpdateOne"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table, id)}
+	b := &{{$n}}UpdateOne{ {{- $l}}UpdateOne: {{runtime "NewUpdateOne"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table, id)}
 	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}UpdateOne]{b.Mutation(), b}
 {{- if $adders}}
 	b.{{$l}}Adders = {{$l}}Adders[*{{$n}}UpdateOne]{b.Mutation(), b}
@@ -109,7 +109,7 @@ func (b *{{$n}}Create) Set{{.Field.GoName}}(v {{argType .}}) *{{$n}}Create {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *{{$n}}Create) OnConflictColumns(columns ...string) *{{$n}}Upsert {
-	u := &{{$n}}Upsert{ {{- $l}}Upsert: {{orm "NewUpsert"}}(b.{{$l}}Create, columns...)}
+	u := &{{$n}}Upsert{ {{- $l}}Upsert: {{runtime "NewUpsert"}}(b.{{$l}}Create, columns...)}
 	u.{{$l}}Setters = {{$l}}Setters[*{{$n}}Upsert]{u.Mutation(), u}
 {{- if $adders}}
 	u.{{$l}}Adders = {{$l}}Adders[*{{$n}}Upsert]{u.Mutation(), u}
@@ -171,13 +171,13 @@ func (b *{{$n}}UpdateOne) Where(ps ...{{$p}}) *{{$n}}UpdateOne {
 
 // {{$l}}Setters holds the setters that the builder B shares with the others.
 type {{$l}}Setters[B any] struct {
-	mu *{{orm "Mutation"}}[{{$m}}]
+	mu *{{runtime "Mutation"}}[{{$m}}]
 	b  B
 }
 
 // Set{{$n}} copies the fields of a message, which is neither changed nor kept.
-// See orm.Mutation.SetMessage for the fields that are left out.
-func (s {{$l}}Setters[B]) Set{{$n}}(m *{{$m}}, opts ...{{orm "SetOption"}}) B {
+// See runtime.Mutation.SetMessage for the fields that are left out.
+func (s {{$l}}Setters[B]) Set{{$n}}(m *{{$m}}, opts ...{{protent "SetOption"}}) B {
 	s.mu.SetMessage(m, opts...)
 	return s.b
 }
@@ -197,7 +197,7 @@ func (s {{$l}}Setters[B]) Clear{{.Field.GoName}}() B {
 {{- if $adders}}
 // {{$l}}Adders holds the increments of the builders that update rows.
 type {{$l}}Adders[B any] struct {
-	mu *{{orm "Mutation"}}[{{$m}}]
+	mu *{{runtime "Mutation"}}[{{$m}}]
 	b  B
 }
 {{range $adders}}

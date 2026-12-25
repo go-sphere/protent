@@ -14,7 +14,7 @@ DIRECT_ORIGIN := GOPRIVATE=github.com/go-sphere/*
 EXAMPLE := internal/example
 
 # ent/ is a copy whose code does not pass go vet, which go test runs as well.
-PACKAGES = $$($(GO) list ./... | grep -v '^github.com/go-sphere/orm/ent')
+PACKAGES = $$($(GO) list ./... | grep -v '^github.com/go-sphere/protent/ent')
 
 .PHONY: deps-update tidy tidy-check sync-ent check-ent fmt build test test-databases lint buf-check check verify breaking generate
 

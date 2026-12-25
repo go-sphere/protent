@@ -1,4 +1,4 @@
-package orm
+package runtime
 
 import (
 	"context"
@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // Key is the type of a primary key.
@@ -35,16 +36,16 @@ type Column[M any] struct {
 // check returns the driver value of the column after validating it.
 func (c *Column[M]) check(table string, m *M) (any, error) {
 	if c.Required && c.Codec.zero(m) {
-		return nil, &ValidationError{Table: table, Column: c.Name, Err: errors.New("a value is required")}
+		return nil, &protent.ValidationError{Table: table, Column: c.Name, Err: errors.New("a value is required")}
 	}
 	if c.Size > 0 {
 		if n := c.Codec.length(m); n > c.Size {
-			return nil, &ValidationError{Table: table, Column: c.Name, Err: fmt.Errorf("length %d is more than %d", n, c.Size)}
+			return nil, &protent.ValidationError{Table: table, Column: c.Name, Err: fmt.Errorf("length %d is more than %d", n, c.Size)}
 		}
 	}
 	v, err := c.Codec.value(m)
 	if err != nil {
-		return nil, &ValidationError{Table: table, Column: c.Name, Err: err}
+		return nil, &protent.ValidationError{Table: table, Column: c.Name, Err: err}
 	}
 	return v, nil
 }
@@ -67,7 +68,7 @@ func (cs *columns[M]) names() []string {
 func (cs *columns[M]) known(names ...string) error {
 	for _, name := range names {
 		if cs.byName[name] == nil {
-			return &ValidationError{Table: cs.table, Column: name, Err: errors.New("no such column")}
+			return &protent.ValidationError{Table: cs.table, Column: name, Err: errors.New("no such column")}
 		}
 	}
 	return nil

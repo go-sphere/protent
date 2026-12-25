@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect"
 )
 
 // Driver is a dialect.Driver implementation for SQL based databases.

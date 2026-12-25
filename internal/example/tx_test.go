@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-sphere/orm"
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/internal/example/db"
-	"github.com/go-sphere/orm/internal/example/db/setting"
-	"github.com/go-sphere/orm/internal/example/dbpb"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/internal/example/db"
+	"github.com/go-sphere/protent/internal/example/db/setting"
+	"github.com/go-sphere/protent/internal/example/dbpb"
 )
 
 func TestWithTx(t *testing.T) {
@@ -34,7 +34,7 @@ func TestWithTx(t *testing.T) {
 			// An update of one row runs several statements; they must join.
 			saved, err = tx.Setting.UpdateOneID("commit").SetValue([]byte("v")).Save(ctx)
 			return err
-		}, orm.Isolation(stdsql.LevelSerializable))
+		}, protent.Isolation(stdsql.LevelSerializable))
 		if err != nil || !exists("commit") || string(saved.Value) != "v" {
 			t.Errorf("err %v, saved %v", err, saved)
 		}
@@ -56,7 +56,7 @@ func TestWithTx(t *testing.T) {
 	})
 	t.Run("failed update leaves the transaction usable", func(t *testing.T) {
 		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
-			if err := tx.Setting.UpdateOneID("none").SetValue(nil).Exec(ctx); !orm.IsNotFound(err) {
+			if err := tx.Setting.UpdateOneID("none").SetValue(nil).Exec(ctx); !protent.IsNotFound(err) {
 				t.Errorf("err = %v", err)
 			}
 			return set(ctx, tx, "after")
@@ -96,12 +96,12 @@ func TestWithTx(t *testing.T) {
 	})
 	t.Run("nested", func(t *testing.T) {
 		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
-			if _, err := tx.BeginTx(ctx, nil); !errors.Is(err, orm.ErrTxStarted) {
+			if _, err := tx.BeginTx(ctx, nil); !errors.Is(err, protent.ErrTxStarted) {
 				t.Errorf("BeginTx: %v", err)
 			}
 			return tx.WithTx(ctx, func(context.Context, *db.Client) error { return nil })
 		})
-		if !errors.Is(err, orm.ErrTxStarted) {
+		if !errors.Is(err, protent.ErrTxStarted) {
 			t.Errorf("WithTx: %v", err)
 		}
 	})
@@ -146,7 +146,7 @@ func TestBeginTx(t *testing.T) {
 func TestWrapDriver(t *testing.T) {
 	var seen []string
 	var fault error
-	drv := orm.WrapDriver(dialect.Debug(openEmpty(t), func(...any) {}), func(ctx context.Context, query string, _ []any, next func(context.Context) error) error {
+	drv := protent.WrapDriver(dialect.Debug(openEmpty(t), func(...any) {}), func(ctx context.Context, query string, _ []any, next func(context.Context) error) error {
 		seen = append(seen, query)
 		if fault != nil {
 			return fault
@@ -173,7 +173,7 @@ func TestWrapDriver(t *testing.T) {
 			return err
 		}
 		return rows.Close()
-	}, orm.Isolation(stdsql.LevelSerializable))
+	}, protent.Isolation(stdsql.LevelSerializable))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestDebugKeepsTheTransaction(t *testing.T) {
 		if err := tx.Setting.Create().SetId("a").Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tx.BeginTx(ctx, nil); !errors.Is(err, orm.ErrTxStarted) {
+		if _, err := tx.BeginTx(ctx, nil); !errors.Is(err, protent.ErrTxStarted) {
 			t.Errorf("BeginTx: %v", err)
 		}
 		return failure

@@ -9,7 +9,7 @@ import (
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
 )
 
 // AdminCreate is the builder for creating a Admin entity.

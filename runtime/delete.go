@@ -1,10 +1,11 @@
-package orm
+package runtime
 
 import (
 	"context"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // Delete builds a DELETE of every row that matches. It is not safe for
@@ -47,7 +48,7 @@ func (d *DeleteOne[M, P, K]) Where(preds ...P) *DeleteOne[M, P, K] {
 func (d *DeleteOne[M, P, K]) Exec(ctx context.Context) error {
 	n, err := d.del.Exec(ctx)
 	if err == nil && n == 0 {
-		return &NotFoundError{Table: d.del.table.table}
+		return &protent.NotFoundError{Table: d.del.table.table}
 	}
 	return err
 }

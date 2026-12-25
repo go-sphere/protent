@@ -1,32 +1,32 @@
-# orm
+# protent
 
-An ORM whose schema is proto3. A table is a message with `sphere.orm` options,
-and queries return the message `protoc-gen-go` generates, so there is no second
-model and no conversion code.
+*proto + ent*: an ORM whose schema is proto3. A table is a message with
+`sphere.protent` options, and queries return the message `protoc-gen-go`
+generates, so there is no second model and no conversion code.
 
 SQL is built and run by the `dialect` packages of
 [ent](https://github.com/ent/ent). This module has a copy of them in `ent/`, so
 it does not depend on ent. The API is close to ent's, and predicates written for
 its `sql.Selector` work once `entgo.io/ent` in their imports is changed to
-`github.com/go-sphere/orm/ent`.
+`github.com/go-sphere/protent/ent`.
 
 > **Status:** the options, the generator and the runtime work. Nothing is
 > released, and the options are not on buf.build yet.
 
 ```proto
 message Admin {
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
 
   int64 id = 1;
-  string username = 2 [(sphere.orm.column) = {unique: true, required: true}];
-  string password = 3 [(sphere.orm.column) = {sensitive: true, required: true}];
+  string username = 2 [(sphere.protent.column) = {unique: true, required: true}];
+  string password = 3 [(sphere.protent.column) = {sensitive: true, required: true}];
   repeated string roles = 4;
-  int64 created_at = 5 [(sphere.orm.column) = {auto_time: AUTO_TIME_CREATE}];
+  int64 created_at = 5 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
 }
 ```
 
 ```go
-drv, err := sql.Open(dialect.MySQL, dsn) // github.com/go-sphere/orm/ent/dialect/sql
+drv, err := sql.Open(dialect.MySQL, dsn) // github.com/go-sphere/protent/ent/dialect/sql
 client := db.NewClient(drv)
 err = client.Migrate(ctx)
 
@@ -54,7 +54,7 @@ plugins:
   - local: protoc-gen-go
     out: api
     opt: paths=source_relative
-  - local: protoc-gen-sphere-orm
+  - local: protoc-gen-protent
     out: internal/pkg/database/db
     strategy: all
     opt:
@@ -63,6 +63,8 @@ plugins:
 ```
 
 - `strategy: all` is required: one client holds the tables of every file.
+  Without it, buf warns about a `duplicate generated file name`, and the client
+  lacks the tables of all directories but one and does not compile.
 - `import_path` is the import path of the `out` directory.
 - `func.<name>=import/path;Ident` registers a function for `default_func`. It
   takes no arguments and returns the Go type of the field.
@@ -102,16 +104,17 @@ with these changes:
 - `Count` ignores `Limit` and `Offset`, so it gives the total of a page.
 - `UpdateNewValues` changes only the columns that were set on the builder.
 - Sensitive columns are read like the others. Clear them with the generated
-  `Redact`, or with `orm.RedactDeep` where responses leave the service.
+  `Redact`, or with `protent.RedactDeep` where responses leave the service.
 
 ## Layout
 
 | Path | Content |
 |---|---|
-| `proto/sphere/orm` | The options |
-| `sphere/orm` | Their Go code, package `ormpb` |
-| `cmd/protoc-gen-sphere-orm`, `internal/plugin` | The generator |
-| `.` | The runtime |
+| `proto/sphere/protent` | The options |
+| `sphere/protent` | Their Go code, package `protentpb` |
+| `cmd/protoc-gen-protent`, `internal/plugin` | The generator |
+| `.` | What services use next to the generated client: options, aggregates, errors, transactions, `Migrate`, `RedactDeep` |
+| `runtime` | The builders behind the generated client. Only generated code should call its functions |
 | `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh`; do not edit |
 | `internal/example` | Example tables, the client generated from them, and the contract tests. A module of its own, because it needs database drivers and ent |
 
@@ -134,5 +137,5 @@ the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
 `make check` also fails if `ent/` was edited by hand.
 
 To run the contract tests on a server of your own, set
-`ORM_TEST_MYSQL='user:password@tcp(host:3306)/'`. Every test creates and drops
+`PROTENT_TEST_MYSQL='user:password@tcp(host:3306)/'`. Every test creates and drops
 its own database.

@@ -12,9 +12,9 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
-	"github.com/go-sphere/orm/internal/example/dbpb"
-	"github.com/go-sphere/orm/internal/example/entdb/predicate"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/dbpb"
+	"github.com/go-sphere/protent/internal/example/entdb/predicate"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
 )
 
 // SampleUpdate is the builder for updating Sample entities.

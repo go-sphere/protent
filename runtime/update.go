@@ -1,11 +1,14 @@
-package orm
+package runtime
 
 import (
 	"context"
+	stdsql "database/sql"
+	"errors"
 	"time"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // Update builds an UPDATE of every row that matches. Generated code embeds it
@@ -79,7 +82,12 @@ func (u *UpdateOne[M, P, K]) Save(ctx context.Context) (*M, error) {
 	}
 	m, err := u.save(ctx, tx, match, changes)
 	if err != nil {
-		return nil, rollback(tx, err)
+		// A transaction that ended by itself, with its context, is not another
+		// error.
+		if rerr := tx.Rollback(); rerr != nil && !errors.Is(rerr, stdsql.ErrTxDone) {
+			err = errors.Join(err, wrapError("roll back", table, rerr))
+		}
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, wrapError("update", table, err)
@@ -108,7 +116,7 @@ func (u *UpdateOne[M, P, K]) save(ctx context.Context, tx dialect.Tx, match *sql
 			return nil, err
 		}
 		if len(found) == 0 {
-			return nil, &NotFoundError{Table: u.table.table}
+			return nil, &protent.NotFoundError{Table: u.table.table}
 		}
 	}
 	// By primary key only: the update may have changed what the predicates test.
@@ -119,7 +127,7 @@ func (u *UpdateOne[M, P, K]) save(ctx context.Context, tx dialect.Tx, match *sql
 		return nil, err
 	}
 	if len(ms) == 0 {
-		return nil, &NotFoundError{Table: u.table.table}
+		return nil, &protent.NotFoundError{Table: u.table.table}
 	}
 	return ms[0], nil
 }

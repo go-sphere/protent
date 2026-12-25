@@ -1,39 +1,38 @@
-package orm
+package protent
 
 import (
 	"errors"
 	"fmt"
-	"strings"
-
-	"github.com/go-sphere/orm/ent/dialect/sql/sqlgraph"
 )
 
 // ErrTxStarted is returned when a transaction is started inside another one.
-var ErrTxStarted = errors.New("orm: a transaction is already started")
+var ErrTxStarted = errors.New("protent: a transaction is already started")
 
 // NotFoundError is returned when an operation needs one row and there is none.
 type NotFoundError struct {
 	Table string
 }
 
-func (e *NotFoundError) Error() string { return "orm: " + e.Table + ": row not found" }
+func (e *NotFoundError) Error() string { return "protent: " + e.Table + ": row not found" }
 
 // NotSingularError is returned by Only and OnlyID when several rows match.
 type NotSingularError struct {
 	Table string
 }
 
-func (e *NotSingularError) Error() string { return "orm: " + e.Table + ": more than one row matches" }
+func (e *NotSingularError) Error() string {
+	return "protent: " + e.Table + ": more than one row matches"
+}
 
 // ConstraintError is returned when the database rejects a write because of a
 // unique, foreign key or check constraint. It unwraps to the driver error.
 type ConstraintError struct {
-	err error
+	Err error
 }
 
-func (e *ConstraintError) Error() string { return e.err.Error() }
+func (e *ConstraintError) Error() string { return e.Err.Error() }
 
-func (e *ConstraintError) Unwrap() error { return e.err }
+func (e *ConstraintError) Unwrap() error { return e.Err }
 
 // ValidationError is returned when a value or a field name is rejected before
 // any statement runs.
@@ -45,9 +44,9 @@ type ValidationError struct {
 
 func (e *ValidationError) Error() string {
 	if e.Column == "" {
-		return fmt.Sprintf("orm: %s: %v", e.Table, e.Err)
+		return fmt.Sprintf("protent: %s: %v", e.Table, e.Err)
 	}
-	return fmt.Sprintf("orm: %s.%s: %v", e.Table, e.Column, e.Err)
+	return fmt.Sprintf("protent: %s.%s: %v", e.Table, e.Column, e.Err)
 }
 
 func (e *ValidationError) Unwrap() error { return e.Err }
@@ -74,17 +73,4 @@ func IsConstraintError(err error) bool {
 func IsValidationError(err error) bool {
 	_, ok := errors.AsType[*ValidationError](err)
 	return ok
-}
-
-// wrapError adds the operation and the table to an error of the driver.
-func wrapError(op, table string, err error) error {
-	if err == nil {
-		return nil
-	}
-	wrapped := fmt.Errorf("orm: %s %s: %w", op, table, err)
-	// Error 4025 is a check constraint of MariaDB, which sqlgraph does not know.
-	if sqlgraph.IsConstraintError(err) || strings.Contains(err.Error(), "Error 4025") {
-		return &ConstraintError{err: wrapped}
-	}
-	return wrapped
 }

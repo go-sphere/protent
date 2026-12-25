@@ -1,11 +1,11 @@
-package orm
+package protent
 
 import (
 	"context"
 	stdsql "database/sql"
 	"fmt"
 
-	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect"
 )
 
 // The drivers of ent have these methods, but dialect.Driver does not.
@@ -25,7 +25,7 @@ type (
 func ExecContext(ctx context.Context, conn dialect.ExecQuerier, query string, args ...any) (stdsql.Result, error) {
 	e, ok := conn.(execer)
 	if !ok {
-		return nil, fmt.Errorf("orm: %T does not support ExecContext", conn)
+		return nil, fmt.Errorf("protent: %T does not support ExecContext", conn)
 	}
 	return e.ExecContext(ctx, query, args...)
 }
@@ -35,7 +35,7 @@ func ExecContext(ctx context.Context, conn dialect.ExecQuerier, query string, ar
 func QueryContext(ctx context.Context, conn dialect.ExecQuerier, query string, args ...any) (*stdsql.Rows, error) {
 	q, ok := conn.(queryer)
 	if !ok {
-		return nil, fmt.Errorf("orm: %T does not support QueryContext", conn)
+		return nil, fmt.Errorf("protent: %T does not support QueryContext", conn)
 	}
 	return q.QueryContext(ctx, query, args...)
 }
@@ -98,7 +98,7 @@ func (d *wrappedDriver) Tx(ctx context.Context) (dialect.Tx, error) {
 func (d *wrappedDriver) BeginTx(ctx context.Context, opts *stdsql.TxOptions) (dialect.Tx, error) {
 	b, ok := d.drv.(txBeginner)
 	if !ok {
-		return nil, fmt.Errorf("orm: %T does not support BeginTx", d.drv)
+		return nil, fmt.Errorf("protent: %T does not support BeginTx", d.drv)
 	}
 	return d.wrapTx(b.BeginTx(ctx, opts))
 }

@@ -1,4 +1,4 @@
-package orm
+package protent
 
 import (
 	"context"
@@ -7,9 +7,9 @@ import (
 	"ariga.io/atlas/sql/migrate"
 	atlas "ariga.io/atlas/sql/schema"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/ent/dialect/sql/schema"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 )
 
 // Migrate creates the missing tables, columns and indexes, and changes the
@@ -37,15 +37,15 @@ func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, op
 func create(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
 	m, err := schema.NewMigrate(drv, opts...)
 	if err != nil {
-		return fmt.Errorf("orm: migrate: %w", err)
+		return fmt.Errorf("protent: migrate: %w", err)
 	}
 	// The migration writes to the tables it is given.
 	tables, err = schema.CopyTables(tables)
 	if err != nil {
-		return fmt.Errorf("orm: migrate: %w", err)
+		return fmt.Errorf("protent: migrate: %w", err)
 	}
 	if err := m.Create(ctx, tables...); err != nil {
-		return fmt.Errorf("orm: migrate: %w", err)
+		return fmt.Errorf("protent: migrate: %w", err)
 	}
 	return nil
 }

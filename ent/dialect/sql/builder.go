@@ -21,7 +21,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect"
 )
 
 // Querier wraps the basic Query method that is implemented

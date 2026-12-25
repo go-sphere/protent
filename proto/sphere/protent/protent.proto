@@ -1,11 +1,11 @@
 syntax = "proto3";
 
 // buf:lint:ignore PACKAGE_VERSION_SUFFIX
-package sphere.orm;
+package sphere.protent;
 
 import "google/protobuf/descriptor.proto";
 
-option go_package = "github.com/go-sphere/orm/sphere/orm;ormpb";
+option go_package = "github.com/go-sphere/protent/sphere/protent;protentpb";
 
 // Table marks a top-level message as a database table. A message without this
 // option is ignored. The message must have a field named "id", which is the

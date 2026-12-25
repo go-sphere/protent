@@ -10,8 +10,8 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-sphere/orm/internal/example/dbpb"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/dbpb"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
 )
 
 // Sample is the model entity for the Sample schema.

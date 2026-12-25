@@ -10,7 +10,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 
-	"github.com/go-sphere/orm/internal/example/dbpb"
+	"github.com/go-sphere/protent/internal/example/dbpb"
 )
 
 type Admin struct {

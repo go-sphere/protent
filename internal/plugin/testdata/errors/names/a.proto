@@ -3,41 +3,41 @@ syntax = "proto3";
 package names;
 
 import "google/protobuf/timestamp.proto";
-import "sphere/orm/orm.proto";
+import "sphere/protent/protent.proto";
 
 option go_package = "example.com/names";
 
 message Item {
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
   int64 id = 1;
 }
 
 message Items2 { // want "table name \"ITEMS\" is already used by names.Item"
-  option (sphere.orm.table) = {name: "ITEMS"};
+  option (sphere.protent.table) = {name: "ITEMS"};
   int64 id = 1;
 }
 
 message Client { // want "conflicts with the generated code"
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
   int64 id = 1;
 }
 
 message Func { // want "conflicts with the generated code"
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
   int64 id = 1;
 }
 
 message String { // want "conflicts with the generated code"
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
   int64 id = 1;
 }
 
 message Close { // want "conflicts with the generated code"
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
   int64 id = 1;
 }
 
 message ITEM { // want "package item is already used by names.Item"
-  option (sphere.orm.table) = {name: "other"};
+  option (sphere.protent.table) = {name: "other"};
   int64 id = 1;
 }

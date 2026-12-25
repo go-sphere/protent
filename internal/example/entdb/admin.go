@@ -9,7 +9,7 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
 )
 
 // Admin is the model entity for the Admin schema.

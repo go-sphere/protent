@@ -8,8 +8,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
-	"github.com/go-sphere/orm/internal/example/entdb/predicate"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/entdb/predicate"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
 )
 
 // SampleDelete is the builder for deleting a Sample entity.

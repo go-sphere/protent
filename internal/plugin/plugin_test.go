@@ -17,13 +17,13 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	"github.com/go-sphere/orm/internal/plugin"
+	"github.com/go-sphere/protent/internal/plugin"
 )
 
 const (
 	repo    = "../.."
 	example = "internal/example"
-	module  = "github.com/go-sphere/orm/"
+	module  = "github.com/go-sphere/protent/"
 )
 
 // compile returns the descriptors of the protos in a buf workspace.
@@ -193,6 +193,22 @@ func TestGeneratedNameTwice(t *testing.T) {
 	}
 	_, msg := generate(t, compileFile(t, content), "test.proto", "import_path=example.com/db")
 	if !strings.Contains(msg, "HasUidWith exists twice") {
+		t.Errorf("error = %q", msg)
+	}
+}
+
+func TestHiddenPackage(t *testing.T) {
+	files := compileFile(t, []byte(`syntax = "proto3";
+package test;
+import "sphere/protent/protent.proto";
+option go_package = "example.com/b";
+message Item {
+  option (sphere.protent.table) = {};
+  int64 id = 1;
+}
+`))
+	_, msg := generate(t, files, "test.proto", "import_path=example.com/db")
+	if !strings.Contains(msg, `a variable b, which hides the package "example.com/b"`) {
 		t.Errorf("error = %q", msg)
 	}
 }

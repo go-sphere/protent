@@ -2,7 +2,7 @@
 package enums
 {{range .}}{{$name := .Enum.GoIdent.GoName}}
 // {{$name}} maps {{.Enum.Desc.FullName}}.
-var {{$name}} = {{orm "NewEnum"}}({{printf "%s" .Enum.Desc.FullName | quote}}, map[{{ident .Enum.GoIdent}}]string{
+var {{$name}} = {{runtime "NewEnum"}}({{printf "%s" .Enum.Desc.FullName | quote}}, map[{{ident .Enum.GoIdent}}]string{
 {{- range .Values}}
 	{{ident .Value.GoIdent}}: {{quote .Text}},
 {{- end}}

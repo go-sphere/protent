@@ -1,11 +1,11 @@
-module github.com/go-sphere/orm/internal/example
+module github.com/go-sphere/protent/internal/example
 
 go 1.26.8
 
 require (
 	ariga.io/atlas v1.3.0
 	entgo.io/ent v0.14.6
-	github.com/go-sphere/orm v0.0.0
+	github.com/go-sphere/protent v0.0.0
 	github.com/go-sql-driver/mysql v1.10.1
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.62.0
@@ -52,6 +52,6 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace github.com/go-sphere/orm => ../..
+replace github.com/go-sphere/protent => ../..
 
 tool entgo.io/ent/cmd/ent

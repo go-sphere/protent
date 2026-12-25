@@ -12,8 +12,8 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
 )
 
 // ent aliases to avoid import conflicts in user's code.

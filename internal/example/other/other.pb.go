@@ -10,8 +10,8 @@
 package other
 
 import (
-	dbpb "github.com/go-sphere/orm/internal/example/dbpb"
-	_ "github.com/go-sphere/orm/sphere/orm"
+	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
+	_ "github.com/go-sphere/protent/sphere/protent"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -341,7 +341,7 @@ var File_other_other_proto protoreflect.FileDescriptor
 
 const file_other_other_proto_rawDesc = "" +
 	"\n" +
-	"\x11other/other.proto\x12\x05other\x1a\rdbpb/db.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14sphere/orm/orm.proto\"\xbc\v\n" +
+	"\x11other/other.proto\x12\x05other\x1a\rdbpb/db.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\xbc\v\n" +
 	"\tSMSOutbox\x12\x1e\n" +
 	"\x02id\x18\x01 \x01(\rB\x0e\x92\xa3\xa6\x89\x04\b\n" +
 	"\x06sms_idR\x02id\x12.\n" +
@@ -398,9 +398,9 @@ const file_other_other_proto_rawDesc = "" +
 	"\b_retriesB\n" +
 	"\n" +
 	"\b_seen_atB\a\n" +
-	"\x05_nickB|\n" +
+	"\x05_nickB\x80\x01\n" +
 	"\tcom.otherB\n" +
-	"OtherProtoP\x01Z/github.com/go-sphere/orm/internal/example/other\xa2\x02\x03OXX\xaa\x02\x05Other\xca\x02\x05Other\xe2\x02\x11Other\\GPBMetadata\xea\x02\x05Otherb\x06proto3"
+	"OtherProtoP\x01Z3github.com/go-sphere/protent/internal/example/other\xa2\x02\x03OXX\xaa\x02\x05Other\xca\x02\x05Other\xe2\x02\x11Other\\GPBMetadata\xea\x02\x05Otherb\x06proto3"
 
 var (
 	file_other_other_proto_rawDescOnce sync.Once

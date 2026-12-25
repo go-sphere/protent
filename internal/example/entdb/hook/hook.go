@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/go-sphere/orm/internal/example/entdb"
+	"github.com/go-sphere/protent/internal/example/entdb"
 )
 
 // The AdminFunc type is an adapter to allow the use of ordinary

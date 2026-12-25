@@ -4,7 +4,7 @@ package admin
 
 import (
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-sphere/orm/internal/example/entdb/predicate"
+	"github.com/go-sphere/protent/internal/example/entdb/predicate"
 )
 
 // ID filters vertices based on their ID field.

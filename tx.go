@@ -1,4 +1,4 @@
-package orm
+package protent
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect"
 )
 
 // Tx is a transaction that can be used as a driver, so a client can run on it.
@@ -34,10 +34,10 @@ func BeginTx(ctx context.Context, drv dialect.Driver, opts *stdsql.TxOptions) (*
 	} else if opts == nil {
 		tx, err = drv.Tx(ctx)
 	} else {
-		err = errors.New("orm: the driver does not support transaction options")
+		err = errors.New("protent: the driver does not support transaction options")
 	}
 	if err != nil {
-		return nil, fmt.Errorf("orm: begin transaction: %w", err)
+		return nil, fmt.Errorf("protent: begin transaction: %w", err)
 	}
 	return &Tx{tx: tx, dialect: drv.Dialect()}, nil
 }
@@ -67,7 +67,7 @@ func WithTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context
 		return rollback(tx, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("orm: commit: %w", err)
+		return fmt.Errorf("protent: commit: %w", err)
 	}
 	return nil
 }
@@ -76,7 +76,7 @@ func WithTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context
 // itself, for example with its context, is not another error.
 func rollback(tx interface{ Rollback() error }, err error) error {
 	if rerr := tx.Rollback(); rerr != nil && !errors.Is(rerr, stdsql.ErrTxDone) {
-		return errors.Join(err, fmt.Errorf("orm: rollback: %w", rerr))
+		return errors.Join(err, fmt.Errorf("protent: rollback: %w", rerr))
 	}
 	return err
 }

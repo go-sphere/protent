@@ -16,7 +16,7 @@ trap cleanup EXIT
 failed=0
 for image in mysql:8.4 mysql:8.0 mariadb:11.4; do
 	container="$(docker run -d --rm --tmpfs /var/lib/mysql \
-		-e MYSQL_ROOT_PASSWORD=orm -p 127.0.0.1::3306 "$image")"
+		-e MYSQL_ROOT_PASSWORD=protent -p 127.0.0.1::3306 "$image")"
 	containers+=("$container")
 	client="${image%%:*}"
 
@@ -24,7 +24,7 @@ for image in mysql:8.4 mysql:8.0 mariadb:11.4; do
 	# TCP, so ask over TCP.
 	ready=0
 	for _ in $(seq 60); do
-		if docker exec "$container" "$client" -h127.0.0.1 -uroot -porm -e 'SELECT 1' >/dev/null 2>&1; then
+		if docker exec "$container" "$client" -h127.0.0.1 -uroot -pprotent -e 'SELECT 1' >/dev/null 2>&1; then
 			ready=1
 			break
 		fi
@@ -38,7 +38,7 @@ for image in mysql:8.4 mysql:8.0 mariadb:11.4; do
 
 	address="$(docker port "$container" 3306/tcp)"
 	echo "== $image"
-	GOWORK=off ORM_TEST_MYSQL="root:orm@tcp($address)/" \
+	GOWORK=off PROTENT_TEST_MYSQL="root:protent@tcp($address)/" \
 		go -C internal/example test -count=1 "$@" . || failed=1
 done
 exit "$failed"

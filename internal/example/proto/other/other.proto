@@ -6,14 +6,14 @@ package other;
 
 import "dbpb/db.proto";
 import "google/protobuf/timestamp.proto";
-import "sphere/orm/orm.proto";
+import "sphere/protent/protent.proto";
 
-option go_package = "github.com/go-sphere/orm/internal/example/other";
+option go_package = "github.com/go-sphere/protent/internal/example/other";
 
 // SMSOutbox holds the messages to send.
 // They are kept after delivery.
 message SMSOutbox {
-  option (sphere.orm.table) = {
+  option (sphere.protent.table) = {
     indexes: [
       {
         fields: [
@@ -32,47 +32,47 @@ message SMSOutbox {
     CHANNEL_VOICE = 2;
   }
 
-  uint32 id = 1 [(sphere.orm.column) = {name: "sms_id"}];
+  uint32 id = 1 [(sphere.protent.column) = {name: "sms_id"}];
   // phone is in E.164 form.
-  string phone = 2 [(sphere.orm.column) = {
+  string phone = 2 [(sphere.protent.column) = {
     name: "phone_number"
     size: 20
     required: true
   }];
-  Channel channel = 3 [(sphere.orm.column) = {default: "CHANNEL_SMS"}];
-  dbpb.Status status = 4 [(sphere.orm.column) = {default: "STATUS_PAID"}];
-  double price = 5 [(sphere.orm.column) = {
+  Channel channel = 3 [(sphere.protent.column) = {default: "CHANNEL_SMS"}];
+  dbpb.Status status = 4 [(sphere.protent.column) = {default: "STATUS_PAID"}];
+  double price = 5 [(sphere.protent.column) = {
     default: "1.5"
     sql_type: {
       key: "mysql"
       value: "decimal(10,2)"
     }
   }];
-  optional int64 retries = 6 [(sphere.orm.column) = {default: "3"}];
-  uint64 quota = 7 [(sphere.orm.column) = {default: "9000000000000000000"}];
-  bool enabled = 8 [(sphere.orm.column) = {default: "true"}];
-  string quote = 9 [(sphere.orm.column) = {default: "it's \"x\""}];
-  float ratio = 10 [(sphere.orm.column) = {default: "0.1"}];
-  int64 admin_id = 11 [(sphere.orm.column) = {references: "dbpb.Admin"}];
+  optional int64 retries = 6 [(sphere.protent.column) = {default: "3"}];
+  uint64 quota = 7 [(sphere.protent.column) = {default: "9000000000000000000"}];
+  bool enabled = 8 [(sphere.protent.column) = {default: "true"}];
+  string quote = 9 [(sphere.protent.column) = {default: "it's \"x\""}];
+  float ratio = 10 [(sphere.protent.column) = {default: "0.1"}];
+  int64 admin_id = 11 [(sphere.protent.column) = {references: "dbpb.Admin"}];
   oneof body {
-    string text = 12 [(sphere.orm.column) = {
+    string text = 12 [(sphere.protent.column) = {
       ignore: true
       sensitive: true
     }];
-    bytes raw = 13 [(sphere.orm.column) = {ignore: true}];
+    bytes raw = 13 [(sphere.protent.column) = {ignore: true}];
   }
-  google.protobuf.Timestamp sent_at = 14 [(sphere.orm.column) = {auto_time: AUTO_TIME_UPDATE}];
-  optional int64 seen_at = 15 [(sphere.orm.column) = {
+  google.protobuf.Timestamp sent_at = 14 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
+  optional int64 seen_at = 15 [(sphere.protent.column) = {
     auto_time: AUTO_TIME_CREATE
     time_unit: TIME_UNIT_MILLI
   }];
-  string trace = 16 [(sphere.orm.column) = {default_func: "trace_id"}];
+  string trace = 16 [(sphere.protent.column) = {default_func: "trace_id"}];
   repeated google.protobuf.Timestamp attempts = 17;
   repeated bytes parts = 18;
   repeated Channel channels = 19;
   map<int32, double> weights = 20;
   map<string, google.protobuf.Timestamp> marks = 21;
   map<string, bytes> blobs = 22;
-  bytes token = 23 [(sphere.orm.column) = {sensitive: true}];
-  optional string nick = 24 [(sphere.orm.column) = {sensitive: true}];
+  bytes token = 23 [(sphere.protent.column) = {sensitive: true}];
+  optional string nick = 24 [(sphere.protent.column) = {sensitive: true}];
 }

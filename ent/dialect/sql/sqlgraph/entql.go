@@ -9,8 +9,8 @@ package sqlgraph
 import (
 	"fmt"
 
-	"github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/ent/entql"
+	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/entql"
 )
 
 type (

@@ -7,7 +7,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
-	"github.com/go-sphere/orm/internal/example/entdb/predicate"
+	"github.com/go-sphere/protent/internal/example/entdb/predicate"
 )
 
 // ID filters vertices based on their ID field.

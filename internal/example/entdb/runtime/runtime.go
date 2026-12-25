@@ -2,7 +2,7 @@
 
 package runtime
 
-// The schema-stitching logic is generated in github.com/go-sphere/orm/internal/example/entdb/runtime.go
+// The schema-stitching logic is generated in github.com/go-sphere/protent/internal/example/entdb/runtime.go
 
 const (
 	Version = "v0.14.6"                                         // Version of ent codegen.

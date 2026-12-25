@@ -1,10 +1,10 @@
-package orm
+package runtime
 
 import (
 	"context"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // TableClient holds the operations of a table that do not depend on its

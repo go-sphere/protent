@@ -8,8 +8,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
-	"github.com/go-sphere/orm/internal/example/entdb/predicate"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/predicate"
 )
 
 // AdminDelete is the builder for deleting a Admin entity.

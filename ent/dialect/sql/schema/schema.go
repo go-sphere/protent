@@ -20,10 +20,10 @@ import (
 	"ariga.io/atlas/sql/postgres"
 	"ariga.io/atlas/sql/schema"
 	"ariga.io/atlas/sql/sqlite"
-	entdialect "github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/entsql"
-	"github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/ent/schema/field"
+	entdialect "github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/entsql"
+	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/schema/field"
 )
 
 const (

@@ -10,7 +10,7 @@
 package dbpb
 
 import (
-	_ "github.com/go-sphere/orm/sphere/orm"
+	_ "github.com/go-sphere/protent/sphere/protent"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -823,7 +823,7 @@ var File_dbpb_db_proto protoreflect.FileDescriptor
 
 const file_dbpb_db_proto_rawDesc = "" +
 	"\n" +
-	"\rdbpb/db.proto\x12\x04dbpb\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14sphere/orm/orm.proto\"\x9b\x02\n" +
+	"\rdbpb/db.proto\x12\x04dbpb\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\x9b\x02\n" +
 	"\x05Admin\x12\x1e\n" +
 	"\x02id\x18\x01 \x01(\x03B\x0e\x92\xa3\xa6\x89\x04\bR\x06nextidR\x02id\x12&\n" +
 	"\busername\x18\x02 \x01(\tB\n" +
@@ -941,8 +941,8 @@ const file_dbpb_db_proto_rawDesc = "" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\vSTATUS_PAID\x10\x01\x1a\n" +
 	"⣦\x89\x04\x04paid\x12\x1f\n" +
-	"\rSTATUS_CLOSED\x10\x02\x1a\f⣦\x89\x04\x06closedBs\n" +
-	"\bcom.dbpbB\aDbProtoP\x01Z.github.com/go-sphere/orm/internal/example/dbpb\xa2\x02\x03DXX\xaa\x02\x04Dbpb\xca\x02\x04Dbpb\xe2\x02\x10Dbpb\\GPBMetadata\xea\x02\x04Dbpbb\x06proto3"
+	"\rSTATUS_CLOSED\x10\x02\x1a\f⣦\x89\x04\x06closedBw\n" +
+	"\bcom.dbpbB\aDbProtoP\x01Z2github.com/go-sphere/protent/internal/example/dbpb\xa2\x02\x03DXX\xaa\x02\x04Dbpb\xca\x02\x04Dbpb\xe2\x02\x10Dbpb\\GPBMetadata\xea\x02\x04Dbpbb\x06proto3"
 
 var (
 	file_dbpb_db_proto_rawDescOnce sync.Once

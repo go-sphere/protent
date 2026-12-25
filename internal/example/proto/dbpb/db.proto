@@ -6,31 +6,31 @@ package dbpb;
 
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
-import "sphere/orm/orm.proto";
+import "sphere/protent/protent.proto";
 
-option go_package = "github.com/go-sphere/orm/internal/example/dbpb";
+option go_package = "github.com/go-sphere/protent/internal/example/dbpb";
 
 message Admin {
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
 
-  int64 id = 1 [(sphere.orm.column) = {default_func: "nextid"}];
-  string username = 2 [(sphere.orm.column) = {
+  int64 id = 1 [(sphere.protent.column) = {default_func: "nextid"}];
+  string username = 2 [(sphere.protent.column) = {
     unique: true
     required: true
   }];
   string nickname = 3;
   string avatar = 4;
-  string password = 5 [(sphere.orm.column) = {
+  string password = 5 [(sphere.protent.column) = {
     sensitive: true
     required: true
   }];
   repeated string roles = 6;
-  int64 created_at = 7 [(sphere.orm.column) = {auto_time: AUTO_TIME_CREATE}];
-  int64 updated_at = 8 [(sphere.orm.column) = {auto_time: AUTO_TIME_UPDATE}];
+  int64 created_at = 7 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  int64 updated_at = 8 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
 }
 
 message AdminSession {
-  option (sphere.orm.table) = {
+  option (sphere.protent.table) = {
     indexes: [
       {
         fields: ["uid"]
@@ -38,27 +38,27 @@ message AdminSession {
     ]
   };
 
-  int64 id = 1 [(sphere.orm.column) = {default_func: "nextid"}];
-  int64 uid = 2 [(sphere.orm.column) = {
+  int64 id = 1 [(sphere.protent.column) = {default_func: "nextid"}];
+  int64 uid = 2 [(sphere.protent.column) = {
     immutable: true
     references: "dbpb.Admin"
   }];
-  string session_key = 3 [(sphere.orm.column) = {
+  string session_key = 3 [(sphere.protent.column) = {
     immutable: true
     sensitive: true
     size: 36
   }];
-  int64 expires = 4 [(sphere.orm.column) = {immutable: true}];
+  int64 expires = 4 [(sphere.protent.column) = {immutable: true}];
   bool is_revoked = 5;
-  int64 created_at = 6 [(sphere.orm.column) = {auto_time: AUTO_TIME_CREATE}];
-  int64 updated_at = 7 [(sphere.orm.column) = {auto_time: AUTO_TIME_UPDATE}];
+  int64 created_at = 6 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  int64 updated_at = 7 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
 }
 
 // Setting has a string primary key.
 message Setting {
-  option (sphere.orm.table) = {};
+  option (sphere.protent.table) = {};
 
-  string id = 1 [(sphere.orm.column) = {required: true}];
+  string id = 1 [(sphere.protent.column) = {required: true}];
   bytes value = 2;
 }
 
@@ -72,21 +72,21 @@ enum Kind {
 // Status is stored as a string.
 enum Status {
   STATUS_UNSPECIFIED = 0;
-  STATUS_PAID = 1 [(sphere.orm.enum_string) = "paid"];
-  STATUS_CLOSED = 2 [(sphere.orm.enum_string) = "closed"];
+  STATUS_PAID = 1 [(sphere.protent.enum_string) = "paid"];
+  STATUS_CLOSED = 2 [(sphere.protent.enum_string) = "closed"];
 }
 
 // Profile is not a table: it is stored as JSON inside one.
 message Profile {
   string bio = 1;
   int64 score = 2;
-  string secret = 3 [(sphere.orm.column) = {sensitive: true}];
+  string secret = 3 [(sphere.protent.column) = {sensitive: true}];
   Profile friend = 4;
 }
 
 // Sample has a column of every supported type.
 message Sample {
-  option (sphere.orm.table) = {
+  option (sphere.protent.table) = {
     indexes: [
       {
         fields: [
@@ -98,13 +98,13 @@ message Sample {
   };
 
   int64 id = 1;
-  string code = 2 [(sphere.orm.column) = {
+  string code = 2 [(sphere.protent.column) = {
     unique: true
     required: true
     size: 32
   }];
-  string note = 3 [(sphere.orm.column) = {text: true}];
-  string lang = 4 [(sphere.orm.column) = {default: "en"}];
+  string note = 3 [(sphere.protent.column) = {text: true}];
+  string lang = 4 [(sphere.protent.column) = {default: "en"}];
   int32 i32 = 5;
   int64 i64 = 6;
   uint32 u32 = 7;
@@ -112,7 +112,7 @@ message Sample {
   float f32 = 9;
   double f64 = 10;
   bool flag = 11;
-  bytes blob = 12 [(sphere.orm.column) = {size: 100000}];
+  bytes blob = 12 [(sphere.protent.column) = {size: 100000}];
   Kind kind = 13;
   Status status = 14;
 
@@ -135,10 +135,10 @@ message Sample {
   map<int64, Status> status_by_id = 29;
   map<string, Profile> profile_by_name = 30;
 
-  int64 parent_id = 31 [(sphere.orm.column) = {references: "dbpb.Sample"}];
-  string computed = 32 [(sphere.orm.column) = {ignore: true}];
-  google.protobuf.Timestamp created_at = 33 [(sphere.orm.column) = {auto_time: AUTO_TIME_CREATE}];
-  int64 updated_at = 34 [(sphere.orm.column) = {
+  int64 parent_id = 31 [(sphere.protent.column) = {references: "dbpb.Sample"}];
+  string computed = 32 [(sphere.protent.column) = {ignore: true}];
+  google.protobuf.Timestamp created_at = 33 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  int64 updated_at = 34 [(sphere.protent.column) = {
     auto_time: AUTO_TIME_UPDATE
     time_unit: TIME_UNIT_MILLI
   }];

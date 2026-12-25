@@ -1,4 +1,4 @@
-module github.com/go-sphere/orm
+module github.com/go-sphere/protent
 
 go 1.26.8
 

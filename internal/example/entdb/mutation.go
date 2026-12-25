@@ -11,10 +11,10 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-sphere/orm/internal/example/dbpb"
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
-	"github.com/go-sphere/orm/internal/example/entdb/predicate"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/dbpb"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/predicate"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
 )
 
 const (

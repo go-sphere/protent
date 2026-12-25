@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-sphere/orm"
-	"github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/ent/dialect/sql/sqljson"
-	"github.com/go-sphere/orm/internal/example/db"
-	"github.com/go-sphere/orm/internal/example/db/admin"
-	"github.com/go-sphere/orm/internal/example/db/adminsession"
-	"github.com/go-sphere/orm/internal/example/db/predicate"
-	"github.com/go-sphere/orm/internal/example/db/sample"
-	"github.com/go-sphere/orm/internal/example/dbpb"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/dialect/sql/sqljson"
+	"github.com/go-sphere/protent/internal/example/db"
+	"github.com/go-sphere/protent/internal/example/db/admin"
+	"github.com/go-sphere/protent/internal/example/db/adminsession"
+	"github.com/go-sphere/protent/internal/example/db/predicate"
+	"github.com/go-sphere/protent/internal/example/db/sample"
+	"github.com/go-sphere/protent/internal/example/dbpb"
 )
 
 // seed creates samples a to e with i64 1 to 5; opt_str is set on a and b.
@@ -127,7 +127,7 @@ func TestQuery(t *testing.T) {
 		}
 	})
 	t.Run("one row", func(t *testing.T) {
-		if _, err := q.Clone().Only(ctx); !orm.IsNotSingular(err) {
+		if _, err := q.Clone().Only(ctx); !protent.IsNotSingular(err) {
 			t.Errorf("Only with 5 rows: %v", err)
 		}
 		none := q.Clone().Where(sample.CodeEQ("x"))
@@ -137,7 +137,7 @@ func TestQuery(t *testing.T) {
 		_, err4 := none.OnlyID(ctx)
 		_, err5 := client.Sample.Get(ctx, -1)
 		for i, err := range []error{err1, err2, err3, err4, err5} {
-			if !orm.IsNotFound(err) {
+			if !protent.IsNotFound(err) {
 				t.Errorf("%d: %v, want a NotFoundError", i, err)
 			}
 		}
@@ -161,15 +161,15 @@ func TestQuery(t *testing.T) {
 		if m.Id == 0 || m.Code != "" || !slices.Equal(m.Tags, []string{"a", "all"}) {
 			t.Errorf("got %v, want only id and tags", m)
 		}
-		if _, err := q.Clone().Select("nope").All(ctx); !orm.IsValidationError(err) {
+		if _, err := q.Clone().Select("nope").All(ctx); !protent.IsValidationError(err) {
 			t.Errorf("unknown column: %v", err)
 		}
 	})
 	t.Run("aggregate", func(t *testing.T) {
-		if n := must[int](t)(q.Clone().Limit(1).Offset(3).Aggregate(orm.Sum(sample.FieldI64)).Int(ctx)); n != 15 {
+		if n := must[int](t)(q.Clone().Limit(1).Offset(3).Aggregate(protent.Sum(sample.FieldI64)).Int(ctx)); n != 15 {
 			t.Errorf("sum = %d", n)
 		}
-		if n := must[int](t)(q.Clone().Where(sample.CodeEQ("x")).Aggregate(orm.Sum(sample.FieldI64)).Int(ctx)); n != 0 {
+		if n := must[int](t)(q.Clone().Where(sample.CodeEQ("x")).Aggregate(protent.Sum(sample.FieldI64)).Int(ctx)); n != 0 {
 			t.Errorf("sum of nothing = %d", n)
 		}
 		var groups []struct {
@@ -180,7 +180,7 @@ func TestQuery(t *testing.T) {
 			Mean  float64 `json:"avg"`
 		}
 		err := q.Clone().Order(sample.ByFlag()).GroupBy(sample.FieldFlag).
-			Aggregate(orm.Count(), orm.As(orm.Max(sample.FieldI64), "top"), orm.Min(sample.FieldI64), orm.Mean(sample.FieldI64)).
+			Aggregate(protent.Count(), protent.As(protent.Max(sample.FieldI64), "top"), protent.Min(sample.FieldI64), protent.Mean(sample.FieldI64)).
 			Scan(ctx, &groups)
 		if err != nil {
 			t.Fatal(err)
@@ -192,7 +192,7 @@ func TestQuery(t *testing.T) {
 		if err := q.Clone().Order(sample.ByCode()).Limit(2).GroupBy(sample.FieldCode).Scan(ctx, &names); err != nil || !slices.Equal(names, []string{"a", "b"}) {
 			t.Errorf("names = %v, %v", names, err)
 		}
-		if err := q.Clone().GroupBy("nope").Scan(ctx, &names); !orm.IsValidationError(err) {
+		if err := q.Clone().GroupBy("nope").Scan(ctx, &names); !protent.IsValidationError(err) {
 			t.Errorf("unknown column: %v", err)
 		}
 	})

@@ -1,10 +1,10 @@
-package orm
+package protent
 
 import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	ormpb "github.com/go-sphere/orm/sphere/orm"
+	protentpb "github.com/go-sphere/protent/sphere/protent"
 )
 
 // RedactDeep clears the fields marked sensitive in m and in every message
@@ -22,7 +22,7 @@ func RedactDeep(m proto.Message) proto.Message {
 }
 
 func isSensitive(fd protoreflect.FieldDescriptor) bool {
-	return proto.GetExtension(fd.Options(), ormpb.E_Column).(*ormpb.Column).GetSensitive()
+	return proto.GetExtension(fd.Options(), protentpb.E_Column).(*protentpb.Column).GetSensitive()
 }
 
 func hasSensitive(m protoreflect.Message) bool {

@@ -11,8 +11,8 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
-	"github.com/go-sphere/orm/internal/example/entdb/predicate"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/predicate"
 )
 
 // AdminUpdate is the builder for updating Admin entities.

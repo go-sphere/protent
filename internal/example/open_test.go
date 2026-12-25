@@ -13,15 +13,15 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 	_ "modernc.org/sqlite"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/ent/dialect/sql/schema"
-	"github.com/go-sphere/orm/internal/example/db"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/dialect/sql/schema"
+	"github.com/go-sphere/protent/internal/example/db"
 )
 
 // mysqlServer selects the database of the suite: a MySQL or MariaDB server,
-// such as "root:orm@tcp(127.0.0.1:3306)/", or SQLite when it is empty.
-var mysqlServer = os.Getenv("ORM_TEST_MYSQL")
+// such as "root:protent@tcp(127.0.0.1:3306)/", or SQLite when it is empty.
+var mysqlServer = os.Getenv("PROTENT_TEST_MYSQL")
 
 var databases atomic.Int64
 
@@ -29,7 +29,7 @@ var databases atomic.Int64
 func openEmpty(t testing.TB) *sql.Driver {
 	t.Helper()
 	if mysqlServer == "" {
-		pool, err := stdsql.Open("sqlite", "file:"+t.TempDir()+"/orm.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+		pool, err := stdsql.Open("sqlite", "file:"+t.TempDir()+"/protent.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +40,7 @@ func openEmpty(t testing.TB) *sql.Driver {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := fmt.Sprintf("orm_test_%d_%d", os.Getpid(), databases.Add(1))
+	name := fmt.Sprintf("protent_test_%d_%d", os.Getpid(), databases.Add(1))
 	if _, err := server.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4"); err != nil {
 		t.Fatal(err)
 	}

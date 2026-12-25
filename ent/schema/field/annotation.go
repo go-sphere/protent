@@ -6,7 +6,7 @@
 
 package field
 
-import "github.com/go-sphere/orm/ent/schema"
+import "github.com/go-sphere/protent/ent/schema"
 
 // Annotation is a builtin schema annotation for
 // configuring the schema fields in codegen.

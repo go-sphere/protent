@@ -13,7 +13,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/go-sphere/orm/ent/schema"
+	"github.com/go-sphere/protent/ent/schema"
 )
 
 //go:generate go run internal/gen.go

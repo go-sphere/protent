@@ -22,7 +22,7 @@ func And(ps ...{{$p}}) {{$p}} {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...{{$p}}) {{$p}} {
-	return {{orm "Or"}}(ps...)
+	return {{protent "Or"}}(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
@@ -60,31 +60,31 @@ func By{{$name}}(opts ...{{sql "OrderTermOption"}}) func(*{{sql "Selector"}}) {
 }
 {{end}}
 {{- with .Target}}
-var ref{{$name}} = {{orm "Reference"}}{Table: Table, Key: Field{{$t.Key.Field.GoName}}, Column: Field{{$name}}, RefTable: {{quote .Name}}, RefKey: {{quote .Key.Name}}}
+var ref{{$name}} = {{runtime "Reference"}}{Table: Table, Key: Field{{$t.Key.Field.GoName}}, Column: Field{{$name}}, RefTable: {{quote .Name}}, RefKey: {{quote .Key.Name}}}
 
 // Has{{$name}} matches the rows whose {{$c.Name}} points to an existing {{.GoName}}.
 func Has{{$name}}() {{$p}} {
-	return {{orm "HasReferenced"}}[{{predicate .}}](ref{{$name}})
+	return {{runtime "HasReferenced"}}[{{predicate .}}](ref{{$name}})
 }
 
 // Has{{$name}}With matches the rows whose {{$c.Name}} points to a {{.GoName}} that matches
 // all predicates.
 func Has{{$name}}With(ps ...{{predicate .}}) {{$p}} {
-	return {{orm "HasReferenced"}}(ref{{$name}}, ps...)
+	return {{runtime "HasReferenced"}}(ref{{$name}}, ps...)
 }
 {{end}}{{end}}
 {{- range $t.ReferencedBy}}{{$ref := printf "ref%s%s" .Table.GoName .Field.GoName}}{{$has := printf "Has%sBy%s" .Table.GoName .Field.GoName}}
-var {{$ref}} = {{orm "Reference"}}{Table: {{quote .Table.Name}}, Key: {{quote .Table.Key.Name}}, Column: {{quote .Name}}, RefTable: Table, RefKey: Field{{$t.Key.Field.GoName}}}
+var {{$ref}} = {{runtime "Reference"}}{Table: {{quote .Table.Name}}, Key: {{quote .Table.Key.Name}}, Column: {{quote .Name}}, RefTable: Table, RefKey: Field{{$t.Key.Field.GoName}}}
 
 // {{$has}} matches the rows that the {{.Name}} of a {{.Table.GoName}} points to.
 func {{$has}}() {{$p}} {
-	return {{orm "HasReferencing"}}[{{predicate .Table}}]({{$ref}})
+	return {{runtime "HasReferencing"}}[{{predicate .Table}}]({{$ref}})
 }
 
 // {{$has}}With matches the rows that the {{.Name}} of a {{.Table.GoName}} matching
 // all predicates points to.
 func {{$has}}With(ps ...{{predicate .Table}}) {{$p}} {
-	return {{orm "HasReferencing"}}({{$ref}}, ps...)
+	return {{runtime "HasReferencing"}}({{$ref}}, ps...)
 }
 {{end}}
 {{- if $t.Sensitive}}{{$m := ident $t.Msg.GoIdent}}

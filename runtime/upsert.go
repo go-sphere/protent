@@ -1,4 +1,4 @@
-package orm
+package runtime
 
 import (
 	"context"
@@ -6,7 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // Upsert builds an INSERT that updates the existing row on a conflict.
@@ -48,11 +49,11 @@ func (u *Upsert[M, K]) Exec(ctx context.Context) error {
 	explicit := len(u.mu.set)+len(u.mu.adds) > 0
 	switch {
 	case len(u.conflict) == 0:
-		return &ValidationError{Table: table.table, Err: errors.New("an upsert needs the unique columns of the conflict")}
+		return &protent.ValidationError{Table: table.table, Err: errors.New("an upsert needs the unique columns of the conflict")}
 	case !u.ignore && !u.newValues && !explicit && u.mu.err == nil:
-		return &ValidationError{Table: table.table, Err: errors.New("choose what an upsert does with an existing row")}
+		return &protent.ValidationError{Table: table.table, Err: errors.New("choose what an upsert does with an existing row")}
 	case u.ignore && (u.newValues || explicit):
-		return &ValidationError{Table: table.table, Err: errors.New("an upsert cannot both ignore and update an existing row")}
+		return &protent.ValidationError{Table: table.table, Err: errors.New("an upsert cannot both ignore and update an existing row")}
 	}
 	now := time.Now()
 	r, err := u.create.row(now)

@@ -5,12 +5,12 @@ package enttest
 import (
 	"context"
 
-	"github.com/go-sphere/orm/internal/example/entdb"
+	"github.com/go-sphere/protent/internal/example/entdb"
 	// required by schema hooks.
-	_ "github.com/go-sphere/orm/internal/example/entdb/runtime"
+	_ "github.com/go-sphere/protent/internal/example/entdb/runtime"
 
 	"entgo.io/ent/dialect/sql/schema"
-	"github.com/go-sphere/orm/internal/example/entdb/migrate"
+	"github.com/go-sphere/protent/internal/example/entdb/migrate"
 )
 
 type (

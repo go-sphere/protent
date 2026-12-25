@@ -2,11 +2,11 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: sphere/orm/orm.proto
+// source: sphere/protent/protent.proto
 
 // buf:lint:ignore PACKAGE_VERSION_SUFFIX
 
-package ormpb
+package protentpb
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -60,11 +60,11 @@ func (x AutoTime) String() string {
 }
 
 func (AutoTime) Descriptor() protoreflect.EnumDescriptor {
-	return file_sphere_orm_orm_proto_enumTypes[0].Descriptor()
+	return file_sphere_protent_protent_proto_enumTypes[0].Descriptor()
 }
 
 func (AutoTime) Type() protoreflect.EnumType {
-	return &file_sphere_orm_orm_proto_enumTypes[0]
+	return &file_sphere_protent_protent_proto_enumTypes[0]
 }
 
 func (x AutoTime) Number() protoreflect.EnumNumber {
@@ -73,7 +73,7 @@ func (x AutoTime) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AutoTime.Descriptor instead.
 func (AutoTime) EnumDescriptor() ([]byte, []int) {
-	return file_sphere_orm_orm_proto_rawDescGZIP(), []int{0}
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{0}
 }
 
 // TimeUnit is the unit of an integer column that uses auto_time.
@@ -111,11 +111,11 @@ func (x TimeUnit) String() string {
 }
 
 func (TimeUnit) Descriptor() protoreflect.EnumDescriptor {
-	return file_sphere_orm_orm_proto_enumTypes[1].Descriptor()
+	return file_sphere_protent_protent_proto_enumTypes[1].Descriptor()
 }
 
 func (TimeUnit) Type() protoreflect.EnumType {
-	return &file_sphere_orm_orm_proto_enumTypes[1]
+	return &file_sphere_protent_protent_proto_enumTypes[1]
 }
 
 func (x TimeUnit) Number() protoreflect.EnumNumber {
@@ -124,7 +124,7 @@ func (x TimeUnit) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TimeUnit.Descriptor instead.
 func (TimeUnit) EnumDescriptor() ([]byte, []int) {
-	return file_sphere_orm_orm_proto_rawDescGZIP(), []int{1}
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{1}
 }
 
 // Table marks a top-level message as a database table. A message without this
@@ -144,7 +144,7 @@ type Table struct {
 
 func (x *Table) Reset() {
 	*x = Table{}
-	mi := &file_sphere_orm_orm_proto_msgTypes[0]
+	mi := &file_sphere_protent_protent_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -156,7 +156,7 @@ func (x *Table) String() string {
 func (*Table) ProtoMessage() {}
 
 func (x *Table) ProtoReflect() protoreflect.Message {
-	mi := &file_sphere_orm_orm_proto_msgTypes[0]
+	mi := &file_sphere_protent_protent_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -169,7 +169,7 @@ func (x *Table) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Table.ProtoReflect.Descriptor instead.
 func (*Table) Descriptor() ([]byte, []int) {
-	return file_sphere_orm_orm_proto_rawDescGZIP(), []int{0}
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Table) GetName() string {
@@ -202,7 +202,7 @@ type Index struct {
 
 func (x *Index) Reset() {
 	*x = Index{}
-	mi := &file_sphere_orm_orm_proto_msgTypes[1]
+	mi := &file_sphere_protent_protent_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -214,7 +214,7 @@ func (x *Index) String() string {
 func (*Index) ProtoMessage() {}
 
 func (x *Index) ProtoReflect() protoreflect.Message {
-	mi := &file_sphere_orm_orm_proto_msgTypes[1]
+	mi := &file_sphere_protent_protent_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -227,7 +227,7 @@ func (x *Index) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Index.ProtoReflect.Descriptor instead.
 func (*Index) Descriptor() ([]byte, []int) {
-	return file_sphere_orm_orm_proto_rawDescGZIP(), []int{1}
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Index) GetFields() []string {
@@ -278,9 +278,9 @@ type Column struct {
 	// func.<name>.
 	DefaultFunc string `protobuf:"bytes,10,opt,name=default_func,json=defaultFunc,proto3" json:"default_func,omitempty"`
 	// auto_time fills an int64 or Timestamp column with the current time.
-	AutoTime AutoTime `protobuf:"varint,11,opt,name=auto_time,json=autoTime,proto3,enum=sphere.orm.AutoTime" json:"auto_time,omitempty"`
+	AutoTime AutoTime `protobuf:"varint,11,opt,name=auto_time,json=autoTime,proto3,enum=sphere.protent.AutoTime" json:"auto_time,omitempty"`
 	// time_unit is the unit of an integer auto_time column.
-	TimeUnit TimeUnit `protobuf:"varint,12,opt,name=time_unit,json=timeUnit,proto3,enum=sphere.orm.TimeUnit" json:"time_unit,omitempty"`
+	TimeUnit TimeUnit `protobuf:"varint,12,opt,name=time_unit,json=timeUnit,proto3,enum=sphere.protent.TimeUnit" json:"time_unit,omitempty"`
 	// references is the full name of the message this column points to, such as
 	// "dbpb.Admin". It generates predicates; it creates no foreign key and no
 	// index.
@@ -294,7 +294,7 @@ type Column struct {
 
 func (x *Column) Reset() {
 	*x = Column{}
-	mi := &file_sphere_orm_orm_proto_msgTypes[2]
+	mi := &file_sphere_protent_protent_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -306,7 +306,7 @@ func (x *Column) String() string {
 func (*Column) ProtoMessage() {}
 
 func (x *Column) ProtoReflect() protoreflect.Message {
-	mi := &file_sphere_orm_orm_proto_msgTypes[2]
+	mi := &file_sphere_protent_protent_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -319,7 +319,7 @@ func (x *Column) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Column.ProtoReflect.Descriptor instead.
 func (*Column) Descriptor() ([]byte, []int) {
-	return file_sphere_orm_orm_proto_rawDescGZIP(), []int{2}
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Column) GetName() string {
@@ -420,43 +420,43 @@ func (x *Column) GetSqlType() map[string]string {
 	return nil
 }
 
-var file_sphere_orm_orm_proto_extTypes = []protoimpl.ExtensionInfo{
+var file_sphere_protent_protent_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
 		ExtensionType: (*Table)(nil),
 		Field:         136655400,
-		Name:          "sphere.orm.table",
+		Name:          "sphere.protent.table",
 		Tag:           "bytes,136655400,opt,name=table",
-		Filename:      "sphere/orm/orm.proto",
+		Filename:      "sphere/protent/protent.proto",
 	},
 	{
 		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
 		ExtensionType: (*Column)(nil),
 		Field:         136655410,
-		Name:          "sphere.orm.column",
+		Name:          "sphere.protent.column",
 		Tag:           "bytes,136655410,opt,name=column",
-		Filename:      "sphere/orm/orm.proto",
+		Filename:      "sphere/protent/protent.proto",
 	},
 	{
 		ExtendedType:  (*descriptorpb.EnumValueOptions)(nil),
 		ExtensionType: (*string)(nil),
 		Field:         136655420,
-		Name:          "sphere.orm.enum_string",
+		Name:          "sphere.protent.enum_string",
 		Tag:           "bytes,136655420,opt,name=enum_string",
-		Filename:      "sphere/orm/orm.proto",
+		Filename:      "sphere/protent/protent.proto",
 	},
 }
 
 // Extension fields to descriptorpb.MessageOptions.
 var (
-	// optional sphere.orm.Table table = 136655400;
-	E_Table = &file_sphere_orm_orm_proto_extTypes[0]
+	// optional sphere.protent.Table table = 136655400;
+	E_Table = &file_sphere_protent_protent_proto_extTypes[0]
 )
 
 // Extension fields to descriptorpb.FieldOptions.
 var (
-	// optional sphere.orm.Column column = 136655410;
-	E_Column = &file_sphere_orm_orm_proto_extTypes[1]
+	// optional sphere.protent.Column column = 136655410;
+	E_Column = &file_sphere_protent_protent_proto_extTypes[1]
 )
 
 // Extension fields to descriptorpb.EnumValueOptions.
@@ -465,22 +465,21 @@ var (
 	// value of an enum has it, every value except zero must have it.
 	//
 	// optional string enum_string = 136655420;
-	E_EnumString = &file_sphere_orm_orm_proto_extTypes[2]
+	E_EnumString = &file_sphere_protent_protent_proto_extTypes[2]
 )
 
-var File_sphere_orm_orm_proto protoreflect.FileDescriptor
+var File_sphere_protent_protent_proto protoreflect.FileDescriptor
 
-const file_sphere_orm_orm_proto_rawDesc = "" +
+const file_sphere_protent_protent_proto_rawDesc = "" +
 	"\n" +
-	"\x14sphere/orm/orm.proto\x12\n" +
-	"sphere.orm\x1a google/protobuf/descriptor.proto\"H\n" +
+	"\x1csphere/protent/protent.proto\x12\x0esphere.protent\x1a google/protobuf/descriptor.proto\"L\n" +
 	"\x05Table\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12+\n" +
-	"\aindexes\x18\x02 \x03(\v2\x11.sphere.orm.IndexR\aindexes\"K\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12/\n" +
+	"\aindexes\x18\x02 \x03(\v2\x15.sphere.protent.IndexR\aindexes\"K\n" +
 	"\x05Index\x12\x16\n" +
 	"\x06fields\x18\x01 \x03(\tR\x06fields\x12\x16\n" +
 	"\x06unique\x18\x02 \x01(\bR\x06unique\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"\x87\x04\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\x93\x04\n" +
 	"\x06Column\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06ignore\x18\x02 \x01(\bR\x06ignore\x12\x16\n" +
@@ -492,13 +491,13 @@ const file_sphere_orm_orm_proto_rawDesc = "" +
 	"\x04text\x18\b \x01(\bR\x04text\x12\x18\n" +
 	"\adefault\x18\t \x01(\tR\adefault\x12!\n" +
 	"\fdefault_func\x18\n" +
-	" \x01(\tR\vdefaultFunc\x121\n" +
-	"\tauto_time\x18\v \x01(\x0e2\x14.sphere.orm.AutoTimeR\bautoTime\x121\n" +
-	"\ttime_unit\x18\f \x01(\x0e2\x14.sphere.orm.TimeUnitR\btimeUnit\x12\x1e\n" +
+	" \x01(\tR\vdefaultFunc\x125\n" +
+	"\tauto_time\x18\v \x01(\x0e2\x18.sphere.protent.AutoTimeR\bautoTime\x125\n" +
+	"\ttime_unit\x18\f \x01(\x0e2\x18.sphere.protent.TimeUnitR\btimeUnit\x12\x1e\n" +
 	"\n" +
 	"references\x18\r \x01(\tR\n" +
-	"references\x12:\n" +
-	"\bsql_type\x18\x0e \x03(\v2\x1f.sphere.orm.Column.SqlTypeEntryR\asqlType\x1a:\n" +
+	"references\x12>\n" +
+	"\bsql_type\x18\x0e \x03(\v2#.sphere.protent.Column.SqlTypeEntryR\asqlType\x1a:\n" +
 	"\fSqlTypeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*Q\n" +
@@ -509,50 +508,48 @@ const file_sphere_orm_orm_proto_rawDesc = "" +
 	"\bTimeUnit\x12\x19\n" +
 	"\x15TIME_UNIT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10TIME_UNIT_SECOND\x10\x01\x12\x13\n" +
-	"\x0fTIME_UNIT_MILLI\x10\x02:K\n" +
-	"\x05table\x12\x1f.google.protobuf.MessageOptions\x18\xa8\xe4\x94A \x01(\v2\x11.sphere.orm.TableR\x05table:L\n" +
-	"\x06column\x12\x1d.google.protobuf.FieldOptions\x18\xb2\xe4\x94A \x01(\v2\x12.sphere.orm.ColumnR\x06column:E\n" +
+	"\x0fTIME_UNIT_MILLI\x10\x02:O\n" +
+	"\x05table\x12\x1f.google.protobuf.MessageOptions\x18\xa8\xe4\x94A \x01(\v2\x15.sphere.protent.TableR\x05table:P\n" +
+	"\x06column\x12\x1d.google.protobuf.FieldOptions\x18\xb2\xe4\x94A \x01(\v2\x16.sphere.protent.ColumnR\x06column:E\n" +
 	"\venum_string\x12!.google.protobuf.EnumValueOptions\x18\xbc\xe4\x94A \x01(\tR\n" +
-	"enumStringB\x8e\x01\n" +
-	"\x0ecom.sphere.ormB\bOrmProtoP\x01Z)github.com/go-sphere/orm/sphere/orm;ormpb\xa2\x02\x03SOX\xaa\x02\n" +
-	"Sphere.Orm\xca\x02\n" +
-	"Sphere\\Orm\xe2\x02\x16Sphere\\Orm\\GPBMetadata\xea\x02\vSphere::Ormb\x06proto3"
+	"enumStringB\xb2\x01\n" +
+	"\x12com.sphere.protentB\fProtentProtoP\x01Z5github.com/go-sphere/protent/sphere/protent;protentpb\xa2\x02\x03SPX\xaa\x02\x0eSphere.Protent\xca\x02\x0eSphere\\Protent\xe2\x02\x1aSphere\\Protent\\GPBMetadata\xea\x02\x0fSphere::Protentb\x06proto3"
 
 var (
-	file_sphere_orm_orm_proto_rawDescOnce sync.Once
-	file_sphere_orm_orm_proto_rawDescData []byte
+	file_sphere_protent_protent_proto_rawDescOnce sync.Once
+	file_sphere_protent_protent_proto_rawDescData []byte
 )
 
-func file_sphere_orm_orm_proto_rawDescGZIP() []byte {
-	file_sphere_orm_orm_proto_rawDescOnce.Do(func() {
-		file_sphere_orm_orm_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_sphere_orm_orm_proto_rawDesc), len(file_sphere_orm_orm_proto_rawDesc)))
+func file_sphere_protent_protent_proto_rawDescGZIP() []byte {
+	file_sphere_protent_protent_proto_rawDescOnce.Do(func() {
+		file_sphere_protent_protent_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_sphere_protent_protent_proto_rawDesc), len(file_sphere_protent_protent_proto_rawDesc)))
 	})
-	return file_sphere_orm_orm_proto_rawDescData
+	return file_sphere_protent_protent_proto_rawDescData
 }
 
-var file_sphere_orm_orm_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_sphere_orm_orm_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_sphere_orm_orm_proto_goTypes = []any{
-	(AutoTime)(0),                         // 0: sphere.orm.AutoTime
-	(TimeUnit)(0),                         // 1: sphere.orm.TimeUnit
-	(*Table)(nil),                         // 2: sphere.orm.Table
-	(*Index)(nil),                         // 3: sphere.orm.Index
-	(*Column)(nil),                        // 4: sphere.orm.Column
-	nil,                                   // 5: sphere.orm.Column.SqlTypeEntry
+var file_sphere_protent_protent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_sphere_protent_protent_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_sphere_protent_protent_proto_goTypes = []any{
+	(AutoTime)(0),                         // 0: sphere.protent.AutoTime
+	(TimeUnit)(0),                         // 1: sphere.protent.TimeUnit
+	(*Table)(nil),                         // 2: sphere.protent.Table
+	(*Index)(nil),                         // 3: sphere.protent.Index
+	(*Column)(nil),                        // 4: sphere.protent.Column
+	nil,                                   // 5: sphere.protent.Column.SqlTypeEntry
 	(*descriptorpb.MessageOptions)(nil),   // 6: google.protobuf.MessageOptions
 	(*descriptorpb.FieldOptions)(nil),     // 7: google.protobuf.FieldOptions
 	(*descriptorpb.EnumValueOptions)(nil), // 8: google.protobuf.EnumValueOptions
 }
-var file_sphere_orm_orm_proto_depIdxs = []int32{
-	3, // 0: sphere.orm.Table.indexes:type_name -> sphere.orm.Index
-	0, // 1: sphere.orm.Column.auto_time:type_name -> sphere.orm.AutoTime
-	1, // 2: sphere.orm.Column.time_unit:type_name -> sphere.orm.TimeUnit
-	5, // 3: sphere.orm.Column.sql_type:type_name -> sphere.orm.Column.SqlTypeEntry
-	6, // 4: sphere.orm.table:extendee -> google.protobuf.MessageOptions
-	7, // 5: sphere.orm.column:extendee -> google.protobuf.FieldOptions
-	8, // 6: sphere.orm.enum_string:extendee -> google.protobuf.EnumValueOptions
-	2, // 7: sphere.orm.table:type_name -> sphere.orm.Table
-	4, // 8: sphere.orm.column:type_name -> sphere.orm.Column
+var file_sphere_protent_protent_proto_depIdxs = []int32{
+	3, // 0: sphere.protent.Table.indexes:type_name -> sphere.protent.Index
+	0, // 1: sphere.protent.Column.auto_time:type_name -> sphere.protent.AutoTime
+	1, // 2: sphere.protent.Column.time_unit:type_name -> sphere.protent.TimeUnit
+	5, // 3: sphere.protent.Column.sql_type:type_name -> sphere.protent.Column.SqlTypeEntry
+	6, // 4: sphere.protent.table:extendee -> google.protobuf.MessageOptions
+	7, // 5: sphere.protent.column:extendee -> google.protobuf.FieldOptions
+	8, // 6: sphere.protent.enum_string:extendee -> google.protobuf.EnumValueOptions
+	2, // 7: sphere.protent.table:type_name -> sphere.protent.Table
+	4, // 8: sphere.protent.column:type_name -> sphere.protent.Column
 	9, // [9:9] is the sub-list for method output_type
 	9, // [9:9] is the sub-list for method input_type
 	7, // [7:9] is the sub-list for extension type_name
@@ -560,28 +557,28 @@ var file_sphere_orm_orm_proto_depIdxs = []int32{
 	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_sphere_orm_orm_proto_init() }
-func file_sphere_orm_orm_proto_init() {
-	if File_sphere_orm_orm_proto != nil {
+func init() { file_sphere_protent_protent_proto_init() }
+func file_sphere_protent_protent_proto_init() {
+	if File_sphere_protent_protent_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sphere_orm_orm_proto_rawDesc), len(file_sphere_orm_orm_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sphere_protent_protent_proto_rawDesc), len(file_sphere_protent_protent_proto_rawDesc)),
 			NumEnums:      2,
 			NumMessages:   4,
 			NumExtensions: 3,
 			NumServices:   0,
 		},
-		GoTypes:           file_sphere_orm_orm_proto_goTypes,
-		DependencyIndexes: file_sphere_orm_orm_proto_depIdxs,
-		EnumInfos:         file_sphere_orm_orm_proto_enumTypes,
-		MessageInfos:      file_sphere_orm_orm_proto_msgTypes,
-		ExtensionInfos:    file_sphere_orm_orm_proto_extTypes,
+		GoTypes:           file_sphere_protent_protent_proto_goTypes,
+		DependencyIndexes: file_sphere_protent_protent_proto_depIdxs,
+		EnumInfos:         file_sphere_protent_protent_proto_enumTypes,
+		MessageInfos:      file_sphere_protent_protent_proto_msgTypes,
+		ExtensionInfos:    file_sphere_protent_protent_proto_extTypes,
 	}.Build()
-	File_sphere_orm_orm_proto = out.File
-	file_sphere_orm_orm_proto_goTypes = nil
-	file_sphere_orm_orm_proto_depIdxs = nil
+	File_sphere_protent_protent_proto = out.File
+	file_sphere_protent_protent_proto_goTypes = nil
+	file_sphere_protent_protent_proto_depIdxs = nil
 }

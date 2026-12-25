@@ -1,5 +1,5 @@
-// Command protoc-gen-sphere-orm generates a database client from proto3
-// messages with sphere.orm options.
+// Command protoc-gen-protent generates a database client from proto3
+// messages with sphere.protent options.
 //
 // Parameters:
 //
@@ -18,14 +18,14 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	"github.com/go-sphere/orm/internal/plugin"
+	"github.com/go-sphere/protent/internal/plugin"
 )
 
 func main() {
 	version := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *version {
-		fmt.Println("protoc-gen-sphere-orm " + plugin.Version)
+		fmt.Println("protoc-gen-protent " + plugin.Version)
 		return
 	}
 	var cfg plugin.Config

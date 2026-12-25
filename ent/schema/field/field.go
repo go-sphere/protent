@@ -19,7 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/go-sphere/orm/ent/schema"
+	"github.com/go-sphere/protent/ent/schema"
 )
 
 // String returns a new Field with type string.

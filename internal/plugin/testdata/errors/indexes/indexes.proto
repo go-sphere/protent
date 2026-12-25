@@ -3,12 +3,12 @@ syntax = "proto3";
 package indexes;
 
 import "google/protobuf/timestamp.proto";
-import "sphere/orm/orm.proto";
+import "sphere/protent/protent.proto";
 
 option go_package = "example.com/indexes";
 
 message Item { // want "at least one field" "field \"nope\" does not exist" "field \"hidden\" does not exist" "the field a twice" "cannot index the JSON, bytes or text column tags" "letters, digits"
-  option (sphere.orm.table) = {
+  option (sphere.protent.table) = {
     indexes: [
       {},
       {fields: ["nope"]},
@@ -24,11 +24,11 @@ message Item { // want "at least one field" "field \"nope\" does not exist" "fie
   string a = 2;
   string b = 3;
   repeated string tags = 4;
-  string hidden = 5 [(sphere.orm.column) = {ignore: true}];
+  string hidden = 5 [(sphere.protent.column) = {ignore: true}];
 }
 
 message Other { // want "index name \"shared\" is already used by indexes.Item"
-  option (sphere.orm.table) = {
+  option (sphere.protent.table) = {
     indexes: [
       {fields: ["a"], name: "shared"}
     ]

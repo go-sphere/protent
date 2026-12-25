@@ -10,8 +10,8 @@ import (
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
-	"github.com/go-sphere/orm/internal/example/dbpb"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/dbpb"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
 )
 
 // SampleCreate is the builder for creating a Sample entity.

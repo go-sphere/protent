@@ -1,4 +1,4 @@
-package orm_test
+package protent_test
 
 import (
 	"os/exec"

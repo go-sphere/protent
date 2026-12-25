@@ -5,9 +5,9 @@ package entdb
 import (
 	"time"
 
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
-	"github.com/go-sphere/orm/internal/example/entdb/schema"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/entdb/schema"
 )
 
 // The init function reads all schema descriptors with runtime code

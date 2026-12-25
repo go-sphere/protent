@@ -1,16 +1,17 @@
-package orm
+package runtime
 
 import (
 	"bytes"
 	stdsql "database/sql"
 	"encoding/json"
 	"fmt"
-	"time"
 	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/go-sphere/protent"
 )
 
 // Codec moves one field of the message M to and from a column. The
@@ -217,7 +218,7 @@ func Timestamp[M any](field func(*M) **timestamppb.Timestamp) Codec[M] {
 			if err := ts.CheckValid(); err != nil {
 				return nil, err
 			}
-			t := Time(ts.AsTime())
+			t := protent.Time(ts.AsTime())
 			// A new message: the caller may still use the one it passed in.
 			*field(m) = timestamppb.New(t)
 			return t, nil
@@ -235,19 +236,6 @@ func Timestamp[M any](field func(*M) **timestamppb.Timestamp) Codec[M] {
 		},
 		assign: assign(field),
 	}
-}
-
-// Time returns t as Timestamp columns store it: in UTC and cut to
-// microseconds. Hand-written selectors need it to compare with such a column.
-func Time(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
-
-// Times is Time for a list, such as the values of an IN predicate.
-func Times(ts ...time.Time) []time.Time {
-	out := make([]time.Time, len(ts))
-	for i, t := range ts {
-		out[i] = Time(t)
-	}
-	return out
 }
 
 // Message stores a message as JSON with proto field names. An unset field is

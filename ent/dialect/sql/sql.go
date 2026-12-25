@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect"
 )
 
 // The following helpers exist to simplify the way raw predicates

@@ -10,8 +10,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/ent/schema"
+	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/schema"
 )
 
 // Annotation is a builtin schema annotation for attaching

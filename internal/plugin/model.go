@@ -4,7 +4,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	ormpb "github.com/go-sphere/orm/sphere/orm"
+	protentpb "github.com/go-sphere/protent/sphere/protent"
 )
 
 // kind is how a field is stored. It selects the codec, the predicates and the
@@ -40,7 +40,7 @@ func (t *table) Key() *column { return t.Columns[0] }
 type column struct {
 	Table    *table
 	Field    *protogen.Field
-	Opts     *ormpb.Column
+	Opts     *protentpb.Column
 	Name     string
 	Kind     kind
 	Elem     kind         // of the values of a list or map

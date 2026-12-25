@@ -9,14 +9,14 @@ import (
 	"log"
 	"reflect"
 
-	"github.com/go-sphere/orm/internal/example/entdb/migrate"
+	"github.com/go-sphere/protent/internal/example/entdb/migrate"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
-	"github.com/go-sphere/orm/internal/example/entdb/admin"
-	"github.com/go-sphere/orm/internal/example/entdb/sample"
+	"github.com/go-sphere/protent/internal/example/entdb/admin"
+	"github.com/go-sphere/protent/internal/example/entdb/sample"
 )
 
 // Client is the client that holds all ent builders.

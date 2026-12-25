@@ -9,12 +9,12 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/go-sphere/orm"
-	"github.com/go-sphere/orm/ent/dialect/sql/schema"
-	"github.com/go-sphere/orm/ent/schema/field"
-	"github.com/go-sphere/orm/internal/example/db"
-	"github.com/go-sphere/orm/internal/example/dbpb"
-	"github.com/go-sphere/orm/internal/example/entdb"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect/sql/schema"
+	"github.com/go-sphere/protent/ent/schema/field"
+	"github.com/go-sphere/protent/internal/example/db"
+	"github.com/go-sphere/protent/internal/example/dbpb"
+	"github.com/go-sphere/protent/internal/example/entdb"
 )
 
 func TestMigrateTwice(t *testing.T) {
@@ -29,7 +29,7 @@ func TestMigrateAddsColumns(t *testing.T) {
 	old := &schema.Table{Name: "samples", PrimaryKey: []*schema.Column{id}, Columns: []*schema.Column{
 		id, {Name: "code", Type: field.TypeString, Unique: true, Size: 32},
 	}}
-	if err := orm.Migrate(t.Context(), drv, []*schema.Table{old}); err != nil {
+	if err := protent.Migrate(t.Context(), drv, []*schema.Table{old}); err != nil {
 		t.Fatal(err)
 	}
 	client := db.NewClient(drv)

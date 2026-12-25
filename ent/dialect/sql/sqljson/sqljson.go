@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // HasKey return a predicate for checking that a JSON key

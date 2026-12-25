@@ -11,19 +11,19 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/go-sphere/orm"
-	"github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/internal/example/db"
-	"github.com/go-sphere/orm/internal/example/db/admin"
-	"github.com/go-sphere/orm/internal/example/db/adminsession"
-	"github.com/go-sphere/orm/internal/example/db/sample"
-	"github.com/go-sphere/orm/internal/example/db/setting"
-	"github.com/go-sphere/orm/internal/example/dbpb"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/example/db"
+	"github.com/go-sphere/protent/internal/example/db/admin"
+	"github.com/go-sphere/protent/internal/example/db/adminsession"
+	"github.com/go-sphere/protent/internal/example/db/sample"
+	"github.com/go-sphere/protent/internal/example/db/setting"
+	"github.com/go-sphere/protent/internal/example/dbpb"
 )
 
 func validationColumn(t *testing.T, err error, column string) {
 	t.Helper()
-	if ve, ok := errors.AsType[*orm.ValidationError](err); !ok || ve.Column != column {
+	if ve, ok := errors.AsType[*protent.ValidationError](err); !ok || ve.Column != column {
 		t.Errorf("err = %v, want a ValidationError on %q", err, column)
 	}
 }
@@ -50,7 +50,7 @@ func TestCreate(t *testing.T) {
 		validationColumn(t, client.Admin.Create().SetPassword("p").Exec(ctx), admin.FieldUsername)
 		validationColumn(t, client.Admin.Create().SetUsername("").SetPassword("p").Exec(ctx), admin.FieldUsername)
 		validationColumn(t, client.Admin.Create().SetAdmin(nil).Exec(ctx), "")
-		validationColumn(t, client.Admin.Create().SetAdmin(&dbpb.Admin{}, orm.Only("nope")).Exec(ctx), "nope")
+		validationColumn(t, client.Admin.Create().SetAdmin(&dbpb.Admin{}, protent.Only("nope")).Exec(ctx), "nope")
 		validationColumn(t, client.AdminSession.Create().SetSessionKey(strings.Repeat("字", 37)).Exec(ctx), adminsession.FieldSessionKey)
 		validationColumn(t, client.Sample.Create().SetCode("x").SetBlob(make([]byte, 100001)).Exec(ctx), sample.FieldBlob)
 		validationColumn(t, client.Setting.Create().Exec(ctx), setting.FieldId)
@@ -60,7 +60,7 @@ func TestCreate(t *testing.T) {
 	})
 	t.Run("constraint", func(t *testing.T) {
 		err := client.Admin.Create().SetUsername("a").SetPassword("p").Exec(ctx)
-		if !orm.IsConstraintError(err) || orm.IsNotFound(err) {
+		if !protent.IsConstraintError(err) || protent.IsNotFound(err) {
 			t.Errorf("duplicate username: %v", err)
 		}
 	})
@@ -93,7 +93,7 @@ func TestCreateBulk(t *testing.T) {
 	err := client.Sample.CreateBulk(client.Sample.Create().SetCode("ok"), client.Sample.Create()).Exec(ctx)
 	validationColumn(t, err, sample.FieldCode)
 	err = client.Sample.CreateBulk(client.Sample.Create().SetCode("ok"), client.Sample.Create().SetCode("z")).Exec(ctx)
-	if !orm.IsConstraintError(err) {
+	if !protent.IsConstraintError(err) {
 		t.Errorf("duplicate code: %v", err)
 	}
 	err = client.Sample.CreateBulk(client.Sample.Create().SetCode("m"), client.Sample.Create().SetCode("n").SetId(9999)).Exec(ctx)
@@ -119,16 +119,16 @@ func TestSetMessage(t *testing.T) {
 	tests := []struct {
 		name string
 		msg  *dbpb.Admin
-		opts []orm.SetOption
+		opts []protent.SetOption
 		want *dbpb.Admin // username, nickname, avatar, password, roles
 	}{
 		{"zero fields are written, except sensitive ones", &dbpb.Admin{Username: "u2"}, nil, &dbpb.Admin{Username: "u2", Password: "p"}},
 		{"sensitive field", &dbpb.Admin{Username: "u", Password: "p2"}, nil, &dbpb.Admin{Username: "u", Password: "p2"}},
-		{"only", &dbpb.Admin{Avatar: "a2", Nickname: "n2"}, []orm.SetOption{orm.Only(admin.FieldAvatar, admin.FieldRoles)}, &dbpb.Admin{Username: "u", Nickname: "n", Avatar: "a2", Password: "p"}},
-		{"only nothing", &dbpb.Admin{Avatar: "a2"}, []orm.SetOption{orm.Only()}, full},
-		{"except", &dbpb.Admin{Nickname: "n2"}, []orm.SetOption{orm.Except(admin.FieldUsername, admin.FieldRoles)}, &dbpb.Admin{Username: "u", Nickname: "n2", Password: "p", Roles: []string{"r"}}},
-		{"skip zero of some", &dbpb.Admin{Username: "u"}, []orm.SetOption{orm.SkipZero(admin.FieldRoles)}, &dbpb.Admin{Username: "u", Password: "p", Roles: []string{"r"}}},
-		{"skip every zero", &dbpb.Admin{Nickname: "n2"}, []orm.SetOption{orm.SkipZero()}, &dbpb.Admin{Username: "u", Nickname: "n2", Avatar: "a", Password: "p", Roles: []string{"r"}}},
+		{"only", &dbpb.Admin{Avatar: "a2", Nickname: "n2"}, []protent.SetOption{protent.Only(admin.FieldAvatar, admin.FieldRoles)}, &dbpb.Admin{Username: "u", Nickname: "n", Avatar: "a2", Password: "p"}},
+		{"only nothing", &dbpb.Admin{Avatar: "a2"}, []protent.SetOption{protent.Only()}, full},
+		{"except", &dbpb.Admin{Nickname: "n2"}, []protent.SetOption{protent.Except(admin.FieldUsername, admin.FieldRoles)}, &dbpb.Admin{Username: "u", Nickname: "n2", Password: "p", Roles: []string{"r"}}},
+		{"skip zero of some", &dbpb.Admin{Username: "u"}, []protent.SetOption{protent.SkipZero(admin.FieldRoles)}, &dbpb.Admin{Username: "u", Password: "p", Roles: []string{"r"}}},
+		{"skip every zero", &dbpb.Admin{Nickname: "n2"}, []protent.SetOption{protent.SkipZero()}, &dbpb.Admin{Username: "u", Nickname: "n2", Avatar: "a", Password: "p", Roles: []string{"r"}}},
 	}
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -193,13 +193,13 @@ func TestUpdate(t *testing.T) {
 		}
 	})
 	t.Run("not found", func(t *testing.T) {
-		if err := client.Sample.UpdateOneID(-1).SetNote("x").Exec(ctx); !orm.IsNotFound(err) {
+		if err := client.Sample.UpdateOneID(-1).SetNote("x").Exec(ctx); !protent.IsNotFound(err) {
 			t.Errorf("missing row: %v", err)
 		}
-		if err := client.Sample.UpdateOneID(id).Where(sample.CodeEQ("b")).SetNote("x").Exec(ctx); !orm.IsNotFound(err) {
+		if err := client.Sample.UpdateOneID(id).Where(sample.CodeEQ("b")).SetNote("x").Exec(ctx); !protent.IsNotFound(err) {
 			t.Errorf("predicate that does not match: %v", err)
 		}
-		if err := client.Setting.UpdateOneID("none").Exec(ctx); !orm.IsNotFound(err) {
+		if err := client.Setting.UpdateOneID("none").Exec(ctx); !protent.IsNotFound(err) {
 			t.Errorf("missing row without changes: %v", err)
 		}
 	})
@@ -269,7 +269,7 @@ func TestOptimisticLock(t *testing.T) {
 		}
 		return tx.Sample.UpdateOneID(m.Id).Where(sample.I64EQ(1)).AddI64(1).Exec(ctx)
 	})
-	if !orm.IsNotFound(err) {
+	if !protent.IsNotFound(err) {
 		t.Errorf("err = %v, want a NotFoundError", err)
 	}
 }
@@ -279,13 +279,13 @@ func TestDelete(t *testing.T) {
 	ctx := t.Context()
 	seed(t, client)
 	id := must[int64](t)(client.Sample.Query().Where(sample.CodeEQ("a")).OnlyID(ctx))
-	if err := client.Sample.DeleteOneID(id).Where(sample.CodeEQ("b")).Exec(ctx); !orm.IsNotFound(err) {
+	if err := client.Sample.DeleteOneID(id).Where(sample.CodeEQ("b")).Exec(ctx); !protent.IsNotFound(err) {
 		t.Errorf("predicate that does not match: %v", err)
 	}
 	if err := client.Sample.DeleteOneID(id).Exec(ctx); err != nil {
 		t.Error(err)
 	}
-	if err := client.Sample.DeleteOneID(id).Exec(ctx); !orm.IsNotFound(err) {
+	if err := client.Sample.DeleteOneID(id).Exec(ctx); !protent.IsNotFound(err) {
 		t.Errorf("deleting twice: %v", err)
 	}
 	if n := must[int](t)(client.Sample.Delete().Where(sample.I64In(2, 3)).Exec(ctx)); n != 2 {

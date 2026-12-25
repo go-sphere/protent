@@ -1,12 +1,13 @@
-package orm
+package runtime
 
 import (
 	"context"
 	"errors"
 	"time"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // Create builds an INSERT of one row. Generated code embeds it and adds the
@@ -151,7 +152,7 @@ func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row
 	generated := t.generated(rows[0].msg)
 	for _, r := range rows {
 		if t.generated(r.msg) != generated {
-			return &ValidationError{Table: t.table, Column: t.key().Name, Err: errors.New("set it on every row or on none")}
+			return &protent.ValidationError{Table: t.table, Column: t.key().Name, Err: errors.New("set it on every row or on none")}
 		}
 	}
 	query, args, err := t.insertInto(drv, rows, generated).QueryErr()

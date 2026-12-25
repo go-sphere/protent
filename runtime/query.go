@@ -1,12 +1,13 @@
-package orm
+package runtime
 
 import (
 	"context"
 	"math"
 	"slices"
 
-	"github.com/go-sphere/orm/ent/dialect"
-	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // Query builds a SELECT on one table. P is the predicate type of the table, so
@@ -108,7 +109,7 @@ func (q *Query[M, P, K]) First(ctx context.Context) (*M, error) {
 		return nil, err
 	}
 	if len(ms) == 0 {
-		return nil, &NotFoundError{Table: q.table.table}
+		return nil, &protent.NotFoundError{Table: q.table.table}
 	}
 	return ms[0], nil
 }
@@ -122,11 +123,11 @@ func (q *Query[M, P, K]) Only(ctx context.Context) (*M, error) {
 	}
 	switch len(ms) {
 	case 0:
-		return nil, &NotFoundError{Table: q.table.table}
+		return nil, &protent.NotFoundError{Table: q.table.table}
 	case 1:
 		return ms[0], nil
 	}
-	return nil, &NotSingularError{Table: q.table.table}
+	return nil, &protent.NotSingularError{Table: q.table.table}
 }
 
 // Count returns the number of rows that match the predicates. Order, Limit,

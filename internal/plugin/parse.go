@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	ormpb "github.com/go-sphere/orm/sphere/orm"
+	protentpb "github.com/go-sphere/protent/sphere/protent"
 )
 
 const (
@@ -78,12 +78,12 @@ func parse(files []*protogen.File, cfg *Config) (*parser, error) {
 	return p, errors.Join(p.errs...)
 }
 
-func tableOptions(m *protogen.Message) *ormpb.Table {
-	return proto.GetExtension(m.Desc.Options(), ormpb.E_Table).(*ormpb.Table)
+func tableOptions(m *protogen.Message) *protentpb.Table {
+	return proto.GetExtension(m.Desc.Options(), protentpb.E_Table).(*protentpb.Table)
 }
 
-func columnOptions(f *protogen.Field) *ormpb.Column {
-	return proto.GetExtension(f.Desc.Options(), ormpb.E_Column).(*ormpb.Column)
+func columnOptions(f *protogen.Field) *protentpb.Column {
+	return proto.GetExtension(f.Desc.Options(), protentpb.E_Column).(*protentpb.Column)
 }
 
 func (p *parser) findNested(m *protogen.Message) {
@@ -95,7 +95,7 @@ func (p *parser) findNested(m *protogen.Message) {
 	}
 }
 
-func (p *parser) parseTable(m *protogen.Message, opts *ormpb.Table) {
+func (p *parser) parseTable(m *protogen.Message, opts *protentpb.Table) {
 	if m.Desc.ParentFile().Syntax() != protoreflect.Proto3 {
 		p.failf(m.Desc, "a table must be in a proto3 file")
 		return
@@ -153,7 +153,7 @@ func (p *parser) parseTable(m *protogen.Message, opts *ormpb.Table) {
 	}
 }
 
-func (p *parser) checkKey(f *protogen.Field, opts *ormpb.Column) {
+func (p *parser) checkKey(f *protogen.Field, opts *protentpb.Column) {
 	d := f.Desc
 	integer := false
 	switch scalarType(d.Kind()) {
@@ -179,15 +179,15 @@ func (p *parser) checkKey(f *protogen.Field, opts *ormpb.Column) {
 
 // checkIgnored rejects options that have no effect without a column. sensitive
 // has one: Redact clears the field.
-func (p *parser) checkIgnored(f *protogen.Field, opts *ormpb.Column) {
+func (p *parser) checkIgnored(f *protogen.Field, opts *protentpb.Column) {
 	rest := proto.CloneOf(opts)
 	rest.Ignore, rest.Sensitive = false, false
-	if !proto.Equal(rest, &ormpb.Column{}) {
+	if !proto.Equal(rest, &protentpb.Column{}) {
 		p.failf(f.Desc, "ignore can only be combined with sensitive: the field has no column")
 	}
 }
 
-func (p *parser) parseColumn(t *table, f *protogen.Field, opts *ormpb.Column) *column {
+func (p *parser) parseColumn(t *table, f *protogen.Field, opts *protentpb.Column) *column {
 	d := f.Desc
 	c := &column{
 		Table:    t,
@@ -250,9 +250,9 @@ func (p *parser) enumStrings(enum *protogen.Enum) *enumStrings {
 		return e
 	}
 	text := func(v *protogen.EnumValue) string {
-		return proto.GetExtension(v.Desc.Options(), ormpb.E_EnumString).(string)
+		return proto.GetExtension(v.Desc.Options(), protentpb.E_EnumString).(string)
 	}
-	has := func(v *protogen.EnumValue) bool { return proto.HasExtension(v.Desc.Options(), ormpb.E_EnumString) }
+	has := func(v *protogen.EnumValue) bool { return proto.HasExtension(v.Desc.Options(), protentpb.E_EnumString) }
 	if !slices.ContainsFunc(enum.Values, has) {
 		p.enums[name] = nil
 		return nil
@@ -462,7 +462,7 @@ func sameValue(x, y protoreflect.FieldDescriptor) bool {
 	return x.Kind() == y.Kind()
 }
 
-func (p *parser) parseIndex(t *table, opts *ormpb.Index) {
+func (p *parser) parseIndex(t *table, opts *protentpb.Index) {
 	d := t.Msg.Desc
 	if len(opts.GetFields()) == 0 {
 		p.failf(d, "an index needs at least one field")

@@ -1,4 +1,4 @@
-package orm
+package runtime
 
 import (
 	"errors"
@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/internal/setopt"
 )
 
 // Mutation holds the changes a builder collects: a message and the set of
@@ -61,61 +64,31 @@ func (mu *Mutation[M]) fail(err error) {
 	}
 }
 
-// SetOption selects the fields a Set<Message> method copies.
-type SetOption func(*setOptions)
-
-type setOptions struct {
-	only, except, skipZero []string
-	limited, skipAllZero   bool
-}
-
-// Only copies just the given fields.
-func Only(fields ...string) SetOption {
-	return func(o *setOptions) {
-		o.limited = true
-		o.only = append(o.only, fields...)
-	}
-}
-
-// Except copies every field but the given ones.
-func Except(fields ...string) SetOption {
-	return func(o *setOptions) { o.except = append(o.except, fields...) }
-}
-
-// SkipZero leaves the given fields alone when they are zero in the message.
-// Without arguments it applies to every field.
-func SkipZero(fields ...string) SetOption {
-	return func(o *setOptions) {
-		o.skipAllZero = o.skipAllZero || len(fields) == 0
-		o.skipZero = append(o.skipZero, fields...)
-	}
-}
-
 // SetMessage copies the fields of msg, which is neither changed nor kept.
 //
 // The primary key and auto_time fields are never copied, and immutable fields
 // only when creating. A zero sensitive field counts as unset, because a
 // redacted message is often sent back. Any other zero field counts as unset
 // when creating, so that its default applies, and is written when updating.
-func (mu *Mutation[M]) SetMessage(msg *M, opts ...SetOption) {
-	var o setOptions
+func (mu *Mutation[M]) SetMessage(msg *M, opts ...protent.SetOption) {
+	var o setopt.Options
 	for _, opt := range opts {
 		opt(&o)
 	}
-	mu.fail(mu.columns.known(slices.Concat(o.only, o.except, o.skipZero)...))
+	mu.fail(mu.columns.known(slices.Concat(o.Only, o.Except, o.SkipZero)...))
 	if msg == nil {
-		mu.fail(&ValidationError{Table: mu.columns.table, Err: errors.New("the message is nil")})
+		mu.fail(&protent.ValidationError{Table: mu.columns.table, Err: errors.New("the message is nil")})
 		return
 	}
 	src := any(proto.Clone(any(msg).(proto.Message))).(*M)
 	for _, c := range mu.columns.list[1:] {
 		if c.AutoTime ||
 			c.Immutable && !mu.create ||
-			o.limited && !slices.Contains(o.only, c.Name) ||
-			slices.Contains(o.except, c.Name) {
+			o.Limited && !slices.Contains(o.Only, c.Name) ||
+			slices.Contains(o.Except, c.Name) {
 			continue
 		}
-		skipZero := mu.create || c.Sensitive || o.skipAllZero || slices.Contains(o.skipZero, c.Name)
+		skipZero := mu.create || c.Sensitive || o.SkipAllZero || slices.Contains(o.SkipZero, c.Name)
 		if skipZero && c.Codec.zero(src) {
 			continue
 		}

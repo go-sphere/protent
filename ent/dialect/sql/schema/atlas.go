@@ -23,9 +23,9 @@ import (
 	"ariga.io/atlas/sql/schema"
 	"ariga.io/atlas/sql/sqlclient"
 	"ariga.io/atlas/sql/sqltool"
-	"github.com/go-sphere/orm/ent/dialect"
-	entsql "github.com/go-sphere/orm/ent/dialect/sql"
-	"github.com/go-sphere/orm/ent/schema/field"
+	"github.com/go-sphere/protent/ent/dialect"
+	entsql "github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/schema/field"
 )
 
 // Atlas atlas migration engine.

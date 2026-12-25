@@ -7,11 +7,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/go-sphere/orm"
-	"github.com/go-sphere/orm/internal/example/db/admin"
-	"github.com/go-sphere/orm/internal/example/db/smsoutbox"
-	"github.com/go-sphere/orm/internal/example/dbpb"
-	"github.com/go-sphere/orm/internal/example/other"
+	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/internal/example/db/admin"
+	"github.com/go-sphere/protent/internal/example/db/smsoutbox"
+	"github.com/go-sphere/protent/internal/example/dbpb"
+	"github.com/go-sphere/protent/internal/example/other"
 )
 
 func TestDefaults(t *testing.T) {
@@ -72,7 +72,7 @@ func TestLessCommonColumns(t *testing.T) {
 	if updated.Price != 12 || updated.Ratio < 1.19 || updated.Ratio > 1.21 || updated.Nick != nil {
 		t.Errorf("price %v, ratio %v, nick %v", updated.Price, updated.Ratio, updated.Nick)
 	}
-	if err := client.SMSOutbox.Create().SetSMSOutbox(in).Exec(ctx); !orm.IsConstraintError(err) {
+	if err := client.SMSOutbox.Create().SetSMSOutbox(in).Exec(ctx); !protent.IsConstraintError(err) {
 		t.Errorf("duplicate phone and channel: %v", err)
 	}
 }
