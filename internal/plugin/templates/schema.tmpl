@@ -1,0 +1,26 @@
+// Package migrate holds the database schema.
+package migrate
+{{range .Tables}}
+var {{lower .GoName}}Columns = []*{{schema "Column"}}{
+{{- range .Columns}}
+	{ {{- dbColumn .}}},
+{{- end}}
+}
+{{end}}
+// Tables is the schema of the database.
+var Tables = []*{{schema "Table"}}{
+{{- range .Tables}}{{$columns := printf "%sColumns" (lower .GoName)}}
+	{
+		Name: {{quote .Name}},
+		Columns: {{$columns}},
+		PrimaryKey: {{$columns}}[:1],
+{{- if .Indexes}}
+		Indexes: []*{{schema "Index"}}{
+{{- range $index := .Indexes}}
+			{Name: {{quote .Name}}, {{if .Unique}}Unique: true, {{end}}Columns: []*{{schema "Column"}}{ {{- range $i, $c := .Columns}}{{if $i}}, {{end}}{{$columns}}[{{$index.ColumnIndex $c}}]{{end -}} }},
+{{- end}}
+		},
+{{- end}}
+	},
+{{- end}}
+}

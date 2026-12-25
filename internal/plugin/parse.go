@@ -1,0 +1,566 @@
+package plugin
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"go/token"
+	"go/types"
+	"maps"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"entgo.io/ent/entc/gen"
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	ormpb "github.com/go-sphere/orm/sphere/orm"
+)
+
+const (
+	// maxVarchar and maxIndexed are limits of MySQL with utf8mb4, in characters.
+	maxVarchar = 16383
+	maxIndexed = 768
+	// maxEnumString is the size of the column of a string enum.
+	maxEnumString = 255
+	maxIdent      = 64
+)
+
+var identifier = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]*$")
+
+// parser builds the model and collects every problem it finds.
+type parser struct {
+	cfg    *Config
+	errs   []error
+	tables []*table
+	enums  map[protoreflect.FullName]*enumStrings
+	funcs  map[string]*column // the first column of each default_func
+}
+
+// failf records a problem of a message, a field or an enum value.
+func (p *parser) failf(d protoreflect.Descriptor, format string, args ...any) {
+	file := d.ParentFile()
+	pos := file.Path()
+	if loc := file.SourceLocations().ByDescriptor(d); loc.Path != nil {
+		pos = fmt.Sprintf("%s:%d:%d", pos, loc.StartLine+1, loc.StartColumn+1)
+	}
+	p.errs = append(p.errs, fmt.Errorf("%s: %s: %s", pos, d.FullName(), fmt.Sprintf(format, args...)))
+}
+
+// parse returns the tables of the files to generate, or all problems at once.
+func parse(files []*protogen.File, cfg *Config) (*parser, error) {
+	p := &parser{
+		cfg:   cfg,
+		enums: make(map[protoreflect.FullName]*enumStrings),
+		funcs: make(map[string]*column),
+	}
+	files = slices.Clone(files)
+	slices.SortFunc(files, func(a, b *protogen.File) int { return cmp.Compare(a.Desc.Path(), b.Desc.Path()) })
+	for _, f := range files {
+		if !f.Generate {
+			continue
+		}
+		for _, m := range f.Messages {
+			p.findNested(m)
+			if opts := tableOptions(m); opts != nil {
+				p.parseTable(m, opts)
+			}
+		}
+	}
+	p.checkTableNames()
+	for _, t := range p.tables {
+		p.resolveReferences(t)
+	}
+	return p, errors.Join(p.errs...)
+}
+
+// tableName returns the name ent gives the table of a type.
+func tableName(goName string) string { return gen.Type{Name: goName}.Table() }
+
+func tableOptions(m *protogen.Message) *ormpb.Table {
+	return proto.GetExtension(m.Desc.Options(), ormpb.E_Table).(*ormpb.Table)
+}
+
+func columnOptions(f *protogen.Field) *ormpb.Column {
+	return proto.GetExtension(f.Desc.Options(), ormpb.E_Column).(*ormpb.Column)
+}
+
+func (p *parser) findNested(m *protogen.Message) {
+	for _, n := range m.Messages {
+		if tableOptions(n) != nil {
+			p.failf(n.Desc, "a nested message cannot be a table: move it to the top level")
+		}
+		p.findNested(n)
+	}
+}
+
+func (p *parser) parseTable(m *protogen.Message, opts *ormpb.Table) {
+	if m.Desc.ParentFile().Syntax() != protoreflect.Proto3 {
+		p.failf(m.Desc, "a table must be in a proto3 file")
+		return
+	}
+	t := &table{
+		Msg:    m,
+		GoName: m.GoIdent.GoName,
+		Pkg:    strings.ToLower(strings.ReplaceAll(m.GoIdent.GoName, "_", "")),
+		Name:   opts.GetName(),
+	}
+	if t.Name == "" {
+		t.Name = tableName(t.GoName)
+	}
+	p.checkIdent(m.Desc, "table", t.Name)
+	p.tables = append(p.tables, t)
+
+	hasKey := false
+	for _, f := range m.Fields {
+		opts := columnOptions(f)
+		if opts.GetSensitive() {
+			t.Sensitive = append(t.Sensitive, f)
+		}
+		if f.Desc.Name() == "id" {
+			hasKey = true
+			p.checkKey(f, opts)
+		}
+		if opts.GetIgnore() {
+			p.checkIgnored(f, opts)
+			continue
+		}
+		c := p.parseColumn(t, f, opts)
+		if c == nil {
+			continue
+		}
+		if f.Desc.Name() == "id" {
+			t.Columns = slices.Insert(t.Columns, 0, c)
+		} else {
+			t.Columns = append(t.Columns, c)
+		}
+	}
+	if !hasKey {
+		p.failf(m.Desc, "a table needs a primary key: add a field named id, an integer or a string")
+	}
+	byName := make(map[string]*column)
+	for _, c := range t.Columns {
+		// Column names are not case-sensitive in any supported database.
+		name := strings.ToLower(c.Name)
+		if other := byName[name]; other != nil {
+			p.failf(c.Field.Desc, "the column name %q is already used by the field %s: set another name", c.Name, other.Field.Desc.Name())
+		}
+		byName[name] = c
+	}
+	for _, idx := range opts.GetIndexes() {
+		p.parseIndex(t, idx)
+	}
+}
+
+func (p *parser) checkKey(f *protogen.Field, opts *ormpb.Column) {
+	d := f.Desc
+	integer := false
+	switch scalarType(d.Kind()) {
+	case "int32", "int64", "uint32", "uint64":
+		integer = true
+	}
+	switch {
+	case d.IsList() || d.IsMap() || !integer && d.Kind() != protoreflect.StringKind:
+		p.failf(d, "the primary key must be an integer or a string")
+	case d.HasOptionalKeyword():
+		p.failf(d, "the primary key cannot be optional")
+	}
+	if opts.GetIgnore() || opts.GetSensitive() {
+		p.failf(d, "the primary key cannot be ignored or sensitive")
+	}
+	if opts.GetUnique() {
+		p.failf(d, "the primary key is always unique: remove the option")
+	}
+	if opts.GetDefault() != "" || opts.GetAutoTime() != 0 {
+		p.failf(d, "the primary key cannot have default or auto_time: use default_func")
+	}
+}
+
+// checkIgnored rejects options that have no effect without a column. sensitive
+// has one: Redact clears the field.
+func (p *parser) checkIgnored(f *protogen.Field, opts *ormpb.Column) {
+	rest := proto.CloneOf(opts)
+	rest.Ignore, rest.Sensitive = false, false
+	if !proto.Equal(rest, &ormpb.Column{}) {
+		p.failf(f.Desc, "ignore can only be combined with sensitive: the field has no column")
+	}
+}
+
+func (p *parser) parseColumn(t *table, f *protogen.Field, opts *ormpb.Column) *column {
+	d := f.Desc
+	c := &column{
+		Table:    t,
+		Field:    f,
+		Opts:     opts,
+		Name:     cmp.Or(opts.GetName(), string(d.Name())),
+		Optional: d.HasOptionalKeyword() && d.Message() == nil,
+	}
+	if f.Oneof != nil && !f.Oneof.Desc.IsSynthetic() {
+		p.failf(d, "a member of a oneof cannot be stored: set ignore on it, or use separate fields")
+		return nil
+	}
+	if d.IsMap() && d.MapKey().Kind() == protoreflect.BoolKind {
+		p.failf(d, "a map with bool keys cannot be stored as JSON: use another key type")
+		return nil
+	}
+	switch {
+	case d.IsList():
+		c.Kind = kindList
+		c.Elem, c.Enum = p.valueKind(f)
+	case d.IsMap():
+		c.Kind = kindMap
+		c.Elem, c.Enum = p.valueKind(f.Message.Fields[1])
+	default:
+		c.Kind, c.Enum = p.valueKind(f)
+	}
+	p.checkIdent(d, "column", c.Name)
+	if f.GoName == t.GoName {
+		p.failf(d, "the method Set%s would exist twice, for the field and for the message: rename the field", f.GoName)
+	}
+	p.checkOptions(c)
+	p.parseDefault(c)
+	return c
+}
+
+// valueKind returns the kind of a field without regard to repeated.
+func (p *parser) valueKind(f *protogen.Field) (kind, *enumStrings) {
+	switch d := f.Desc; {
+	case d.Enum() != nil:
+		if e := p.enumStrings(f.Enum); e != nil {
+			return kindEnumString, e
+		}
+		return kindEnum, nil
+	case d.Message() != nil:
+		if d.Message().FullName() == "google.protobuf.Timestamp" {
+			return kindTimestamp, nil
+		}
+		return kindMessage, nil
+	case d.Kind() == protoreflect.BytesKind:
+		return kindBytes, nil
+	}
+	return kindScalar, nil
+}
+
+// enumStrings returns the strings of an enum, or nil if it is stored as a
+// number. It checks an enum once.
+func (p *parser) enumStrings(enum *protogen.Enum) *enumStrings {
+	name := enum.Desc.FullName()
+	if e, ok := p.enums[name]; ok {
+		return e
+	}
+	text := func(v *protogen.EnumValue) string {
+		return proto.GetExtension(v.Desc.Options(), ormpb.E_EnumString).(string)
+	}
+	has := func(v *protogen.EnumValue) bool { return proto.HasExtension(v.Desc.Options(), ormpb.E_EnumString) }
+	if !slices.ContainsFunc(enum.Values, has) {
+		p.enums[name] = nil
+		return nil
+	}
+	e := &enumStrings{Enum: enum}
+	p.enums[name] = e
+	byNumber := make(map[protoreflect.EnumNumber]string)
+	byText := make(map[string]*protogen.EnumValue)
+	for _, v := range enum.Values {
+		n := v.Desc.Number()
+		if !has(v) {
+			continue
+		}
+		s := text(v)
+		switch other, ok := byNumber[n]; {
+		case s == "":
+			p.failf(v.Desc, "enum_string cannot be empty")
+			continue
+		case utf8.RuneCountInString(s) > maxEnumString:
+			p.failf(v.Desc, "enum_string is longer than %d characters", maxEnumString)
+		case ok && other != s:
+			p.failf(v.Desc, "enum_string %q differs from %q of another name of the number %d", s, other, n)
+			continue
+		case ok:
+			continue
+		}
+		// MySQL compares strings without regard to case by default.
+		if other := byText[strings.ToLower(s)]; other != nil {
+			p.failf(v.Desc, "enum_string %q is already used by %s, or differs only in case", s, other.Desc.Name())
+			continue
+		}
+		byNumber[n] = s
+		byText[strings.ToLower(s)] = v
+		e.Values = append(e.Values, enumString{Value: v, Text: s})
+	}
+	for _, v := range enum.Values {
+		if _, ok := byNumber[v.Desc.Number()]; !ok && !has(v) && v.Desc.Number() != 0 {
+			p.failf(v.Desc, "enum_string is missing: other values of the enum have one, so every value except zero needs it")
+		}
+	}
+	return e
+}
+
+func (p *parser) checkOptions(c *column) {
+	d, o := c.Field.Desc, c.Opts
+	if o.GetSize() != 0 && !c.IsString() && c.Kind != kindBytes {
+		p.failf(d, "size is only for string and bytes")
+	}
+	if o.GetText() && !c.IsString() {
+		p.failf(d, "text is only for string")
+	}
+	if o.GetText() && o.GetSize() != 0 {
+		p.failf(d, "text and size exclude each other")
+	}
+	if c.IsString() && o.GetSize() > maxVarchar && o.GetSqlType()["mysql"] == "" {
+		p.failf(d, "size is more than the %d characters a MySQL varchar can hold: use text", maxVarchar)
+	}
+	if o.GetUnique() && !c.IsKey() {
+		p.checkIndexable(c, d, "unique")
+	}
+	if o.GetRequired() && c.Kind == kindScalar && c.GoKind() == "bool" && !c.Optional {
+		p.failf(d, "required on a bool would reject false: remove it, or make the field optional")
+	}
+	if o.GetRequired() && o.GetDefault() != "" {
+		p.failf(d, "required and default exclude each other")
+	}
+	if auto := o.GetAutoTime(); auto != 0 && c.Kind != kindTimestamp && (c.Kind != kindScalar || c.GoKind() != "int64") {
+		p.failf(d, "auto_time is only for int64 and google.protobuf.Timestamp")
+	}
+	if o.GetTimeUnit() != 0 && (o.GetAutoTime() == 0 || c.Kind != kindScalar) {
+		p.failf(d, "time_unit is only for an integer with auto_time")
+	}
+	for _, name := range slices.Sorted(maps.Keys(o.GetSqlType())) {
+		if name != "mysql" && name != "sqlite3" {
+			p.failf(d, "sql_type has the unknown dialect %q: use mysql, which includes MariaDB, or sqlite3", name)
+		} else if o.GetSqlType()[name] == "" {
+			p.failf(d, "sql_type of %s is empty", name)
+		}
+	}
+	sources := 0
+	for _, set := range []bool{o.GetDefault() != "", o.GetDefaultFunc() != "", o.GetAutoTime() != 0} {
+		if set {
+			sources++
+		}
+	}
+	if sources > 1 {
+		p.failf(d, "default, default_func and auto_time exclude each other")
+	}
+}
+
+// checkIndexable rejects columns that MySQL cannot index without a prefix
+// length. An own sql_type is trusted.
+func (p *parser) checkIndexable(c *column, d protoreflect.Descriptor, what string) {
+	if c.Opts.GetSqlType()["mysql"] != "" {
+		return
+	}
+	switch {
+	case c.IsJSON() || c.Kind == kindBytes || c.Opts.GetText():
+		p.failf(d, "%s needs an index, and MySQL cannot index the JSON, bytes or text column %s", what, c.Name)
+	case c.Opts.GetSize() > maxIndexed && c.IsString():
+		p.failf(d, "%s needs an index, and MySQL cannot index the column %s with more than %d characters", what, c.Name, maxIndexed)
+	}
+}
+
+func (p *parser) parseDefault(c *column) {
+	d := c.Field.Desc
+	if name := c.Opts.GetDefaultFunc(); name != "" {
+		if _, ok := p.cfg.Funcs[name]; !ok {
+			p.failf(d, "default_func %q is not registered: add the plugin parameter func.%s=import/path;Ident", name, name)
+		} else if first := p.funcs[name]; first == nil {
+			p.funcs[name] = c
+		} else if !sameType(first, c) {
+			p.failf(d, "default_func %q already returns the type of %s, which differs: register another function", name, first.Field.Desc.FullName())
+		}
+	}
+	raw := c.Opts.GetDefault()
+	if raw == "" {
+		return
+	}
+	var err error
+	switch {
+	case c.Kind == kindEnum || c.Kind == kindEnumString:
+		i := slices.IndexFunc(c.Field.Enum.Values, func(v *protogen.EnumValue) bool { return string(v.Desc.Name()) == raw })
+		if i < 0 {
+			p.failf(d, "default %q is not a value of %s: use the name of one", raw, c.Field.Enum.Desc.FullName())
+			return
+		}
+		v := c.Field.Enum.Values[i]
+		c.DBLiteral = strconv.Itoa(int(v.Desc.Number()))
+		if c.Kind == kindEnumString {
+			c.DBLiteral = strconv.Quote(c.Enum.text(v.Desc.Number()))
+		}
+		return
+	case c.Kind != kindScalar:
+		p.failf(d, "default is only for scalars and enums: use default_func")
+		return
+	case c.IsString():
+		if n := c.Opts.GetSize(); n != 0 && utf8.RuneCountInString(raw) > int(n) {
+			p.failf(d, "default is longer than size")
+		}
+		c.Literal = strconv.Quote(raw)
+	case c.GoKind() == "bool":
+		var v bool
+		v, err = strconv.ParseBool(raw)
+		c.Literal = strconv.FormatBool(v)
+	case c.IsFloat():
+		var v float64
+		bits := 64
+		if c.GoKind() == "float32" {
+			bits = 32
+		}
+		if v, err = strconv.ParseFloat(raw, bits); err == nil && (math.IsNaN(v) || math.IsInf(v, 0)) {
+			err = errors.New("not a finite number")
+		}
+		c.Literal = strconv.FormatFloat(v, 'g', -1, bits)
+	case strings.HasPrefix(c.GoKind(), "u"):
+		var v uint64
+		v, err = strconv.ParseUint(raw, 10, bitSize(c.GoKind()))
+		c.Literal = strconv.FormatUint(v, 10)
+	default:
+		var v int64
+		v, err = strconv.ParseInt(raw, 10, bitSize(c.GoKind()))
+		c.Literal = strconv.FormatInt(v, 10)
+	}
+	if err != nil {
+		p.failf(d, "default %q is not a valid %s", raw, c.GoKind())
+	}
+	c.DBLiteral = c.Literal
+	if c.GoKind() == "uint64" {
+		// It may not fit into an int, the type of an untyped constant.
+		c.DBLiteral = "uint64(" + c.Literal + ")"
+	}
+}
+
+func bitSize(goKind string) int {
+	n, _ := strconv.Atoi(goKind[len(goKind)-2:])
+	return n
+}
+
+func (e *enumStrings) text(n protoreflect.EnumNumber) string {
+	for _, v := range e.Values {
+		if v.Value.Desc.Number() == n {
+			return v.Text
+		}
+	}
+	return ""
+}
+
+// sameType reports whether the values of two columns have the same Go type.
+func sameType(a, b *column) bool {
+	x, y := a.Field.Desc, b.Field.Desc
+	if x.IsMap() || y.IsMap() {
+		return x.IsMap() && y.IsMap() && x.MapKey().Kind() == y.MapKey().Kind() && sameValue(x.MapValue(), y.MapValue())
+	}
+	return x.IsList() == y.IsList() && sameValue(x, y)
+}
+
+func sameValue(x, y protoreflect.FieldDescriptor) bool {
+	switch {
+	case x.Message() != nil && y.Message() != nil:
+		return x.Message().FullName() == y.Message().FullName()
+	case x.Enum() != nil && y.Enum() != nil:
+		return x.Enum().FullName() == y.Enum().FullName()
+	case scalarType(x.Kind()) != "" && scalarType(y.Kind()) != "":
+		return scalarType(x.Kind()) == scalarType(y.Kind())
+	}
+	return x.Kind() == y.Kind()
+}
+
+func (p *parser) parseIndex(t *table, opts *ormpb.Index) {
+	d := t.Msg.Desc
+	if len(opts.GetFields()) == 0 {
+		p.failf(d, "an index needs at least one field")
+		return
+	}
+	idx := index{Unique: opts.GetUnique()}
+	parts := []string{strings.ToLower(t.GoName)}
+	for _, name := range opts.GetFields() {
+		i := slices.IndexFunc(t.Columns, func(c *column) bool { return string(c.Field.Desc.Name()) == name })
+		if i < 0 {
+			p.failf(d, "the index field %q does not exist or has no column: use the name of a proto field", name)
+			return
+		}
+		c := t.Columns[i]
+		if slices.Contains(idx.Columns, c) {
+			p.failf(d, "the index names the field %s twice", name)
+			return
+		}
+		p.checkIndexable(c, d, "the index")
+		idx.Columns = append(idx.Columns, c)
+		parts = append(parts, c.Name)
+	}
+	idx.Name = cmp.Or(opts.GetName(), strings.Join(parts, "_"))
+	p.checkIdent(d, "index", idx.Name)
+	t.Indexes = append(t.Indexes, idx)
+}
+
+func (p *parser) checkIdent(d protoreflect.Descriptor, what, name string) {
+	if !identifier.MatchString(name) {
+		p.failf(d, "the %s name %q may only have letters, digits and underscores", what, name)
+	}
+	if len(name) > maxIdent {
+		p.failf(d, "the %s name %q is longer than %d characters: set a shorter name", what, name, maxIdent)
+	}
+}
+
+// reservedPackages are the names a subpackage cannot have: directories and
+// files of the generated package, names Go treats specially, and the variables
+// of the generated code that would hide the package.
+var reservedPackages = []string{"client", "enums", "migrate", "predicate", "init", "internal", "main", "testdata", "vendor", "b", "s", "v"}
+
+// reservedMessages are the methods of the client, which has a field per table.
+var reservedMessages = []string{"BeginTx", "Close", "Commit", "Debug", "ExecContext", "QueryContext", "Rollback", "WithTx"}
+
+func (p *parser) checkTableNames() {
+	byPkg := make(map[string]*table)
+	byName := make(map[string]*table)
+	byIndex := make(map[string]*table)
+	for _, t := range p.tables {
+		d := t.Msg.Desc
+		if slices.Contains(reservedPackages, t.Pkg) || token.IsKeyword(t.Pkg) || types.Universe.Lookup(t.Pkg) != nil || slices.Contains(reservedMessages, t.GoName) {
+			p.failf(d, "the name %s conflicts with the generated code: rename the message, and set table.Name to keep the table", t.GoName)
+		}
+		if other := byPkg[t.Pkg]; other != nil {
+			p.failf(d, "the generated package %s is already used by %s: rename one of the messages", t.Pkg, other.Msg.Desc.FullName())
+		} else {
+			byPkg[t.Pkg] = t
+		}
+		if other := byName[strings.ToLower(t.Name)]; other != nil {
+			p.failf(d, "the table name %q is already used by %s: set another name", t.Name, other.Msg.Desc.FullName())
+		} else {
+			byName[strings.ToLower(t.Name)] = t
+		}
+		for _, idx := range t.Indexes {
+			// SQLite has one namespace for the indexes of all tables.
+			if other := byIndex[strings.ToLower(idx.Name)]; other != nil {
+				p.failf(d, "the index name %q is already used by %s: set another name", idx.Name, other.Msg.Desc.FullName())
+			} else {
+				byIndex[strings.ToLower(idx.Name)] = t
+			}
+		}
+	}
+}
+
+func (p *parser) resolveReferences(t *table) {
+	for _, c := range t.Columns {
+		name := c.Opts.GetReferences()
+		if name == "" {
+			continue
+		}
+		i := slices.IndexFunc(p.tables, func(t *table) bool { return string(t.Msg.Desc.FullName()) == name })
+		if i < 0 {
+			p.failf(c.Field.Desc, "references %q is not a table: use the full name of the message, and strategy: all in buf.gen.yaml", name)
+			continue
+		}
+		target := p.tables[i]
+		if len(target.Columns) == 0 || !target.Key().IsKey() {
+			continue // already reported: the target has no usable primary key
+		}
+		if c.Kind != kindScalar || c.GoKind() != target.Key().GoKind() {
+			p.failf(c.Field.Desc, "the type differs from the primary key of %s, which is %s", name, target.Key().GoKind())
+			continue
+		}
+		c.Target = target
+		target.ReferencedBy = append(target.ReferencedBy, c)
+	}
+}

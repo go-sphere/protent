@@ -1,0 +1,100 @@
+{{$t := .T}}{{$p := predicate $t -}}
+// Package {{$t.Pkg}} holds the names, predicates and order terms of the table {{$t.Name}}.
+package {{$t.Pkg}}
+
+// Table is the name of the table.
+const Table = {{quote $t.Name}}
+
+// Column names.
+const (
+{{- range $t.Columns}}
+{{- with doc .Field.Comments}}
+	// {{.}}
+{{- end}}
+	Field{{.Field.GoName}} = {{quote .Name}}
+{{- end}}
+)
+
+// And matches the rows that match all predicates.
+func And(ps ...{{$p}}) {{$p}} {
+	return {{sql "AndPredicates"}}(ps...)
+}
+
+// Or matches the rows that match at least one predicate, so Or() matches none.
+func Or(ps ...{{$p}}) {{$p}} {
+	return {{orm "Or"}}(ps...)
+}
+
+// Not matches the rows that do not match the predicate.
+func Not(p {{$p}}) {{$p}} {
+	return {{sql "NotPredicates"}}(p)
+}
+{{range $c := $t.Columns}}{{$name := .Field.GoName}}{{$ops := .Predicates}}
+{{- range $ops}}
+func {{$name}}{{.}}(v {{param $c}}) {{$p}} {
+	return {{sql (printf "Field%s" .)}}(Field{{$name}}, {{paramExpr $c false}})
+}
+{{end}}
+{{- if $ops}}
+func {{$name}}In(vs ...{{param $c}}) {{$p}} {
+	return {{sql "FieldIn"}}(Field{{$name}}, {{paramExpr $c true}})
+}
+
+func {{$name}}NotIn(vs ...{{param $c}}) {{$p}} {
+	return {{sql "FieldNotIn"}}(Field{{$name}}, {{paramExpr $c true}})
+}
+{{end}}
+{{- if .Nullable}}
+func {{$name}}IsNil() {{$p}} {
+	return {{sql "FieldIsNull"}}(Field{{$name}})
+}
+
+func {{$name}}NotNil() {{$p}} {
+	return {{sql "FieldNotNull"}}(Field{{$name}})
+}
+{{end}}
+{{- if $ops}}
+// By{{$name}} sorts by {{.Name}}.
+func By{{$name}}(opts ...{{sql "OrderTermOption"}}) func(*{{sql "Selector"}}) {
+	return {{sql "OrderByField"}}(Field{{$name}}, opts...).ToFunc()
+}
+{{end}}
+{{- with .Target}}
+var ref{{$name}} = {{orm "Reference"}}{Table: Table, Key: Field{{$t.Key.Field.GoName}}, Column: Field{{$name}}, RefTable: {{quote .Name}}, RefKey: {{quote .Key.Name}}}
+
+// Has{{$name}} matches the rows whose {{$c.Name}} points to an existing {{.GoName}}.
+func Has{{$name}}() {{$p}} {
+	return {{orm "HasReferenced"}}[{{predicate .}}](ref{{$name}})
+}
+
+// Has{{$name}}With matches the rows whose {{$c.Name}} points to a {{.GoName}} that matches
+// all predicates.
+func Has{{$name}}With(ps ...{{predicate .}}) {{$p}} {
+	return {{orm "HasReferenced"}}(ref{{$name}}, ps...)
+}
+{{end}}{{end}}
+{{- range $t.ReferencedBy}}{{$ref := printf "ref%s%s" .Table.GoName .Field.GoName}}{{$has := printf "Has%sBy%s" .Table.GoName .Field.GoName}}
+var {{$ref}} = {{orm "Reference"}}{Table: {{quote .Table.Name}}, Key: {{quote .Table.Key.Name}}, Column: {{quote .Name}}, RefTable: Table, RefKey: Field{{$t.Key.Field.GoName}}}
+
+// {{$has}} matches the rows that the {{.Name}} of a {{.Table.GoName}} points to.
+func {{$has}}() {{$p}} {
+	return {{orm "HasReferencing"}}[{{predicate .Table}}]({{$ref}})
+}
+
+// {{$has}}With matches the rows that the {{.Name}} of a {{.Table.GoName}} matching
+// all predicates points to.
+func {{$has}}With(ps ...{{predicate .Table}}) {{$p}} {
+	return {{orm "HasReferencing"}}({{$ref}}, ps...)
+}
+{{end}}
+{{- if $t.Sensitive}}{{$m := ident $t.Msg.GoIdent}}
+// Redact clears the sensitive fields of m in place and returns m.
+func Redact(m *{{$m}}) *{{$m}} {
+	if m != nil {
+{{- range $t.Sensitive}}
+		{{clearing .}}
+{{- end}}
+	}
+	return m
+}
+{{end}}

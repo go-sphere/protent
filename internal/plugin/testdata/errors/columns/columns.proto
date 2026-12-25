@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package columns;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/orm/orm.proto";
+
+option go_package = "example.com/columns";
+
+message Part {}
+
+message T {
+  option (sphere.orm.table) = {};
+  int64 id = 1;
+  string a = 2;
+  string b = 3 [(sphere.orm.column) = {name: "A"}]; // want "already used by the field a"
+  string c = 4 [(sphere.orm.column) = {name: "c c"}]; // want "letters, digits and underscores"
+  string d = 5 [(sphere.orm.column) = {name: "a2345678901234567890123456789012345678901234567890123456789012345"}]; // want "longer than 64"
+  oneof body {
+    string e = 6; // want "member of a oneof"
+    string f = 7 [(sphere.orm.column) = {ignore: true}];
+  }
+  map<bool, string> g = 8; // want "bool keys"
+  string h = 9 [(sphere.orm.column) = {ignore: true, required: true}]; // want "only be combined with sensitive"
+  string t = 10; // want "SetT would exist twice"
+  int64 i = 11 [(sphere.orm.column) = {size: 3}]; // want "size is only for"
+  bytes j = 12 [(sphere.orm.column) = {text: true}]; // want "text is only for"
+  string k = 13 [(sphere.orm.column) = {text: true, size: 3}]; // want "text and size"
+  string l = 14 [(sphere.orm.column) = {size: 16384}]; // want "use text"
+  string m = 15 [(sphere.orm.column) = {text: true, unique: true}]; // want "unique needs an index"
+  bytes n = 16 [(sphere.orm.column) = {unique: true}]; // want "unique needs an index"
+  repeated string o = 17 [(sphere.orm.column) = {unique: true}]; // want "unique needs an index"
+  string p = 18 [(sphere.orm.column) = {size: 769, unique: true}]; // want "more than 768"
+  bool q = 19 [(sphere.orm.column) = {required: true}]; // want "would reject false"
+  optional bool r = 20 [(sphere.orm.column) = {required: true}];
+  string s = 21 [(sphere.orm.column) = {sql_type: {key: "mariadb" value: "text"}}]; // want "unknown dialect \"mariadb\""
+  string u = 22 [(sphere.orm.column) = {sql_type: {key: "mysql" value: ""}}]; // want "sql_type of mysql is empty"
+  int32 v = 23 [(sphere.orm.column) = {auto_time: AUTO_TIME_CREATE}]; // want "only for int64"
+  google.protobuf.Timestamp w = 24 [(sphere.orm.column) = {auto_time: AUTO_TIME_CREATE, time_unit: TIME_UNIT_MILLI}]; // want "time_unit is only for"
+  int64 x = 25 [(sphere.orm.column) = {time_unit: TIME_UNIT_MILLI}]; // want "time_unit is only for"
+  string y = 26 [(sphere.orm.column) = {text: true, unique: true, sql_type: {key: "mysql" value: "varchar(100)"}}];
+}

@@ -1,0 +1,121 @@
+package plugin
+
+import (
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	ormpb "github.com/go-sphere/orm/sphere/orm"
+)
+
+// kind is how a field is stored. It selects the codec, the predicates and the
+// column type.
+type kind int
+
+const (
+	kindScalar kind = iota
+	kindBytes
+	kindEnum       // number
+	kindEnumString // string
+	kindTimestamp
+	kindMessage // JSON
+	kindList    // JSON array
+	kindMap     // JSON object
+)
+
+type table struct {
+	Msg     *protogen.Message
+	GoName  string    // Admin
+	Pkg     string    // admin: the name of the subpackage
+	Name    string    // admins
+	Columns []*column // the primary key first
+	Indexes []index
+	// sensitive holds every sensitive field, those without a column included.
+	Sensitive []*protogen.Field
+	// referencedBy holds the columns of any table that point to this one.
+	ReferencedBy []*column
+}
+
+func (t *table) Key() *column { return t.Columns[0] }
+
+type column struct {
+	Table    *table
+	Field    *protogen.Field
+	Opts     *ormpb.Column
+	Name     string
+	Kind     kind
+	Elem     kind         // of the values of a list or map
+	Enum     *enumStrings // for a field, or its values, stored as enum strings
+	Optional bool         // has a pointer, or nil for bytes
+	Target   *table       // the table of references
+	// literal is the default as a Go expression of the field type, and
+	// dbLiteral the one of the database schema. Both are empty without one.
+	Literal, DBLiteral string
+}
+
+// IsKey reports whether the column is the primary key.
+func (c *column) IsKey() bool { return c.Field.Desc.Name() == "id" }
+
+func (c *column) Nullable() bool {
+	return c.Optional || c.Kind == kindTimestamp || c.Kind == kindMessage
+}
+
+func (c *column) IsJSON() bool {
+	return c.Kind == kindMessage || c.Kind == kindList || c.Kind == kindMap
+}
+
+func (c *column) IsString() bool { return c.Kind == kindScalar && c.GoKind() == "string" }
+
+func (c *column) IsInteger() bool {
+	switch c.GoKind() {
+	case "int32", "int64", "uint32", "uint64":
+		return c.Kind == kindScalar
+	}
+	return false
+}
+
+func (c *column) IsFloat() bool {
+	return c.Kind == kindScalar && (c.GoKind() == "float32" || c.GoKind() == "float64")
+}
+
+// goKind returns the Go type of a scalar field.
+func (c *column) GoKind() string { return scalarType(c.Field.Desc.Kind()) }
+
+type index struct {
+	Name    string
+	Unique  bool
+	Columns []*column
+}
+
+// enumStrings is an enum that is stored as a string.
+type enumStrings struct {
+	Enum   *protogen.Enum
+	Values []enumString // one per number
+}
+
+type enumString struct {
+	Value *protogen.EnumValue
+	Text  string
+}
+
+// scalarType returns the Go type of a scalar kind, or "" for another kind.
+func scalarType(k protoreflect.Kind) string {
+	switch k {
+	case protoreflect.BoolKind:
+		return "bool"
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		return "int32"
+	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
+		return "int64"
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		return "uint32"
+	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		return "uint64"
+	case protoreflect.FloatKind:
+		return "float32"
+	case protoreflect.DoubleKind:
+		return "float64"
+	case protoreflect.StringKind:
+		return "string"
+	}
+	return ""
+}

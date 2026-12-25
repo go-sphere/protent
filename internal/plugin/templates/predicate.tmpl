@@ -1,0 +1,6 @@
+// Package predicate holds one predicate type per table.
+package predicate
+{{range .Tables}}
+// {{.GoName}} is a condition on {{.Name}}.
+type {{.GoName}} func(*{{sql "Selector"}})
+{{end}}

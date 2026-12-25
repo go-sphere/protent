@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package keys;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/orm/orm.proto";
+
+option go_package = "example.com/keys";
+
+message NoKey { // want "add a field named id"
+  option (sphere.orm.table) = {};
+  string name = 1;
+}
+
+message BytesKey {
+  option (sphere.orm.table) = {};
+  bytes id = 1; // want "must be an integer or a string"
+}
+
+message BoolKey {
+  option (sphere.orm.table) = {};
+  bool id = 1; // want "must be an integer or a string"
+}
+
+message ListKey {
+  option (sphere.orm.table) = {};
+  repeated int64 id = 1; // want "must be an integer or a string"
+}
+
+message OptionalKey {
+  option (sphere.orm.table) = {};
+  optional int64 id = 1; // want "cannot be optional"
+}
+
+message IgnoredKey {
+  option (sphere.orm.table) = {};
+  int64 id = 1 [(sphere.orm.column) = {ignore: true}]; // want "cannot be ignored or sensitive"
+}
+
+message SensitiveKey {
+  option (sphere.orm.table) = {};
+  int64 id = 1 [(sphere.orm.column) = {sensitive: true}]; // want "cannot be ignored or sensitive"
+}
+
+message UniqueKey {
+  option (sphere.orm.table) = {};
+  int64 id = 1 [(sphere.orm.column) = {unique: true}]; // want "always unique"
+}
+
+message DefaultKey {
+  option (sphere.orm.table) = {};
+  int64 id = 1 [(sphere.orm.column) = {default: "1"}]; // want "use default_func"
+}
+
+message Outer {
+  message Nested { // want "move it to the top level"
+    option (sphere.orm.table) = {};
+    int64 id = 1;
+  }
+}

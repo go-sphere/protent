@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package references;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/orm/orm.proto";
+
+option go_package = "example.com/references";
+
+message User {
+  option (sphere.orm.table) = {};
+  int64 id = 1;
+}
+
+message Plain {
+  int64 id = 1;
+}
+
+message Item {
+  option (sphere.orm.table) = {};
+  int64 id = 1;
+  int64 a = 2 [(sphere.orm.column) = {references: "User"}]; // want "\"User\" is not a table"
+  int64 b = 3 [(sphere.orm.column) = {references: "references.Plain"}]; // want "is not a table"
+  int32 c = 4 [(sphere.orm.column) = {references: "references.User"}]; // want "which is int64"
+  repeated int64 d = 5 [(sphere.orm.column) = {references: "references.User"}]; // want "which is int64"
+  optional sint64 e = 6 [(sphere.orm.column) = {references: "references.User"}];
+}

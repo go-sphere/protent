@@ -8,9 +8,8 @@ SQL is built and run by the `dialect` packages of
 [ent](https://github.com/ent/ent). The API is close to ent's, and predicates
 written for its `sql.Selector` work unchanged.
 
-> **Status:** the options and the runtime work. The generator,
-> `protoc-gen-sphere-orm`, is not written yet: `internal/example/db` is a
-> hand-written model of its output. Nothing is released.
+> **Status:** the options, the generator and the runtime work. Nothing is
+> released, and the options are not on buf.build yet.
 
 ```proto
 message Admin {
@@ -43,6 +42,34 @@ err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 admins, err = client.Admin.Raw(ctx, "SELECT * FROM admins WHERE id % 2 = ?", 0)
 ```
 
+## Generating the client
+
+```yaml
+# buf.gen.yaml
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: api
+    opt: paths=source_relative
+  - local: protoc-gen-sphere-orm
+    out: internal/pkg/database/db
+    strategy: all
+    opt:
+      - import_path=example.com/app/internal/pkg/database/db
+      - func.snowflake=example.com/app/internal/id;Next
+```
+
+- `strategy: all` is required: one client holds the tables of every file.
+- `import_path` is the import path of the `out` directory.
+- `func.<name>=import/path;Ident` registers a function for `default_func`. It
+  takes no arguments and returns the Go type of the field.
+
+An invalid table fails the generation. The errors name the file, the line and
+the field, and all of them are reported at once.
+
+After a table or a proto file is removed, delete the old files of the generated
+package, or set `clean: true` if nothing else is in the output directories.
+
 ## Databases
 
 MySQL 8, MariaDB and SQLite.
@@ -70,16 +97,21 @@ MySQL 8, MariaDB and SQLite.
 |---|---|
 | `proto/sphere/orm` | The options |
 | `sphere/orm` | Their Go code, package `ormpb` |
+| `cmd/protoc-gen-sphere-orm`, `internal/plugin` | The generator |
 | `.` | The runtime |
-| `internal/example` | Example tables, their client, and the contract tests |
+| `internal/example` | Example tables, the client generated from them, and the contract tests |
 
 ## Development
 
 ```sh
 make check           # dependencies, lint, and the tests on SQLite
 make test-databases  # the contract tests on MySQL 8.4, MySQL 8.0 and MariaDB; needs Docker
-make generate        # Go code of the protos; publishes nothing
+make generate        # Go code of the protos and the example client; publishes nothing
 ```
+
+The tests of the generator compare its output with `internal/example/db`, and
+need `buf`. After a change to the generator, run `make generate` and review the
+diff there.
 
 To run the contract tests on a server of your own, set
 `ORM_TEST_MYSQL='user:password@tcp(host:3306)/'`. Every test creates and drops

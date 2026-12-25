@@ -1,0 +1,13 @@
+syntax = "proto2";
+
+package syntax;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/orm/orm.proto";
+
+option go_package = "example.com/syntax";
+
+message Item { // want "must be in a proto3 file"
+  option (sphere.orm.table) = {};
+  optional int64 id = 1;
+}

@@ -1,0 +1,221 @@
+package plugin_test
+
+import (
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/pluginpb"
+
+	"github.com/go-sphere/orm/internal/plugin"
+)
+
+const (
+	repo    = "../.."
+	example = "internal/example"
+	module  = "github.com/go-sphere/orm/"
+)
+
+// compile returns the descriptors of the protos in a buf workspace.
+func compile(t *testing.T, dir string) []*descriptorpb.FileDescriptorProto {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "buf", "build", "--as-file-descriptor-set", "-o", "-")
+	cmd.Dir = dir
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("buf build, which these tests need: %v\n%s", err, stderr.String())
+	}
+	var set descriptorpb.FileDescriptorSet
+	if err := proto.Unmarshal(out, &set); err != nil {
+		t.Fatal(err)
+	}
+	return set.File
+}
+
+// generate runs the plugin for the files whose path starts with prefix. It
+// returns the files it writes and its error.
+func generate(t *testing.T, files []*descriptorpb.FileDescriptorProto, prefix string, params ...string) (map[string]string, string) {
+	t.Helper()
+	req := &pluginpb.CodeGeneratorRequest{ProtoFile: files, Parameter: new(strings.Join(params, ","))}
+	for _, f := range files {
+		if strings.HasPrefix(f.GetName(), prefix) {
+			req.FileToGenerate = append(req.FileToGenerate, f.GetName())
+		}
+	}
+	var cfg plugin.Config
+	p, err := protogen.Options{ParamFunc: cfg.Set}.New(req)
+	if err != nil {
+		return nil, err.Error()
+	}
+	p.Error(plugin.Generate(p, &cfg))
+	res := p.Response()
+	out := make(map[string]string)
+	for _, f := range res.File {
+		out[f.GetName()] = f.GetContent()
+	}
+	return out, res.GetError()
+}
+
+// TestExample compares the output with the client in internal/example/db, whose
+// behaviour the contract tests there check. "make generate" updates it.
+func TestExample(t *testing.T) {
+	files := compile(t, repo)
+	params := []string{
+		"import_path=" + module + example + "/db",
+		"func.nextid=" + module + example + "/nextid;Next",
+		"func.trace_id=" + module + example + "/nextid;Trace",
+	}
+	got, msg := generate(t, files, "", params...)
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	want := make(map[string]string)
+	root := os.DirFS(filepath.Join(repo, example, "db"))
+	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(root, path)
+		want[path] = string(b)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, w := slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)); !slices.Equal(g, w) {
+		t.Errorf("generated files:\n%v\nwant\n%v", g, w)
+	}
+	for name, content := range got {
+		if content != want[name] {
+			t.Errorf("%s is out of date: run make generate and review the change", name)
+		}
+	}
+
+	if again, _ := generate(t, files, "", params...); !maps.Equal(got, again) {
+		t.Error("a second run gives another result")
+	}
+}
+
+var want = regexp.MustCompile(`// want (.*)$`)
+
+// TestErrors runs the plugin on testdata/errors. Each comment there, want
+// "text", stands for one error at its line that contains the text.
+func TestErrors(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("testdata/errors")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(repo, "proto"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "buf.yaml"), []byte("version: v2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := compile(t, dir)
+	cases, err := filepath.Glob("testdata/errors/*")
+	if err != nil || len(cases) == 0 {
+		t.Fatalf("no cases: %v", err)
+	}
+	for _, c := range cases {
+		name := filepath.Base(c)
+		t.Run(name, func(t *testing.T) {
+			out, msg := generate(t, files, name+"/", "import_path=example.com/db", "func.known=example.com/id;Next")
+			if len(out) != 0 {
+				t.Errorf("%d files were written in spite of the errors", len(out))
+			}
+			errs := strings.Split(msg, "\n")
+			protos, _ := filepath.Glob(filepath.Join(c, "*.proto"))
+			for _, path := range protos {
+				content, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i, line := range strings.Split(string(content), "\n") {
+					m := want.FindStringSubmatch(line)
+					if m == nil {
+						continue
+					}
+					pos := name + "/" + filepath.Base(path) + ":" + strconv.Itoa(i+1) + ":"
+					for rest := m[1]; rest != ""; rest = strings.TrimSpace(rest) {
+						quoted, err := strconv.QuotedPrefix(rest)
+						if err != nil {
+							t.Fatalf("%s bad comment: %v", pos, err)
+						}
+						rest = rest[len(quoted):]
+						text, _ := strconv.Unquote(quoted)
+						j := slices.IndexFunc(errs, func(e string) bool { return strings.HasPrefix(e, pos) && strings.Contains(e, text) })
+						if j < 0 {
+							t.Errorf("%s no error with %q", pos, text)
+							continue
+						}
+						errs = slices.Delete(errs, j, j+1)
+					}
+				}
+			}
+			if len(errs) > 0 {
+				t.Errorf("unexpected errors:\n%s", strings.Join(errs, "\n"))
+			}
+		})
+	}
+}
+
+// compileFile compiles one proto that may import the options.
+func compileFile(t *testing.T, content []byte) []*descriptorpb.FileDescriptorProto {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(repo, "proto"))); err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range map[string][]byte{"buf.yaml": []byte("version: v2\n"), "test.proto": content} {
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return compile(t, dir)
+}
+
+func TestGeneratedNameTwice(t *testing.T) {
+	content, err := os.ReadFile("testdata/generated_name.proto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, msg := generate(t, compileFile(t, content), "test.proto", "import_path=example.com/db")
+	if !strings.Contains(msg, "HasUidWith exists twice") {
+		t.Errorf("error = %q", msg)
+	}
+}
+
+func TestParameters(t *testing.T) {
+	files := compileFile(t, []byte(`syntax = "proto3";
+package test;
+option go_package = "example.com/test";
+message Plain { int64 id = 1; }
+`))
+	if out, msg := generate(t, files, "test.proto", "import_path=example.com/db"); msg != "" || len(out) != 0 {
+		t.Errorf("without tables: %d files, error %q", len(out), msg)
+	}
+	for param, text := range map[string]string{
+		"":                              "import_path is required",
+		"import_path=example.com/my-db": "valid package name",
+		"unknown=1":                     "unknown parameter",
+		"func.id=example.com/id":        "want import/path;Ident",
+		"func.id=example.com/id;next":   "exported",
+		"func.Id=example.com/id;Next":   "must match",
+	} {
+		if _, msg := generate(t, files, "test.proto", param); !strings.Contains(msg, text) {
+			t.Errorf("parameter %q: error %q, want %q", param, msg, text)
+		}
+	}
+}

@@ -6,3 +6,10 @@ plugins:
   - local: protoc-gen-go
     out: .
     opt: module=github.com/go-sphere/orm
+  - local: ["go", "run", "./cmd/protoc-gen-sphere-orm"]
+    out: internal/example/db
+    strategy: all
+    opt:
+      - import_path=github.com/go-sphere/orm/internal/example/db
+      - func.nextid=github.com/go-sphere/orm/internal/example/nextid;Next
+      - func.trace_id=github.com/go-sphere/orm/internal/example/nextid;Trace

@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package names2;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/orm/orm.proto";
+
+option go_package = "example.com/names2";
+
+message Item { // want "package item is already used by names.Item"
+  option (sphere.orm.table) = {name: "items2"};
+  int64 id = 1;
+}

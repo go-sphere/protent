@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package enums;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/orm/orm.proto";
+
+option go_package = "example.com/enums";
+
+enum Missing {
+  MISSING_UNSPECIFIED = 0;
+  MISSING_A = 1 [(sphere.orm.enum_string) = "a"];
+  MISSING_B = 2; // want "enum_string is missing"
+}
+
+enum Duplicate {
+  DUPLICATE_UNSPECIFIED = 0;
+  DUPLICATE_A = 1 [(sphere.orm.enum_string) = "a"];
+  DUPLICATE_B = 2 [(sphere.orm.enum_string) = "A"]; // want "already used by DUPLICATE_A"
+}
+
+enum Empty {
+  EMPTY_UNSPECIFIED = 0;
+  EMPTY_A = 1 [(sphere.orm.enum_string) = ""]; // want "cannot be empty"
+}
+
+enum Long {
+  LONG_UNSPECIFIED = 0;
+  LONG_A = 1 [(sphere.orm.enum_string) = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]; // want "longer than 255"
+}
+
+enum Alias {
+  option allow_alias = true;
+  ALIAS_UNSPECIFIED = 0;
+  ALIAS_A = 1 [(sphere.orm.enum_string) = "a"];
+  ALIAS_A2 = 1;
+  ALIAS_A3 = 1 [(sphere.orm.enum_string) = "a3"]; // want "differs from"
+}
+
+message Item {
+  option (sphere.orm.table) = {};
+  int64 id = 1;
+  Missing a = 2;
+  repeated Duplicate b = 3;
+  map<string, Empty> c = 4;
+  optional Long d = 5;
+  Alias e = 6;
+  Alias f = 7;
+}
