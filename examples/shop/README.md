@@ -31,6 +31,7 @@ buf generate                   # after a change in proto/
 | Search with optional conditions, relations and a sort order from the request | `ListProducts` |
 | Many-to-many, and an upsert of several rows | `saveSkus`, `saveTags` |
 | Stock without overselling | `PlaceOrder`, `TestConcurrentOrders` |
+| A transaction that runs again after a deadlock | `PlaceOrder` |
 | A notification that arrives twice | `Pay` |
 | Optimistic lock | `EditSku` |
 | Tree with a recursive query | `Invited`, `categoryTree` |

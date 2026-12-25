@@ -5,23 +5,58 @@ import (
 	stdsql "database/sql"
 	"errors"
 	"fmt"
+	"math/rand/v2"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
 // Tx is a transaction that can be used as a driver, so a client can run on it.
 // Starting a transaction on it fails with ErrTxStarted, and Close does nothing.
+//
+// Some errors, such as a deadlock on MySQL, make the database roll back the
+// whole transaction. From then on every statement and Commit fail: the database
+// would run and keep them outside of the transaction.
 type Tx struct {
 	tx      dialect.Tx
 	dialect string
+
+	mu         sync.Mutex
+	aborted    error // why the database rolled back the transaction
+	onCommit   []func()
+	onRollback []func()
 }
 
 // TxOption configures the transaction of WithTx.
-type TxOption func(*stdsql.TxOptions)
+type TxOption func(*txOptions)
+
+type txOptions struct {
+	sql     stdsql.TxOptions
+	retries int
+}
 
 // Isolation sets the isolation level.
 func Isolation(level stdsql.IsolationLevel) TxOption {
-	return func(o *stdsql.TxOptions) { o.Isolation = level }
+	return func(o *txOptions) { o.sql.Isolation = level }
+}
+
+// ReadOnly starts a read-only transaction. SQLite does not reject writes in it.
+func ReadOnly() TxOption {
+	return func(o *txOptions) { o.sql.ReadOnly = true }
+}
+
+// Retry runs the function of WithTx again, up to n times, if the transaction
+// failed because of another one: after a deadlock, a lock that was not released
+// in time, a changed snapshot on MariaDB, or a busy SQLite database. The
+// function must return the error of the statement or wrap it.
+//
+// The function starts from the beginning in a new transaction. Everything else
+// it does is repeated, so leave calls to other systems to OnCommit.
+func Retry(n int) TxOption {
+	return func(o *txOptions) { o.retries = n }
 }
 
 // BeginTx starts a transaction. Nil options mean the defaults of the database.
@@ -45,11 +80,27 @@ func BeginTx(ctx context.Context, drv dialect.Driver, opts *stdsql.TxOptions) (*
 // WithTx runs fn in a transaction. It commits if fn returns nil and rolls back
 // if fn returns an error or panics. fn must use the driver it receives.
 func WithTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context, drv dialect.Driver) error, opts ...TxOption) error {
-	var o stdsql.TxOptions
+	var o txOptions
 	for _, opt := range opts {
 		opt(&o)
 	}
-	tx, err := BeginTx(ctx, drv, &o)
+	for n := range o.retries {
+		err := runTx(ctx, drv, fn, &o.sql)
+		if !isConflict(err) {
+			return err
+		}
+		// A random pause, so that the same transactions do not meet again.
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(rand.N(10 * time.Millisecond << min(n, 6))):
+		}
+	}
+	return runTx(ctx, drv, fn, &o.sql)
+}
+
+func runTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context, drv dialect.Driver) error, opts *stdsql.TxOptions) error {
+	tx, err := BeginTx(ctx, drv, opts)
 	if err != nil {
 		return err
 	}
@@ -72,6 +123,19 @@ func WithTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context
 	return nil
 }
 
+// isRolledBack reports whether the error made the database roll back the whole
+// transaction: a deadlock, or a row that is newer than the snapshot, for which
+// MariaDB has error 1020.
+func isRolledBack(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "Error 1213 (") || strings.Contains(err.Error(), "Error 1020 ("))
+}
+
+// isConflict reports whether the transaction can succeed if it runs again. Error
+// 1205 is a lock wait timeout. The module knows no driver, so it reads the text.
+func isConflict(err error) bool {
+	return isRolledBack(err) || err != nil && (strings.Contains(err.Error(), "Error 1205 (") || strings.Contains(err.Error(), "database is locked"))
+}
+
 // rollback undoes the transaction because of err. A transaction that ended by
 // itself, for example with its context, is not another error.
 func rollback(tx interface{ Rollback() error }, err error) error {
@@ -81,30 +145,152 @@ func rollback(tx interface{ Rollback() error }, err error) error {
 	return err
 }
 
-// Commit ends the transaction and keeps its changes.
-func (t *Tx) Commit() error { return t.tx.Commit() }
+// Commit ends the transaction and keeps its changes. Then it runs the functions
+// of OnCommit, or those of OnRollback if it fails.
+func (t *Tx) Commit() error {
+	err := t.check()
+	if err != nil {
+		_ = t.tx.Rollback() // releases the connection
+	} else {
+		err = t.tx.Commit()
+	}
+	t.finish(err == nil)
+	return err
+}
 
-// Rollback ends the transaction and drops its changes.
-func (t *Tx) Rollback() error { return t.tx.Rollback() }
+// Rollback ends the transaction and drops its changes. Then it runs the
+// functions of OnRollback. After Commit it only returns sql.ErrTxDone, so it can
+// be deferred.
+func (t *Tx) Rollback() error {
+	err := t.tx.Rollback()
+	t.finish(false)
+	return err
+}
+
+// finish runs the functions for the end of the transaction, once.
+func (t *Tx) finish(committed bool) {
+	t.mu.Lock()
+	fns := t.onRollback
+	if committed {
+		fns = t.onCommit
+	}
+	t.onCommit, t.onRollback = nil, nil
+	t.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+}
+
+// OnCommit runs fn after the transaction of drv is committed, in the order of
+// the calls. It is for what must not happen if the transaction fails, such as
+// sending a message. If drv is not a transaction, fn runs at once.
+func OnCommit(drv dialect.Driver, fn func()) {
+	tx := txOf(drv)
+	if tx == nil {
+		fn()
+		return
+	}
+	tx.mu.Lock()
+	defer tx.mu.Unlock()
+	tx.onCommit = append(tx.onCommit, fn)
+}
+
+// OnRollback runs fn after the transaction of drv is rolled back or its commit
+// fails, in the order of the calls. It is for undoing what the database does
+// not, such as a file that was stored. If drv is not a transaction, fn never
+// runs.
+func OnRollback(drv dialect.Driver, fn func()) {
+	if tx := txOf(drv); tx != nil {
+		tx.mu.Lock()
+		defer tx.mu.Unlock()
+		tx.onRollback = append(tx.onRollback, fn)
+	}
+}
+
+// txOf returns the transaction behind a driver, or nil.
+func txOf(drv dialect.Driver) *Tx {
+	for {
+		switch d := drv.(type) {
+		case *Tx:
+			return d
+		case *dialect.DebugDriver:
+			drv = d.Driver
+		case *wrappedDriver:
+			drv = d.drv
+		default:
+			return nil
+		}
+	}
+}
+
+// check returns an error if the database has rolled back the transaction.
+func (t *Tx) check() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.aborted != nil {
+		return fmt.Errorf("protent: the database has rolled back the transaction: %w", t.aborted)
+	}
+	return nil
+}
+
+// run runs a statement unless the transaction is over, and looks at its error.
+func (t *Tx) run(statement func() error) error {
+	if err := t.check(); err != nil {
+		return err
+	}
+	return t.note(statement())
+}
+
+func (t *Tx) note(err error) error {
+	if isRolledBack(err) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.aborted = err
+	}
+	return err
+}
 
 // Exec implements dialect.Driver.
 func (t *Tx) Exec(ctx context.Context, query string, args, v any) error {
-	return t.tx.Exec(ctx, query, args, v)
+	return t.run(func() error { return t.tx.Exec(ctx, query, args, v) })
 }
 
 // Query implements dialect.Driver.
 func (t *Tx) Query(ctx context.Context, query string, args, v any) error {
-	return t.tx.Query(ctx, query, args, v)
+	return t.run(func() error {
+		err := t.tx.Query(ctx, query, args, v)
+		if rows, ok := v.(*sql.Rows); ok && err == nil {
+			rows.ColumnScanner = txRows{rows.ColumnScanner, t}
+		}
+		return err
+	})
 }
+
+// txRows looks at the error of a query that fails while its rows are read.
+type txRows struct {
+	sql.ColumnScanner
+	tx *Tx
+}
+
+func (r txRows) Err() error { return r.tx.note(r.ColumnScanner.Err()) }
 
 // ExecContext runs a hand-written statement in the transaction.
-func (t *Tx) ExecContext(ctx context.Context, query string, args ...any) (stdsql.Result, error) {
-	return ExecContext(ctx, t.tx, query, args...)
+func (t *Tx) ExecContext(ctx context.Context, query string, args ...any) (res stdsql.Result, err error) {
+	err = t.run(func() error {
+		res, err = ExecContext(ctx, t.tx, query, args...)
+		return err
+	})
+	return res, err
 }
 
-// QueryContext runs a hand-written query in the transaction.
-func (t *Tx) QueryContext(ctx context.Context, query string, args ...any) (*stdsql.Rows, error) {
-	return QueryContext(ctx, t.tx, query, args...)
+// QueryContext runs a hand-written query in the transaction. The transaction
+// does not see an error that only the rows report, so do not ignore rows.Err.
+func (t *Tx) QueryContext(ctx context.Context, query string, args ...any) (rows *stdsql.Rows, err error) {
+	err = t.run(func() error {
+		rows, err = QueryContext(ctx, t.tx, query, args...)
+		return err
+	})
+	return rows, err
 }
 
 // Tx implements dialect.Driver for the builders that need several statements:

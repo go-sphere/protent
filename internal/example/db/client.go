@@ -56,12 +56,21 @@ func (c *Client) Migrate(ctx context.Context, opts ...schema.MigrateOption) erro
 }
 
 // WithTx runs fn in a transaction. It commits if fn returns nil and rolls back
-// if fn returns an error or panics. Only tx takes part in the transaction.
+// if fn returns an error or panics. Only tx takes part in the transaction. The
+// options are protent.Isolation, ReadOnly and Retry.
 func (c *Client) WithTx(ctx context.Context, fn func(ctx context.Context, tx *Client) error, opts ...protent.TxOption) error {
 	return protent.WithTx(ctx, c.drv, func(ctx context.Context, drv dialect.Driver) error {
 		return fn(ctx, NewClient(drv))
 	}, opts...)
 }
+
+// OnCommit runs fn after the transaction of the client is committed, and never
+// if it fails. Without a transaction, fn runs at once.
+func (c *Client) OnCommit(fn func()) { protent.OnCommit(c.drv, fn) }
+
+// OnRollback runs fn after the transaction of the client is rolled back or its
+// commit fails. Without a transaction, fn never runs.
+func (c *Client) OnRollback(fn func()) { protent.OnRollback(c.drv, fn) }
 
 // Tx is a client that runs in a transaction. The caller ends it with Commit or
 // Rollback.

@@ -111,6 +111,36 @@ with these changes:
 - On MySQL and MariaDB, an `ENUM` column becomes `varchar(255)` and a
   `timestamp` column becomes `datetime(6)`.
 
+## Transactions
+
+`WithTx` commits when the function returns nil, and rolls back when it returns an
+error or panics. `BeginTx` leaves both to the caller.
+
+```go
+err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+	if err := tx.Admin.DeleteOneID(id).Exec(ctx); err != nil {
+		return err
+	}
+	tx.OnCommit(func() { cache.Delete(id) })
+	return nil
+}, protent.Retry(3))
+```
+
+- `protent.Isolation(level)` and `protent.ReadOnly()` set how it starts. SQLite
+  does not reject writes in a read-only transaction.
+- `protent.Retry(n)` runs the function again, up to n times, after a deadlock, a
+  lock wait timeout, a changed snapshot on MariaDB, or a busy SQLite database. It
+  is off by default, because everything in the function is repeated.
+- `OnCommit` runs a function once the changes are kept, `OnRollback` once they are
+  dropped. A function that takes a client can call them without knowing whether
+  there is a transaction: without one, `OnCommit` runs at once and `OnRollback`
+  never.
+- After a deadlock, MySQL and MariaDB have rolled back the whole transaction, and
+  would run the next statements outside of it. Here those statements and the
+  commit fail, even if the function ignores the error.
+- Transactions do not nest: starting one on `tx` returns `protent.ErrTxStarted`.
+  Pass `tx` on instead.
+
 ## Differences from ent
 
 - Names follow `protoc-gen-go`: `FieldUid` and `.Id`, not `FieldUID` and `.ID`.
@@ -129,6 +159,9 @@ with these changes:
   every statement. Rules for values, other than `required` and `size`, belong in
   the validation of the request, such as `buf.validate`.
 - There are no methods that panic (`SaveX`), and no `Tx` or client in a context.
+- `OnCommit` and `OnRollback` take a `func()` that runs afterwards. They cannot
+  stop the commit, as the hooks of ent can. `Retry`, and the failure of a
+  transaction that continues after a deadlock, are not in ent.
 - Sensitive columns are read like the others. Clear them with the generated
   `Redact`, or with `protent.RedactDeep` where responses leave the service.
 

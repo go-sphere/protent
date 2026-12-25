@@ -505,7 +505,7 @@ func (p *parser) checkIdent(d protoreflect.Descriptor, what, name string) {
 var reservedPackages = []string{"client", "enums", "migrate", "predicate", "init", "internal", "main", "testdata", "vendor", "b", "s", "v"}
 
 // reservedMessages are the methods of the client, which has a field per table.
-var reservedMessages = []string{"BeginTx", "Close", "Commit", "Debug", "ExecContext", "QueryContext", "Rollback", "WithTx"}
+var reservedMessages = []string{"BeginTx", "Close", "Commit", "Debug", "ExecContext", "OnCommit", "OnRollback", "QueryContext", "Rollback", "WithTx"}
 
 func (p *parser) checkTableNames() {
 	byPkg := make(map[string]*table)

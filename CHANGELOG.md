@@ -9,6 +9,10 @@
   relation predicates, transactions, migration, and `RedactDeep` for sensitive
   fields. Package `runtime` holds what only the generated client needs.
 - Upserts of several rows: `CreateBulk(...).OnConflictColumns(...)`.
+- Transactions: `Retry` repeats one that lost against another, `ReadOnly`, and
+  `OnCommit` and `OnRollback` on the client. Once the database has rolled back a
+  transaction, after a deadlock for example, its later statements and its commit
+  fail instead of taking effect outside of it.
 - `QueryAs` reads the result of a join, a report or a hand-written query into any
   message, with enums, times and JSON in the form the tables store them.
 - `examples/shop`: a project that uses every option.

@@ -58,7 +58,8 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 	for _, l := range req.Lines {
 		quantities[l.SkuId] += l.Quantity
 	}
-	// Always in the same order, so that two orders cannot block each other.
+	// Always in the same order, so that two orders cannot block each other. Other
+	// changes of the same rows still can, hence Retry.
 	ids := slices.Sorted(maps.Keys(quantities))
 
 	var placed *shopdb.Order
@@ -134,7 +135,7 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 			}
 		}
 		return logStock(ctx, tx, placed, shopdb.StockReason_STOCK_REASON_ORDER, -1)
-	})
+	}, protent.Retry(3))
 	return placed, err
 }
 

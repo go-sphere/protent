@@ -4,7 +4,11 @@ import (
 	"context"
 	stdsql "database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/go-sphere/protent"
@@ -209,4 +213,262 @@ func TestDebugKeepsTheTransaction(t *testing.T) {
 	if err != failure || must[int](t)(client.Setting.Query().Count(t.Context())) != 0 {
 		t.Errorf("err = %v, or the row was committed", err)
 	}
+}
+
+// lockByUpdate and lockByRead lock the row of a setting in two ways. The second
+// one also locks and returns a row before it.
+func lockByUpdate(ctx context.Context, tx *db.Client, id string) error {
+	return tx.Setting.Update().Where(setting.IdEQ(id)).SetValue([]byte("v")).Exec(ctx)
+}
+
+func lockByRead(ctx context.Context, tx *db.Client, id string) error {
+	_, err := tx.Setting.Query().Where(setting.IdIn("before "+id, id)).Order(setting.ById()).ForUpdate().All(ctx)
+	return err
+}
+
+// crossLock runs two transactions that lock two rows in opposite order, so that
+// the database ends one of them. The second lock is taken by lock, and fn gets its
+// error. The result has the errors of WithTx.
+func crossLock(t *testing.T, client *db.Client, lock func(ctx context.Context, tx *db.Client, id string) error, fn func(ctx context.Context, tx *db.Client, err error) error, opts ...protent.TxOption) []error {
+	t.Helper()
+	if mysqlServer == "" {
+		t.Skip("SQLite locks the database, not rows")
+	}
+	ctx := t.Context()
+	for _, id := range []string{"before x", "before y", "x", "y"} {
+		if err := client.Setting.Create().SetId(id).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var barrier, done sync.WaitGroup
+	barrier.Add(2)
+	errs := make([]error, 2)
+	for i, ids := range [][2]string{{"x", "y"}, {"y", "x"}} {
+		done.Go(func() {
+			var once sync.Once
+			errs[i] = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+				err := lockByUpdate(ctx, tx, ids[0])
+				once.Do(func() { barrier.Done(); barrier.Wait() })
+				if err != nil {
+					return err
+				}
+				return fn(ctx, tx, lock(ctx, tx, ids[1]))
+			}, opts...)
+		})
+	}
+	done.Wait()
+	return errs
+}
+
+// TestIgnoredDeadlock: the database has rolled back the transaction, and runs
+// later statements outside of it. They must not be kept.
+func TestIgnoredDeadlock(t *testing.T) {
+	for name, lock := range map[string]func(context.Context, *db.Client, string) error{"update": lockByUpdate, "read": lockByRead} {
+		t.Run(name, func(t *testing.T) {
+			client := open(t)
+			errs := crossLock(t, client, lock, func(ctx context.Context, tx *db.Client, err error) error {
+				if err != nil {
+					_ = tx.Setting.Create().SetId("victim").Exec(ctx)
+					_, _ = tx.ExecContext(ctx, "INSERT INTO settings (id, value) VALUES ('victim', '')")
+				}
+				return nil // ignores err
+			})
+			if (errs[0] == nil) == (errs[1] == nil) {
+				t.Errorf("one transaction must fail: %v", errs)
+			}
+			if must[bool](t)(client.Setting.Query().Where(setting.IdEQ("victim")).Exist(t.Context())) {
+				t.Error("a row written after the deadlock was kept")
+			}
+		})
+	}
+}
+
+func TestRetryAfterDeadlock(t *testing.T) {
+	client := open(t)
+	var runs atomic.Int64
+	errs := crossLock(t, client, lockByUpdate, func(ctx context.Context, tx *db.Client, err error) error {
+		runs.Add(1)
+		return err
+	}, protent.Retry(3))
+	if errs[0] != nil || errs[1] != nil || runs.Load() < 3 {
+		t.Errorf("errors %v after %d runs", errs, runs.Load())
+	}
+}
+
+// TestRetryAfterSnapshotConflict writes a row that changed after the
+// transaction read it. SQLite and MariaDB with innodb_snapshot_isolation refuse
+// that.
+func TestRetryAfterSnapshotConflict(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	if err := client.Setting.Create().SetId("a").Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, retries := range []int{0, 1} {
+		runs := 0
+		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+			runs++
+			if mysqlServer != "" {
+				if _, err := tx.ExecContext(ctx, "SET SESSION innodb_snapshot_isolation = ON"); err != nil {
+					t.Skip("the server does not have it")
+				}
+			}
+			if _, err := tx.Setting.Get(ctx, "a"); err != nil {
+				return err
+			}
+			if runs == 1 {
+				if err := client.Setting.UpdateOneID("a").SetValue(fmt.Appendf(nil, "other %d", retries)).Exec(ctx); err != nil {
+					t.Error(err)
+				}
+			}
+			return tx.Setting.UpdateOneID("a").SetValue([]byte("mine")).Exec(ctx)
+		}, protent.Retry(retries))
+		if (err == nil) != (retries == 1) || runs != retries+1 {
+			t.Errorf("Retry(%d): %d runs, err = %v", retries, runs, err)
+		}
+	}
+	if a := must[*dbpb.Setting](t)(client.Setting.Get(ctx, "a")); string(a.Value) != "mine" {
+		t.Errorf("value = %q", a.Value)
+	}
+}
+
+func TestRetry(t *testing.T) {
+	deadlock := errors.New("Error 1213 (40001): Deadlock found")
+	client := open(t)
+	for _, tt := range []struct {
+		name          string
+		err           error
+		retries, runs int
+	}{
+		{"no option", deadlock, 0, 1},
+		{"all fail", deadlock, 2, 3},
+		{"lock wait timeout", errors.New("Error 1205 (HY000): Lock wait timeout exceeded"), 1, 2},
+		{"another error", errors.New("Error 1062 (23000): Duplicate entry"), 2, 1},
+	} {
+		runs := 0
+		err := client.WithTx(t.Context(), func(context.Context, *db.Client) error {
+			runs++
+			return fmt.Errorf("service: %w", tt.err)
+		}, protent.Retry(tt.retries))
+		if !errors.Is(err, tt.err) || runs != tt.runs {
+			t.Errorf("%s: %d runs, want %d; err = %v", tt.name, runs, tt.runs, err)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	runs := 0
+	err := client.WithTx(ctx, func(context.Context, *db.Client) error {
+		runs++
+		if runs == 2 {
+			cancel()
+		}
+		return deadlock
+	}, protent.Retry(5))
+	if err == nil || runs != 2 {
+		t.Errorf("cancelled: %d runs, err = %v", runs, err)
+	}
+}
+
+func TestReadOnly(t *testing.T) {
+	client := open(t)
+	err := client.WithTx(t.Context(), func(ctx context.Context, tx *db.Client) error {
+		if _, err := tx.Setting.Query().All(ctx); err != nil {
+			t.Error(err)
+		}
+		return tx.Setting.Create().SetId("a").Exec(ctx)
+	}, protent.ReadOnly())
+	if (mysqlServer != "") != (err != nil) {
+		t.Errorf("err = %v; only SQLite must accept the write", err)
+	}
+}
+
+func TestOnCommitAndOnRollback(t *testing.T) {
+	client := open(t)
+	failure := errors.New("failure")
+	var got []string
+	register := func(c *db.Client) {
+		c.OnCommit(func() { got = append(got, "commit 1") })
+		c.OnRollback(func() { got = append(got, "rollback 1") })
+		c.OnCommit(func() { got = append(got, "commit 2") })
+		c.OnRollback(func() { got = append(got, "rollback 2") })
+	}
+	committed, rolledBack := []string{"commit 1", "commit 2"}, []string{"rollback 1", "rollback 2"}
+	check := func(name string, want []string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+		got = nil
+	}
+	withTx := func(ctx context.Context, fn func(tx *db.Client) error, opts ...protent.TxOption) error {
+		return client.WithTx(ctx, func(_ context.Context, tx *db.Client) error {
+			register(tx)
+			if len(got) != 0 {
+				t.Errorf("ran in the transaction: %q", got)
+			}
+			return fn(tx)
+		}, opts...)
+	}
+
+	register(client)
+	check("no transaction", committed)
+
+	if err := withTx(t.Context(), func(*db.Client) error { return nil }); err != nil {
+		t.Error(err)
+	}
+	check("commit", committed)
+
+	if err := withTx(t.Context(), func(*db.Client) error { return failure }); err != failure {
+		t.Error(err)
+	}
+	check("error", rolledBack)
+
+	func() {
+		defer func() { _ = recover() }()
+		_ = withTx(t.Context(), func(*db.Client) error { panic("boom") })
+	}()
+	check("panic", rolledBack)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	if err := withTx(ctx, func(*db.Client) error { cancel(); return nil }); err == nil {
+		t.Error("the commit of a cancelled transaction succeeded")
+	}
+	check("failed commit", rolledBack)
+
+	runs := 0
+	err := client.WithTx(t.Context(), func(_ context.Context, tx *db.Client) error {
+		register(tx)
+		if runs++; runs == 1 {
+			return errors.New("Error 1213 (40001): Deadlock found")
+		}
+		return nil
+	}, protent.Retry(1))
+	if err != nil {
+		t.Error(err)
+	}
+	check("retry", slices.Concat(rolledBack, committed))
+
+	tx := must[*db.Tx](t)(client.BeginTx(t.Context(), nil))
+	register(tx.Client)
+	if err := tx.Commit(); err != nil {
+		t.Error(err)
+	}
+	if err := tx.Rollback(); !errors.Is(err, stdsql.ErrTxDone) {
+		t.Errorf("Rollback after Commit: %v", err)
+	}
+	check("rollback after commit", committed)
+
+	// The transaction is found behind the drivers around it.
+	if err := withTx(t.Context(), func(tx *db.Client) error { register(tx.Debug()); return failure }); err != failure {
+		t.Error(err)
+	}
+	check("debug", slices.Concat(rolledBack, rolledBack))
+	err = protent.WithTx(t.Context(), openEmpty(t), func(_ context.Context, drv dialect.Driver) error {
+		register(db.NewClient(protent.WrapDriver(drv, nil)))
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
+	}
+	check("wrapped", committed)
 }
