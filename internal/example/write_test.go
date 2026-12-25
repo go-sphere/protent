@@ -357,3 +357,93 @@ func TestUpsert(t *testing.T) {
 	validationColumn(t, create().OnConflictColumns().Ignore().Exec(ctx), "")
 	validationColumn(t, create().OnConflictColumns("nope").Ignore().Exec(ctx), "nope")
 }
+
+func TestUpsertBulk(t *testing.T) {
+	var statements int
+	drv := openEmpty(t)
+	if err := db.NewClient(drv).Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	client := db.NewClient(protent.WrapDriver(drv, func(ctx context.Context, _ string, _ []any, next func(context.Context) error) error {
+		statements++
+		return next(ctx)
+	}))
+	ctx := t.Context()
+	create := func(code string) *db.SampleCreate { return client.Sample.Create().SetCode(code) }
+	get := func(code string) *dbpb.Sample {
+		t.Helper()
+		return must[*dbpb.Sample](t)(client.Sample.Query().Where(sample.CodeEQ(code)).Only(ctx))
+	}
+	run := func(want int, u interface{ Exec(context.Context) error }) {
+		t.Helper()
+		statements = 0
+		if err := u.Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if statements != want {
+			t.Errorf("%d statements, want %d", statements, want)
+		}
+	}
+	a := must[*dbpb.Sample](t)(create("a").SetNote("a1").SetLang("fr").SetI64(5).Save(ctx))
+
+	run(1, client.Sample.CreateBulk(create("a").SetNote("a2"), create("b").SetNote("b2")).OnConflictColumns(sample.FieldCode).UpdateNewValues())
+	if got := get("a"); got.Id != a.Id || got.Note != "a2" || got.Lang != "fr" || got.I64 != 5 {
+		t.Errorf("existing row: %v", got)
+	}
+	if got := get("b"); got.Note != "b2" || got.Lang != "en" {
+		t.Errorf("new row: %v", got)
+	}
+
+	// A column that was set for one row only must not change in the others.
+	run(2, client.Sample.CreateBulk(create("a").SetNote("a3"), create("b").SetNote("b3").SetI64(7), create("c").SetNote("c3").SetI64(8)).
+		OnConflictColumns(sample.FieldCode).UpdateNewValues())
+	if x, y, z := get("a"), get("b"), get("c"); x.Note != "a3" || x.I64 != 5 || y.Note != "b3" || y.I64 != 7 || z.I64 != 8 {
+		t.Errorf("got %v, %v, %v", x, y, z)
+	}
+
+	run(1, client.Sample.CreateBulk(create("a").SetNote("x"), create("b").SetI64(1), create("d")).OnConflictColumns(sample.FieldCode).Ignore())
+	if x, y := get("a"), get("b"); x.Note != "a3" || y.I64 != 7 || get("d").Id == 0 {
+		t.Errorf("Ignore: got %v, %v", x, y)
+	}
+	run(1, client.Sample.CreateBulk(create("a"), create("b").SetNote("x")).OnConflictColumns(sample.FieldCode).AddI64(10))
+	if x, y := get("a"), get("b"); x.I64 != 15 || y.I64 != 17 || y.Note != "b3" {
+		t.Errorf("AddI64: got %v, %v", x, y)
+	}
+	run(1, client.Sample.CreateBulk(create("a").SetNote("a4"), create("e").SetNote("e4")).
+		OnConflict(sql.ConflictColumns(sample.FieldCode), sql.ResolveWith(func(s *sql.UpdateSet) { s.SetExcluded(sample.FieldNote) })))
+	if x, y := get("a"), get("e"); x.Note != "a4" || y.Note != "e4" {
+		t.Errorf("OnConflict: got %v, %v", x, y)
+	}
+	// Rows with and without a primary key, and the same row twice: the later wins.
+	run(3, client.Sample.CreateBulk(create("f").SetNote("f1"), create("g").SetId(900), create("f").SetNote("f2")).OnConflictColumns(sample.FieldCode).UpdateNewValues())
+	if x, y := get("f"), get("g"); x.Note != "f2" || y.Id != 900 {
+		t.Errorf("got %v, %v", x, y)
+	}
+	run(0, client.Sample.CreateBulk().OnConflictColumns(sample.FieldCode).UpdateNewValues())
+	run(0, client.Sample.CreateBulk().OnConflict(sql.ConflictColumns(sample.FieldCode), sql.DoNothing()))
+
+	validationColumn(t, client.Sample.CreateBulk(create("h"), create("")).OnConflictColumns(sample.FieldCode).UpdateNewValues().Exec(ctx), sample.FieldCode)
+	// If a later statement fails, the first one is undone.
+	fail := errors.New("second statement")
+	n := 0
+	broken := db.NewClient(protent.WrapDriver(drv, func(ctx context.Context, _ string, _ []any, next func(context.Context) error) error {
+		if n++; n == 2 {
+			return fail
+		}
+		return next(ctx)
+	}))
+	err := broken.Sample.CreateBulk(create("i"), create("j").SetNote("x")).OnConflictColumns(sample.FieldCode).UpdateNewValues().Exec(ctx)
+	if exists := must[bool](t)(client.Sample.Query().Where(sample.CodeIn("h", "i", "j")).Exist(ctx)); !errors.Is(err, fail) || exists {
+		t.Errorf("err = %v, rows written: %v", err, exists)
+	}
+	// In a transaction the statements join it.
+	err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+		if err := tx.Sample.CreateBulk(create("k"), create("l").SetNote("x")).OnConflictColumns(sample.FieldCode).UpdateNewValues().Exec(ctx); err != nil {
+			return err
+		}
+		return fail
+	})
+	if exists := must[bool](t)(client.Sample.Query().Where(sample.CodeIn("k", "l")).Exist(ctx)); !errors.Is(err, fail) || exists {
+		t.Errorf("err = %v, rows written: %v", err, exists)
+	}
+}

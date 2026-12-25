@@ -26,11 +26,12 @@ var settingTable = runtime.NewTable(setting.Table, func(m *dbpb.Setting) *string
 )
 
 type (
-	settingClient    = runtime.TableClient[dbpb.Setting, predicate.Setting, string]
-	settingCreate    = runtime.Create[dbpb.Setting, string]
-	settingUpdate    = runtime.Update[dbpb.Setting, predicate.Setting, string]
-	settingUpdateOne = runtime.UpdateOne[dbpb.Setting, predicate.Setting, string]
-	settingUpsert    = runtime.Upsert[dbpb.Setting, string]
+	settingClient     = runtime.TableClient[dbpb.Setting, predicate.Setting, string]
+	settingCreate     = runtime.Create[dbpb.Setting, string]
+	settingCreateBulk = runtime.CreateBulk[dbpb.Setting, string]
+	settingUpdate     = runtime.Update[dbpb.Setting, predicate.Setting, string]
+	settingUpdateOne  = runtime.UpdateOne[dbpb.Setting, predicate.Setting, string]
+	settingUpsert     = runtime.Upsert[dbpb.Setting, string]
 )
 
 // SettingQuery builds a query on settings.
@@ -56,12 +57,12 @@ func (c *SettingClient) Create() *SettingCreate {
 }
 
 // CreateBulk inserts the rows of several builders with one statement.
-func (c *SettingClient) CreateBulk(builders ...*SettingCreate) *runtime.CreateBulk[dbpb.Setting, string] {
+func (c *SettingClient) CreateBulk(builders ...*SettingCreate) *SettingCreateBulk {
 	creates := make([]*runtime.Create[dbpb.Setting, string], len(builders))
 	for i, b := range builders {
 		creates[i] = b.settingCreate
 	}
-	return runtime.NewCreateBulk(c.drv, settingTable, creates)
+	return &SettingCreateBulk{settingCreateBulk: runtime.NewCreateBulk(c.drv, settingTable, creates)}
 }
 
 // Update starts an UPDATE of every row that matches.
@@ -94,7 +95,21 @@ func (b *SettingCreate) SetId(v string) *SettingCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SettingCreate) OnConflictColumns(columns ...string) *SettingUpsert {
-	u := &SettingUpsert{settingUpsert: runtime.NewUpsert(b.settingCreate, columns...)}
+	return newSettingUpsert(runtime.NewUpsert(b.settingCreate, columns...))
+}
+
+// SettingCreateBulk builds one INSERT of several rows.
+type SettingCreateBulk struct {
+	*settingCreateBulk
+}
+
+// OnConflictColumns is SettingCreate.OnConflictColumns for every row.
+func (b *SettingCreateBulk) OnConflictColumns(columns ...string) *SettingUpsert {
+	return newSettingUpsert(runtime.NewBulkUpsert(b.settingCreateBulk, columns...))
+}
+
+func newSettingUpsert(upsert *settingUpsert) *SettingUpsert {
+	u := &SettingUpsert{settingUpsert: upsert}
 	u.settingSetters = settingSetters[*SettingUpsert]{u.Mutation(), u}
 	return u
 }
@@ -105,8 +120,8 @@ type SettingUpsert struct {
 	settingSetters[*SettingUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder to the existing
-// row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row to the
+// existing row, except the primary key and immutable columns.
 func (u *SettingUpsert) UpdateNewValues() *SettingUpsert {
 	u.UseNewValues()
 	return u

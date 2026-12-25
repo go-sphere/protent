@@ -195,6 +195,43 @@ func TestQuery(t *testing.T) {
 		if err := q.Clone().GroupBy("nope").Scan(ctx, &names); !protent.IsValidationError(err) {
 			t.Errorf("unknown column: %v", err)
 		}
+		if err := q.Clone().GroupBy(sample.FieldCode).Aggregate(protent.Max("nope")).Scan(ctx, &names); !protent.IsValidationError(err) {
+			t.Errorf("unknown column of an aggregate: %v", err)
+		}
+		if f := must[float64](t)(q.Clone().Where(sample.I64LTE(2)).Aggregate(protent.Mean(sample.FieldI64)).Float64(ctx)); f != 1.5 {
+			t.Errorf("mean = %v", f)
+		}
+		if f := must[float64](t)(q.Clone().Where(sample.CodeEQ("x")).Aggregate(protent.Mean(sample.FieldI64)).Float64(ctx)); f != 0 {
+			t.Errorf("mean of nothing = %v", f)
+		}
+		var top []struct {
+			Flag  bool `json:"flag"`
+			Count int  `json:"n"`
+		}
+		err = q.Clone().Order(func(s *sql.Selector) { s.OrderBy(sql.Desc("n")) }).Limit(1).
+			Modify(func(s *sql.Selector) { s.Having(sql.GT(sql.Count("*"), 1)) }).
+			GroupBy(sample.FieldFlag).Aggregate(protent.As(protent.Count(), "n")).Scan(ctx, &top)
+		if err != nil || len(top) != 1 || !top[0].Flag || top[0].Count != 3 {
+			t.Errorf("largest group = %+v, %v", top, err)
+		}
+	})
+	t.Run("order by name", func(t *testing.T) {
+		if got := codes(must[[]*dbpb.Sample](t)(q.Clone().Order(protent.Desc("flag"), protent.Asc("i64")).All(ctx))); got != "acebd" {
+			t.Errorf("got %q", got)
+		}
+		if got := codes(must[[]*dbpb.Sample](t)(q.Clone().Order(protent.Desc("flag", "code")).All(ctx))); got != "ecadb" {
+			t.Errorf("got %q", got)
+		}
+		// Names from a request must not reach the statement, which would not
+		// quote these.
+		for _, name := range []string{"", "nope", "samples.i64", "i64` DESC, `code", "SLEEP(1)", "*"} {
+			for _, term := range []func(*sql.Selector){protent.Asc(name), protent.Desc("i64", name)} {
+				_, err := q.Clone().Order(term).All(ctx)
+				validationColumn(t, err, name)
+			}
+			_, err := q.Clone().Aggregate(protent.Sum(name)).Int(ctx)
+			validationColumn(t, err, name)
+		}
 	})
 	t.Run("modify", func(t *testing.T) {
 		got := must[[]*dbpb.Sample](t)(q.Clone().Order(sample.ByCode()).Modify(func(s *sql.Selector) {

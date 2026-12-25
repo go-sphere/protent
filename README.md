@@ -102,7 +102,17 @@ with these changes:
   no foreign key and no index.
 - `Limit(0)` and `Or()` match no rows. In ent they match all.
 - `Count` ignores `Limit` and `Offset`, so it gives the total of a page.
-- `UpdateNewValues` changes only the columns that were set on the builder.
+- `UpdateNewValues` changes only the columns that were set on the builder. This
+  also holds for each row of `CreateBulk(...).OnConflictColumns(...)`.
+- An upsert does not return the row or its ID. Query it by the unique column.
+- `Asc`, `Desc` and the aggregates are in package `protent`, not in the generated
+  one: `protent.Desc(admin.FieldCreatedAt)`. As in ent, a column the table does
+  not have is an error, so `Asc` and `Desc` can take a name from a request.
+  `sql.OrderByField` does not check it.
+- There are no hooks and no privacy layer. `protent.WrapDriver` runs code around
+  every statement. Rules for values, other than `required` and `size`, belong in
+  the validation of the request, such as `buf.validate`.
+- There are no methods that panic (`SaveX`), and no `Tx` or client in a context.
 - Sensitive columns are read like the others. Clear them with the generated
   `Redact`, or with `protent.RedactDeep` where responses leave the service.
 
@@ -113,7 +123,7 @@ with these changes:
 | `proto/sphere/protent` | The options |
 | `sphere/protent` | Their Go code, package `protentpb` |
 | `cmd/protoc-gen-protent`, `internal/plugin` | The generator |
-| `.` | What services use next to the generated client: options, aggregates, errors, transactions, `Migrate`, `RedactDeep` |
+| `.` | What services use next to the generated client: options, aggregates, sorting by name, errors, transactions, `Migrate`, `RedactDeep` |
 | `runtime` | The builders behind the generated client. Only generated code should call its functions |
 | `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh`; do not edit |
 | `internal/example` | Example tables, the client generated from them, and the contract tests. A module of its own, because it needs database drivers and ent |

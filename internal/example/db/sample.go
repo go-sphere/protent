@@ -162,11 +162,12 @@ var sampleTable = runtime.NewTable(sample.Table, func(m *dbpb.Sample) *int64 { r
 )
 
 type (
-	sampleClient    = runtime.TableClient[dbpb.Sample, predicate.Sample, int64]
-	sampleCreate    = runtime.Create[dbpb.Sample, int64]
-	sampleUpdate    = runtime.Update[dbpb.Sample, predicate.Sample, int64]
-	sampleUpdateOne = runtime.UpdateOne[dbpb.Sample, predicate.Sample, int64]
-	sampleUpsert    = runtime.Upsert[dbpb.Sample, int64]
+	sampleClient     = runtime.TableClient[dbpb.Sample, predicate.Sample, int64]
+	sampleCreate     = runtime.Create[dbpb.Sample, int64]
+	sampleCreateBulk = runtime.CreateBulk[dbpb.Sample, int64]
+	sampleUpdate     = runtime.Update[dbpb.Sample, predicate.Sample, int64]
+	sampleUpdateOne  = runtime.UpdateOne[dbpb.Sample, predicate.Sample, int64]
+	sampleUpsert     = runtime.Upsert[dbpb.Sample, int64]
 )
 
 // SampleQuery builds a query on samples.
@@ -192,12 +193,12 @@ func (c *SampleClient) Create() *SampleCreate {
 }
 
 // CreateBulk inserts the rows of several builders with one statement.
-func (c *SampleClient) CreateBulk(builders ...*SampleCreate) *runtime.CreateBulk[dbpb.Sample, int64] {
+func (c *SampleClient) CreateBulk(builders ...*SampleCreate) *SampleCreateBulk {
 	creates := make([]*runtime.Create[dbpb.Sample, int64], len(builders))
 	for i, b := range builders {
 		creates[i] = b.sampleCreate
 	}
-	return runtime.NewCreateBulk(c.drv, sampleTable, creates)
+	return &SampleCreateBulk{sampleCreateBulk: runtime.NewCreateBulk(c.drv, sampleTable, creates)}
 }
 
 // Update starts an UPDATE of every row that matches.
@@ -232,7 +233,21 @@ func (b *SampleCreate) SetId(v int64) *SampleCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SampleCreate) OnConflictColumns(columns ...string) *SampleUpsert {
-	u := &SampleUpsert{sampleUpsert: runtime.NewUpsert(b.sampleCreate, columns...)}
+	return newSampleUpsert(runtime.NewUpsert(b.sampleCreate, columns...))
+}
+
+// SampleCreateBulk builds one INSERT of several rows.
+type SampleCreateBulk struct {
+	*sampleCreateBulk
+}
+
+// OnConflictColumns is SampleCreate.OnConflictColumns for every row.
+func (b *SampleCreateBulk) OnConflictColumns(columns ...string) *SampleUpsert {
+	return newSampleUpsert(runtime.NewBulkUpsert(b.sampleCreateBulk, columns...))
+}
+
+func newSampleUpsert(upsert *sampleUpsert) *SampleUpsert {
+	u := &SampleUpsert{sampleUpsert: upsert}
 	u.sampleSetters = sampleSetters[*SampleUpsert]{u.Mutation(), u}
 	u.sampleAdders = sampleAdders[*SampleUpsert]{u.Mutation(), u}
 	return u
@@ -245,8 +260,8 @@ type SampleUpsert struct {
 	sampleAdders[*SampleUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder to the existing
-// row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row to the
+// existing row, except the primary key and immutable columns.
 func (u *SampleUpsert) UpdateNewValues() *SampleUpsert {
 	u.UseNewValues()
 	return u

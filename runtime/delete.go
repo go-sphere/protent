@@ -25,9 +25,9 @@ func (d *Delete[M, P, K]) Where(preds ...P) *Delete[M, P, K] {
 // Exec runs the statement and returns the number of deleted rows. Without a
 // predicate all rows are deleted.
 func (d *Delete[M, P, K]) Exec(ctx context.Context) (int, error) {
-	s := selector(ctx, d.drv, d.table.table, nil, d.preds)
-	if err := s.Err(); err != nil {
-		return 0, wrapError("delete from", d.table.table, err)
+	s := selector(ctx, d.drv, &d.table.columns, nil, d.preds)
+	if err := buildError("delete from", d.table.table, s); err != nil {
+		return 0, err
 	}
 	query, args := sql.Dialect(d.drv.Dialect()).Delete(d.table.table).FromSelect(s).Query()
 	return execAffected(ctx, d.drv, "delete from", d.table.table, query, args)

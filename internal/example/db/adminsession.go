@@ -57,11 +57,12 @@ var adminSessionTable = runtime.NewTable(adminsession.Table, func(m *dbpb.AdminS
 )
 
 type (
-	adminSessionClient    = runtime.TableClient[dbpb.AdminSession, predicate.AdminSession, int64]
-	adminSessionCreate    = runtime.Create[dbpb.AdminSession, int64]
-	adminSessionUpdate    = runtime.Update[dbpb.AdminSession, predicate.AdminSession, int64]
-	adminSessionUpdateOne = runtime.UpdateOne[dbpb.AdminSession, predicate.AdminSession, int64]
-	adminSessionUpsert    = runtime.Upsert[dbpb.AdminSession, int64]
+	adminSessionClient     = runtime.TableClient[dbpb.AdminSession, predicate.AdminSession, int64]
+	adminSessionCreate     = runtime.Create[dbpb.AdminSession, int64]
+	adminSessionCreateBulk = runtime.CreateBulk[dbpb.AdminSession, int64]
+	adminSessionUpdate     = runtime.Update[dbpb.AdminSession, predicate.AdminSession, int64]
+	adminSessionUpdateOne  = runtime.UpdateOne[dbpb.AdminSession, predicate.AdminSession, int64]
+	adminSessionUpsert     = runtime.Upsert[dbpb.AdminSession, int64]
 )
 
 // AdminSessionQuery builds a query on admin_sessions.
@@ -85,12 +86,12 @@ func (c *AdminSessionClient) Create() *AdminSessionCreate {
 }
 
 // CreateBulk inserts the rows of several builders with one statement.
-func (c *AdminSessionClient) CreateBulk(builders ...*AdminSessionCreate) *runtime.CreateBulk[dbpb.AdminSession, int64] {
+func (c *AdminSessionClient) CreateBulk(builders ...*AdminSessionCreate) *AdminSessionCreateBulk {
 	creates := make([]*runtime.Create[dbpb.AdminSession, int64], len(builders))
 	for i, b := range builders {
 		creates[i] = b.adminSessionCreate
 	}
-	return runtime.NewCreateBulk(c.drv, adminSessionTable, creates)
+	return &AdminSessionCreateBulk{adminSessionCreateBulk: runtime.NewCreateBulk(c.drv, adminSessionTable, creates)}
 }
 
 // Update starts an UPDATE of every row that matches.
@@ -141,7 +142,21 @@ func (b *AdminSessionCreate) SetExpires(v int64) *AdminSessionCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *AdminSessionCreate) OnConflictColumns(columns ...string) *AdminSessionUpsert {
-	u := &AdminSessionUpsert{adminSessionUpsert: runtime.NewUpsert(b.adminSessionCreate, columns...)}
+	return newAdminSessionUpsert(runtime.NewUpsert(b.adminSessionCreate, columns...))
+}
+
+// AdminSessionCreateBulk builds one INSERT of several rows.
+type AdminSessionCreateBulk struct {
+	*adminSessionCreateBulk
+}
+
+// OnConflictColumns is AdminSessionCreate.OnConflictColumns for every row.
+func (b *AdminSessionCreateBulk) OnConflictColumns(columns ...string) *AdminSessionUpsert {
+	return newAdminSessionUpsert(runtime.NewBulkUpsert(b.adminSessionCreateBulk, columns...))
+}
+
+func newAdminSessionUpsert(upsert *adminSessionUpsert) *AdminSessionUpsert {
+	u := &AdminSessionUpsert{adminSessionUpsert: upsert}
 	u.adminSessionSetters = adminSessionSetters[*AdminSessionUpsert]{u.Mutation(), u}
 	return u
 }
@@ -152,8 +167,8 @@ type AdminSessionUpsert struct {
 	adminSessionSetters[*AdminSessionUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder to the existing
-// row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row to the
+// existing row, except the primary key and immutable columns.
 func (u *AdminSessionUpsert) UpdateNewValues() *AdminSessionUpsert {
 	u.UseNewValues()
 	return u

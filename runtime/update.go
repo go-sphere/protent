@@ -2,8 +2,6 @@ package runtime
 
 import (
 	"context"
-	stdsql "database/sql"
-	"errors"
 	"time"
 
 	"github.com/go-sphere/protent"
@@ -39,7 +37,7 @@ func (u *Update[M, P, K]) Save(ctx context.Context) (int, error) {
 	if err != nil || len(changes) == 0 {
 		return 0, err
 	}
-	s := selector(ctx, u.drv, u.table.table, nil, u.preds)
+	s := selector(ctx, u.drv, &u.table.columns, nil, u.preds)
 	return u.table.update(ctx, u.drv, u.drv.Dialect(), s, changes)
 }
 
@@ -72,25 +70,18 @@ func (u *UpdateOne[M, P, K]) Save(ctx context.Context) (*M, error) {
 	}
 	table := u.table.table
 	// The predicates are user code: run them before the transaction starts.
-	match := selector(ctx, u.drv, table, []string{u.table.key().Name}, u.preds)
-	if err := match.Err(); err != nil {
-		return nil, wrapError("update", table, err)
-	}
-	tx, err := u.drv.Tx(ctx)
-	if err != nil {
-		return nil, wrapError("update", table, err)
-	}
-	m, err := u.save(ctx, tx, match, changes)
-	if err != nil {
-		// A transaction that ended by itself, with its context, is not another
-		// error.
-		if rerr := tx.Rollback(); rerr != nil && !errors.Is(rerr, stdsql.ErrTxDone) {
-			err = errors.Join(err, wrapError("roll back", table, rerr))
-		}
+	match := selector(ctx, u.drv, &u.table.columns, []string{u.table.key().Name}, u.preds)
+	if err := buildError("update", table, match); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, wrapError("update", table, err)
+	var m *M
+	err = inTx(ctx, u.drv, "update", table, func(tx dialect.Tx) error {
+		var err error
+		m, err = u.save(ctx, tx, match, changes)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return m, nil
 }
@@ -120,7 +111,7 @@ func (u *UpdateOne[M, P, K]) save(ctx context.Context, tx dialect.Tx, match *sql
 		}
 	}
 	// By primary key only: the update may have changed what the predicates test.
-	s := selector(ctx, u.drv, u.table.table, u.table.names(), []P{P(sql.FieldEQ(u.table.key().Name, u.id))})
+	s := selector(ctx, u.drv, &u.table.columns, u.table.names(), []P{P(sql.FieldEQ(u.table.key().Name, u.id))})
 	query, args := s.Query()
 	ms, err := u.table.read(ctx, tx, query, args)
 	if err != nil {
@@ -140,8 +131,8 @@ func (u *UpdateOne[M, P, K]) Exec(ctx context.Context) error {
 
 // update applies the changes to the rows the selector matches.
 func (t *Table[M, K]) update(ctx context.Context, conn dialect.ExecQuerier, name string, match *sql.Selector, changes []change) (int, error) {
-	if err := match.Err(); err != nil {
-		return 0, wrapError("update", t.table, err)
+	if err := buildError("update", t.table, match); err != nil {
+		return 0, err
 	}
 	b := sql.Dialect(name).Update(t.table).FromSelect(match)
 	for _, c := range changes {

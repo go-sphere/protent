@@ -97,7 +97,7 @@ func (q *Query[M, P, K]) All(ctx context.Context) ([]*M, error) {
 		}
 		names = append([]string{q.table.key().Name}, q.fields...)
 	}
-	s := selector(ctx, q.drv, q.table.table, names, q.preds)
+	s := selector(ctx, q.drv, &q.table.columns, names, q.preds)
 	q.page(s)
 	return q.run(ctx, s)
 }
@@ -133,10 +133,10 @@ func (q *Query[M, P, K]) Only(ctx context.Context) (*M, error) {
 // Count returns the number of rows that match the predicates. Order, Limit,
 // Offset and Select have no effect, so it can give the total of a page.
 func (q *Query[M, P, K]) Count(ctx context.Context) (int, error) {
-	s := selector(ctx, q.drv, q.table.table, nil, q.preds)
+	s := selector(ctx, q.drv, &q.table.columns, nil, q.preds)
 	s.Count()
 	q.modify(s)
-	return scanInt(ctx, q.drv, q.table.table, s)
+	return scanNumber[int](ctx, q.drv, q.table.table, s)
 }
 
 // Exist reports whether any row matches.
@@ -203,8 +203,8 @@ func (q *Query[M, P, K]) modify(s *sql.Selector) {
 }
 
 func (q *Query[M, P, K]) run(ctx context.Context, s *sql.Selector) ([]*M, error) {
-	if err := s.Err(); err != nil {
-		return nil, wrapError("query", q.table.table, err)
+	if err := buildError("query", q.table.table, s); err != nil {
+		return nil, err
 	}
 	query, args := s.Query()
 	return q.table.read(ctx, q.drv, query, args)

@@ -50,23 +50,23 @@ func (c *Create[M, K]) Exec(ctx context.Context) error {
 // primary key and the immutable columns of the existing row: OnConflictColumns
 // takes care of that.
 func (c *Create[M, K]) OnConflict(opts ...sql.ConflictOption) *Conflict[M, K] {
-	return &Conflict[M, K]{create: c, opts: opts}
+	return NewCreateBulk(c.drv, c.table, []*Create[M, K]{c}).OnConflict(opts...)
 }
 
 // Conflict is an INSERT with hand-written conflict options.
 type Conflict[M any, K Key] struct {
-	create *Create[M, K]
-	opts   []sql.ConflictOption
+	bulk *CreateBulk[M, K]
+	opts []sql.ConflictOption
 }
 
 // Exec runs the statement. It does not return the row, because the databases
 // disagree on what they report for a row that already exists.
 func (c *Conflict[M, K]) Exec(ctx context.Context) error {
-	r, err := c.create.row(time.Now())
-	if err != nil {
+	rows, err := c.bulk.rows(time.Now())
+	if err != nil || len(rows) == 0 {
 		return err
 	}
-	return c.create.table.upsert(ctx, c.create.drv, r, c.opts)
+	return c.bulk.table.upsert(ctx, c.bulk.drv, c.bulk.drv.Dialect(), rows, c.opts)
 }
 
 // CreateBulk builds one INSERT of several rows.
@@ -82,22 +82,22 @@ func NewCreateBulk[M any, K Key](drv dialect.Driver, table *Table[M, K], creates
 }
 
 // Save inserts all rows with one statement, or none if a row is invalid. The
-// messages are in the order of the builders.
+// messages are in the order of the builders. A statement has a parameter for
+// each column of each row, and the databases limit their number: MySQL and
+// MariaDB to 65535.
 //
 // Primary keys the database generates are derived from the one it reports, on
 // the assumption that they are consecutive. On MySQL and MariaDB that needs
 // auto_increment_increment to be 1, its default outside of multi-primary
 // clusters.
 func (c *CreateBulk[M, K]) Save(ctx context.Context) ([]*M, error) {
-	now := time.Now()
-	rows := make([]row[M], len(c.creates))
-	msgs := make([]*M, len(c.creates))
-	for i, create := range c.creates {
-		r, err := create.row(now)
-		if err != nil {
-			return nil, err
-		}
-		rows[i], msgs[i] = r, r.msg
+	rows, err := c.rows(time.Now())
+	if err != nil {
+		return nil, err
+	}
+	msgs := make([]*M, len(rows))
+	for i, r := range rows {
+		msgs[i] = r.msg
 	}
 	if len(rows) == 0 {
 		return msgs, nil
@@ -112,6 +112,23 @@ func (c *CreateBulk[M, K]) Save(ctx context.Context) ([]*M, error) {
 func (c *CreateBulk[M, K]) Exec(ctx context.Context) error {
 	_, err := c.Save(ctx)
 	return err
+}
+
+// OnConflict adds conflict options written by hand to the statement that
+// inserts the rows. See Create.OnConflict.
+func (c *CreateBulk[M, K]) OnConflict(opts ...sql.ConflictOption) *Conflict[M, K] {
+	return &Conflict[M, K]{bulk: c, opts: opts}
+}
+
+func (c *CreateBulk[M, K]) rows(now time.Time) ([]row[M], error) {
+	rows := make([]row[M], len(c.creates))
+	for i, create := range c.creates {
+		var err error
+		if rows[i], err = create.row(now); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
 }
 
 // row is a validated row: the message and a value for each column.
@@ -148,14 +165,24 @@ func (t *Table[M, K]) generated(m *M) bool {
 	return *id == zero
 }
 
-func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row[M]) error {
+// generatedKeys reports whether the database has to generate the primary keys
+// of the rows of one statement.
+func (t *Table[M, K]) generatedKeys(rows []row[M]) (bool, error) {
 	generated := t.generated(rows[0].msg)
 	for _, r := range rows {
 		if t.generated(r.msg) != generated {
-			return &protent.ValidationError{Table: t.table, Column: t.key().Name, Err: errors.New("set it on every row or on none")}
+			return false, &protent.ValidationError{Table: t.table, Column: t.key().Name, Err: errors.New("set it on every row or on none")}
 		}
 	}
-	query, args, err := t.insertInto(drv, rows, generated).QueryErr()
+	return generated, nil
+}
+
+func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row[M]) error {
+	generated, err := t.generatedKeys(rows)
+	if err != nil {
+		return err
+	}
+	query, args, err := t.insertInto(drv.Dialect(), rows, generated).QueryErr()
 	if err != nil {
 		return wrapError("insert into", t.table, err)
 	}
@@ -177,25 +204,28 @@ func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row
 	return nil
 }
 
-func (t *Table[M, K]) insertInto(drv dialect.Driver, rows []row[M], generated bool) *sql.InsertBuilder {
+func (t *Table[M, K]) insertInto(name string, rows []row[M], generated bool) *sql.InsertBuilder {
 	skip := 0
 	if generated {
 		skip = 1
 	}
-	b := sql.Dialect(drv.Dialect()).Insert(t.table).Default().Columns(t.names()[skip:]...)
+	b := sql.Dialect(name).Insert(t.table).Default().Columns(t.names()[skip:]...)
 	for _, r := range rows {
 		b.Values(r.values[skip:]...)
 	}
 	return b
 }
 
-func (t *Table[M, K]) upsert(ctx context.Context, drv dialect.Driver, r row[M], opts []sql.ConflictOption) error {
-	b := t.insertInto(drv, []row[M]{r}, t.generated(r.msg)).OnConflict(opts...)
-	query, args, err := b.QueryErr()
+func (t *Table[M, K]) upsert(ctx context.Context, conn dialect.ExecQuerier, name string, rows []row[M], opts []sql.ConflictOption) error {
+	generated, err := t.generatedKeys(rows)
+	if err != nil {
+		return err
+	}
+	query, args, err := t.insertInto(name, rows, generated).OnConflict(opts...).QueryErr()
 	if err != nil {
 		return wrapError("upsert into", t.table, err)
 	}
-	_, err = exec(ctx, drv, "upsert into", t.table, query, args)
+	_, err = exec(ctx, conn, "upsert into", t.table, query, args)
 	return err
 }
 

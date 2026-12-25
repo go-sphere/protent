@@ -7,16 +7,18 @@ import (
 	"time"
 
 	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 )
 
-// Upsert builds an INSERT that updates the existing row on a conflict.
-// Generated code embeds it and adds the setters of the updated values.
+// Upsert builds an INSERT of one or several rows that updates the existing row
+// on a conflict. Generated code embeds it and adds the setters of the updated
+// values.
 //
 // MySQL and MariaDB ignore the conflict columns: a conflict on any unique key,
 // the primary key included, updates the row it hits.
 type Upsert[M any, K Key] struct {
-	create    *Create[M, K]
+	bulk      *CreateBulk[M, K]
 	mu        *Mutation[M]
 	conflict  []string
 	newValues bool
@@ -25,24 +27,36 @@ type Upsert[M any, K Key] struct {
 
 // NewUpsert turns an INSERT into an upsert on the given unique columns.
 func NewUpsert[M any, K Key](create *Create[M, K], columns ...string) *Upsert[M, K] {
-	return &Upsert[M, K]{create: create, mu: newMutation(&create.table.columns, false), conflict: columns}
+	return NewBulkUpsert(NewCreateBulk(create.drv, create.table, []*Create[M, K]{create}), columns...)
+}
+
+// NewBulkUpsert turns an INSERT of several rows into an upsert on the given
+// unique columns.
+func NewBulkUpsert[M any, K Key](bulk *CreateBulk[M, K], columns ...string) *Upsert[M, K] {
+	return &Upsert[M, K]{bulk: bulk, mu: newMutation(&bulk.table.columns, false), conflict: columns}
 }
 
 // Mutation returns the changes applied to an existing row.
 func (u *Upsert[M, K]) Mutation() *Mutation[M] { return u.mu }
 
 // UseNewValues makes an existing row take the values that were set on the
-// create builder. Columns that were not set, the primary key and immutable
-// columns keep their value. Generated code calls it for UpdateNewValues.
+// create builder of the row. Columns that were not set, the primary key and
+// immutable columns keep their value. Generated code calls it for UpdateNewValues.
 func (u *Upsert[M, K]) UseNewValues() { u.newValues = true }
 
 // KeepExisting leaves an existing row alone. Generated code calls it for Ignore.
 func (u *Upsert[M, K]) KeepExisting() { u.ignore = true }
 
-// Exec runs the statement. It does not return the row, because the databases
-// disagree on what they report for a row that already exists.
+// Exec inserts or updates the rows in the order of the builders, and changes
+// nothing if one of them fails. Rows for which different columns were set need
+// a statement of their own: the fewer such changes from one row to the next, the
+// faster it is. The setter that takes a whole message, such as SetAdmin, sets
+// only the columns that are not zero.
+//
+// It does not return the rows, because the databases disagree on what they
+// report for a row that already exists.
 func (u *Upsert[M, K]) Exec(ctx context.Context) error {
-	table := u.create.table
+	table := u.bulk.table
 	if err := table.known(u.conflict...); err != nil {
 		return err
 	}
@@ -56,20 +70,56 @@ func (u *Upsert[M, K]) Exec(ctx context.Context) error {
 		return &protent.ValidationError{Table: table.table, Err: errors.New("an upsert cannot both ignore and update an existing row")}
 	}
 	now := time.Now()
-	r, err := u.create.row(now)
+	rows, err := u.bulk.rows(now)
 	if err != nil {
 		return err
-	}
-	opts := []sql.ConflictOption{sql.ConflictColumns(u.conflict...)}
-	if u.ignore {
-		return table.upsert(ctx, u.create.drv, r, append(opts, sql.DoNothing()))
 	}
 	changes, err := u.mu.changes(now)
 	if err != nil {
 		return err
 	}
-	excluded := u.excluded(changes)
-	opts = append(opts, sql.ResolveWith(func(s *sql.UpdateSet) {
+	batches := u.batches(rows, changes)
+	run := func(conn dialect.ExecQuerier) error {
+		for _, b := range batches {
+			if err := table.upsert(ctx, conn, u.bulk.drv.Dialect(), b.rows, u.resolve(b.excluded, changes)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(batches) <= 1 {
+		return run(u.bulk.drv)
+	}
+	return inTx(ctx, u.bulk.drv, "upsert into", table.table, func(tx dialect.Tx) error { return run(tx) })
+}
+
+// batch holds consecutive rows that one statement can write.
+type batch[M any] struct {
+	rows      []row[M]
+	generated bool     // the database generates the primary keys
+	excluded  []string // the columns that take their value from the new row
+}
+
+func (u *Upsert[M, K]) batches(rows []row[M], changes []change) []batch[M] {
+	var out []batch[M]
+	for i, r := range rows {
+		b := batch[M]{rows: rows[i : i+1], generated: u.bulk.table.generated(r.msg), excluded: u.excluded(u.bulk.creates[i], changes)}
+		if n := len(out) - 1; n >= 0 && out[n].generated == b.generated && slices.Equal(out[n].excluded, b.excluded) {
+			out[n].rows = rows[i-len(out[n].rows) : i+1]
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// resolve returns the conflict options of a statement.
+func (u *Upsert[M, K]) resolve(excluded []string, changes []change) []sql.ConflictOption {
+	opts := []sql.ConflictOption{sql.ConflictColumns(u.conflict...)}
+	if u.ignore {
+		return append(opts, sql.DoNothing())
+	}
+	return append(opts, sql.ResolveWith(func(s *sql.UpdateSet) {
 		for _, name := range excluded {
 			s.SetExcluded(name)
 		}
@@ -83,18 +133,18 @@ func (u *Upsert[M, K]) Exec(ctx context.Context) error {
 			}
 		}
 	}))
-	return table.upsert(ctx, u.create.drv, r, opts)
 }
 
-// excluded returns the columns that take their value from the new row.
-func (u *Upsert[M, K]) excluded(changes []change) []string {
+// excluded returns the columns of an existing row that take their value from
+// the new row.
+func (u *Upsert[M, K]) excluded(create *Create[M, K], changes []change) []string {
 	if !u.newValues {
 		return nil
 	}
 	var names []string
-	for _, c := range u.create.table.list[1:] {
+	for _, c := range u.bulk.table.list[1:] {
 		_, added := u.mu.adds[c.Name]
-		if !u.create.mu.set[c.Name] || u.mu.set[c.Name] || added || c.Immutable || c.AutoTime && c.OnUpdate == nil {
+		if !create.mu.set[c.Name] || u.mu.set[c.Name] || added || c.Immutable || c.AutoTime && c.OnUpdate == nil {
 			continue
 		}
 		names = append(names, c.Name)

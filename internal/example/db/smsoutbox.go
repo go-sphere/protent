@@ -127,11 +127,12 @@ var sMSOutboxTable = runtime.NewTable(smsoutbox.Table, func(m *other.SMSOutbox) 
 )
 
 type (
-	sMSOutboxClient    = runtime.TableClient[other.SMSOutbox, predicate.SMSOutbox, uint32]
-	sMSOutboxCreate    = runtime.Create[other.SMSOutbox, uint32]
-	sMSOutboxUpdate    = runtime.Update[other.SMSOutbox, predicate.SMSOutbox, uint32]
-	sMSOutboxUpdateOne = runtime.UpdateOne[other.SMSOutbox, predicate.SMSOutbox, uint32]
-	sMSOutboxUpsert    = runtime.Upsert[other.SMSOutbox, uint32]
+	sMSOutboxClient     = runtime.TableClient[other.SMSOutbox, predicate.SMSOutbox, uint32]
+	sMSOutboxCreate     = runtime.Create[other.SMSOutbox, uint32]
+	sMSOutboxCreateBulk = runtime.CreateBulk[other.SMSOutbox, uint32]
+	sMSOutboxUpdate     = runtime.Update[other.SMSOutbox, predicate.SMSOutbox, uint32]
+	sMSOutboxUpdateOne  = runtime.UpdateOne[other.SMSOutbox, predicate.SMSOutbox, uint32]
+	sMSOutboxUpsert     = runtime.Upsert[other.SMSOutbox, uint32]
 )
 
 // SMSOutboxQuery builds a query on sms_outboxes.
@@ -158,12 +159,12 @@ func (c *SMSOutboxClient) Create() *SMSOutboxCreate {
 }
 
 // CreateBulk inserts the rows of several builders with one statement.
-func (c *SMSOutboxClient) CreateBulk(builders ...*SMSOutboxCreate) *runtime.CreateBulk[other.SMSOutbox, uint32] {
+func (c *SMSOutboxClient) CreateBulk(builders ...*SMSOutboxCreate) *SMSOutboxCreateBulk {
 	creates := make([]*runtime.Create[other.SMSOutbox, uint32], len(builders))
 	for i, b := range builders {
 		creates[i] = b.sMSOutboxCreate
 	}
-	return runtime.NewCreateBulk(c.drv, sMSOutboxTable, creates)
+	return &SMSOutboxCreateBulk{sMSOutboxCreateBulk: runtime.NewCreateBulk(c.drv, sMSOutboxTable, creates)}
 }
 
 // Update starts an UPDATE of every row that matches.
@@ -198,7 +199,21 @@ func (b *SMSOutboxCreate) SetId(v uint32) *SMSOutboxCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SMSOutboxCreate) OnConflictColumns(columns ...string) *SMSOutboxUpsert {
-	u := &SMSOutboxUpsert{sMSOutboxUpsert: runtime.NewUpsert(b.sMSOutboxCreate, columns...)}
+	return newSMSOutboxUpsert(runtime.NewUpsert(b.sMSOutboxCreate, columns...))
+}
+
+// SMSOutboxCreateBulk builds one INSERT of several rows.
+type SMSOutboxCreateBulk struct {
+	*sMSOutboxCreateBulk
+}
+
+// OnConflictColumns is SMSOutboxCreate.OnConflictColumns for every row.
+func (b *SMSOutboxCreateBulk) OnConflictColumns(columns ...string) *SMSOutboxUpsert {
+	return newSMSOutboxUpsert(runtime.NewBulkUpsert(b.sMSOutboxCreateBulk, columns...))
+}
+
+func newSMSOutboxUpsert(upsert *sMSOutboxUpsert) *SMSOutboxUpsert {
+	u := &SMSOutboxUpsert{sMSOutboxUpsert: upsert}
 	u.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpsert]{u.Mutation(), u}
 	u.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpsert]{u.Mutation(), u}
 	return u
@@ -211,8 +226,8 @@ type SMSOutboxUpsert struct {
 	sMSOutboxAdders[*SMSOutboxUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder to the existing
-// row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row to the
+// existing row, except the primary key and immutable columns.
 func (u *SMSOutboxUpsert) UpdateNewValues() *SMSOutboxUpsert {
 	u.UseNewValues()
 	return u

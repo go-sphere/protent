@@ -41,7 +41,7 @@ func (q *Query[M, P, K]) aggregation(finish func(*sql.Selector)) *Aggregation {
 		drv:   q.drv,
 		table: q.table.table,
 		build: func(ctx context.Context) *sql.Selector {
-			s := selector(ctx, q.drv, q.table.table, nil, q.preds)
+			s := selector(ctx, q.drv, &q.table.columns, nil, q.preds)
 			finish(s)
 			return s
 		},
@@ -74,11 +74,20 @@ func (a *Aggregation) Scan(ctx context.Context, v any) error {
 // Int returns the result of a single aggregate. An aggregate over no rows,
 // which is NULL in SQL, gives 0.
 func (a *Aggregation) Int(ctx context.Context) (int, error) {
+	return scanAggregate[int](ctx, a)
+}
+
+// Float64 is Int for an aggregate that can have a fraction, such as Mean.
+func (a *Aggregation) Float64(ctx context.Context) (float64, error) {
+	return scanAggregate[float64](ctx, a)
+}
+
+func scanAggregate[T int | float64](ctx context.Context, a *Aggregation) (T, error) {
 	s, err := a.selector(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return scanInt(ctx, a.drv, a.table, s)
+	return scanNumber[T](ctx, a.drv, a.table, s)
 }
 
 func (a *Aggregation) selector(ctx context.Context) (*sql.Selector, error) {
@@ -95,13 +104,13 @@ func (a *Aggregation) selector(ctx context.Context) (*sql.Selector, error) {
 	if len(groups) > 0 {
 		s.GroupBy(groups...)
 	}
-	return s, wrapError("aggregate", a.table, s.Err())
+	return s, buildError("aggregate", a.table, s)
 }
 
-// scanInt reads the single number a query returns.
-func scanInt(ctx context.Context, conn dialect.ExecQuerier, table string, s *sql.Selector) (int, error) {
-	if err := s.Err(); err != nil {
-		return 0, wrapError("query", table, err)
+// scanNumber reads the single number a query returns.
+func scanNumber[T int | float64](ctx context.Context, conn dialect.ExecQuerier, table string, s *sql.Selector) (T, error) {
+	if err := buildError("query", table, s); err != nil {
+		return 0, err
 	}
 	var rows sql.Rows
 	query, args := s.Query()
@@ -109,7 +118,7 @@ func scanInt(ctx context.Context, conn dialect.ExecQuerier, table string, s *sql
 		return 0, wrapError("query", table, err)
 	}
 	defer rows.Close() //nolint:errcheck // ScanOne reports a failed read
-	var n stdsql.Null[int]
+	var n stdsql.Null[T]
 	if err := sql.ScanOne(rows, &n); err != nil {
 		return 0, wrapError("query", table, err)
 	}

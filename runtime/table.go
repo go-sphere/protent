@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	stdsql "database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/tablectx"
 )
 
 // Key is the type of a primary key.
@@ -97,14 +99,22 @@ func NewTable[M any, K Key](name string, id func(*M) *K, list ...*Column[M]) *Ta
 func (t *Table[M, K]) key() *Column[M] { return t.list[0] }
 
 // selector returns SELECT <names> FROM the table with the predicates applied.
-func selector[P ~func(*sql.Selector)](ctx context.Context, drv dialect.Driver, table string, names []string, preds []P) *sql.Selector {
+func selector[M any, P ~func(*sql.Selector)](ctx context.Context, drv dialect.Driver, table *columns[M], names []string, preds []P) *sql.Selector {
 	b := sql.Dialect(drv.Dialect())
-	s := b.Select().From(b.Table(table)).WithContext(ctx)
+	s := b.Select().From(b.Table(table.table)).WithContext(tablectx.With(ctx, table.table, table.known))
 	s.Select(s.Columns(names...)...)
 	for _, p := range preds {
 		p(s)
 	}
 	return s
+}
+
+// buildError returns the error a predicate or another function left on s.
+func buildError(op, table string, s *sql.Selector) error {
+	if err := tablectx.Err(s); err != nil {
+		return err
+	}
+	return wrapError(op, table, s.Err())
 }
 
 // read runs a query and scans each row into a new message by column name.
@@ -151,6 +161,23 @@ func (f *field[M]) Scan(src any) error {
 		return nil
 	}
 	return f.column.Codec.scan(f.m, src)
+}
+
+// inTx runs fn in a transaction, or in the one that drv already is.
+func inTx(ctx context.Context, drv dialect.Driver, op, table string, fn func(tx dialect.Tx) error) error {
+	tx, err := drv.Tx(ctx)
+	if err != nil {
+		return wrapError(op, table, err)
+	}
+	if err := fn(tx); err != nil {
+		// A transaction that ended by itself, with its context, is not another
+		// error.
+		if rerr := tx.Rollback(); rerr != nil && !errors.Is(rerr, stdsql.ErrTxDone) {
+			err = errors.Join(err, wrapError("roll back", table, rerr))
+		}
+		return err
+	}
+	return wrapError(op, table, tx.Commit())
 }
 
 // exec runs a statement and returns its result.

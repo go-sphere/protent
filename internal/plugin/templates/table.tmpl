@@ -35,6 +35,7 @@ var {{$l}}Table = {{runtime "NewTable"}}({{in $t "Table"}}, func(m *{{$m}}) *{{$
 type (
 	{{$l}}Client = {{runtime "TableClient"}}[{{$m}}, {{$p}}, {{$k}}]
 	{{$l}}Create = {{runtime "Create"}}[{{$m}}, {{$k}}]
+	{{$l}}CreateBulk = {{runtime "CreateBulk"}}[{{$m}}, {{$k}}]
 	{{$l}}Update = {{runtime "Update"}}[{{$m}}, {{$p}}, {{$k}}]
 	{{$l}}UpdateOne = {{runtime "UpdateOne"}}[{{$m}}, {{$p}}, {{$k}}]
 	{{$l}}Upsert = {{runtime "Upsert"}}[{{$m}}, {{$k}}]
@@ -65,12 +66,12 @@ func (c *{{$n}}Client) Create() *{{$n}}Create {
 }
 
 // CreateBulk inserts the rows of several builders with one statement.
-func (c *{{$n}}Client) CreateBulk(builders ...*{{$n}}Create) *{{runtime "CreateBulk"}}[{{$m}}, {{$k}}] {
+func (c *{{$n}}Client) CreateBulk(builders ...*{{$n}}Create) *{{$n}}CreateBulk {
 	creates := make([]*{{runtime "Create"}}[{{$m}}, {{$k}}], len(builders))
 	for i, b := range builders {
 		creates[i] = b.{{$l}}Create
 	}
-	return {{runtime "NewCreateBulk"}}(c.drv, {{$l}}Table, creates)
+	return &{{$n}}CreateBulk{ {{- $l}}CreateBulk: {{runtime "NewCreateBulk"}}(c.drv, {{$l}}Table, creates)}
 }
 
 // Update starts an UPDATE of every row that matches.
@@ -109,7 +110,21 @@ func (b *{{$n}}Create) Set{{.Field.GoName}}(v {{argType .}}) *{{$n}}Create {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *{{$n}}Create) OnConflictColumns(columns ...string) *{{$n}}Upsert {
-	u := &{{$n}}Upsert{ {{- $l}}Upsert: {{runtime "NewUpsert"}}(b.{{$l}}Create, columns...)}
+	return new{{$n}}Upsert({{runtime "NewUpsert"}}(b.{{$l}}Create, columns...))
+}
+
+// {{$n}}CreateBulk builds one INSERT of several rows.
+type {{$n}}CreateBulk struct {
+	*{{$l}}CreateBulk
+}
+
+// OnConflictColumns is {{$n}}Create.OnConflictColumns for every row.
+func (b *{{$n}}CreateBulk) OnConflictColumns(columns ...string) *{{$n}}Upsert {
+	return new{{$n}}Upsert({{runtime "NewBulkUpsert"}}(b.{{$l}}CreateBulk, columns...))
+}
+
+func new{{$n}}Upsert(upsert *{{$l}}Upsert) *{{$n}}Upsert {
+	u := &{{$n}}Upsert{ {{- $l}}Upsert: upsert}
 	u.{{$l}}Setters = {{$l}}Setters[*{{$n}}Upsert]{u.Mutation(), u}
 {{- if $adders}}
 	u.{{$l}}Adders = {{$l}}Adders[*{{$n}}Upsert]{u.Mutation(), u}
@@ -126,8 +141,8 @@ type {{$n}}Upsert struct {
 {{- end}}
 }
 
-// UpdateNewValues writes the columns set on the create builder to the existing
-// row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row to the
+// existing row, except the primary key and immutable columns.
 func (u *{{$n}}Upsert) UpdateNewValues() *{{$n}}Upsert {
 	u.UseNewValues()
 	return u
