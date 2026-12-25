@@ -1,0 +1,359 @@
+package example_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"entgo.io/ent/dialect/sql"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/go-sphere/orm"
+	"github.com/go-sphere/orm/internal/example/db"
+	"github.com/go-sphere/orm/internal/example/db/admin"
+	"github.com/go-sphere/orm/internal/example/db/adminsession"
+	"github.com/go-sphere/orm/internal/example/db/sample"
+	"github.com/go-sphere/orm/internal/example/db/setting"
+	"github.com/go-sphere/orm/internal/example/dbpb"
+)
+
+func validationColumn(t *testing.T, err error, column string) {
+	t.Helper()
+	if ve, ok := errors.AsType[*orm.ValidationError](err); !ok || ve.Column != column {
+		t.Errorf("err = %v, want a ValidationError on %q", err, column)
+	}
+}
+
+func TestCreate(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+
+	t.Run("defaults", func(t *testing.T) {
+		start := time.Now().Unix()
+		a := must[*dbpb.Admin](t)(client.Admin.Create().SetUsername("a").SetPassword("p").Save(ctx))
+		if a.Id < 1000 {
+			t.Errorf("id = %d, want one from default_func", a.Id)
+		}
+		if a.CreatedAt < start || a.CreatedAt != a.UpdatedAt {
+			t.Errorf("created_at %d, updated_at %d, want the same time from %d on", a.CreatedAt, a.UpdatedAt, start)
+		}
+		b := must[*dbpb.Admin](t)(client.Admin.Create().SetId(5).SetCreatedAt(6).SetUsername("b").SetPassword("p").Save(ctx))
+		if b.Id != 5 || b.CreatedAt != 6 {
+			t.Errorf("explicit values: id %d, created_at %d", b.Id, b.CreatedAt)
+		}
+	})
+	t.Run("validation", func(t *testing.T) {
+		validationColumn(t, client.Admin.Create().SetPassword("p").Exec(ctx), admin.FieldUsername)
+		validationColumn(t, client.Admin.Create().SetUsername("").SetPassword("p").Exec(ctx), admin.FieldUsername)
+		validationColumn(t, client.Admin.Create().SetAdmin(nil).Exec(ctx), "")
+		validationColumn(t, client.Admin.Create().SetAdmin(&dbpb.Admin{}, orm.Only("nope")).Exec(ctx), "nope")
+		validationColumn(t, client.AdminSession.Create().SetSessionKey(strings.Repeat("字", 37)).Exec(ctx), adminsession.FieldSessionKey)
+		validationColumn(t, client.Sample.Create().SetCode("x").SetBlob(make([]byte, 100001)).Exec(ctx), sample.FieldBlob)
+		validationColumn(t, client.Setting.Create().Exec(ctx), setting.FieldId)
+		if err := client.AdminSession.Create().SetSessionKey(strings.Repeat("字", 36)).Exec(ctx); err != nil {
+			t.Errorf("a string of exactly the maximum length: %v", err)
+		}
+	})
+	t.Run("constraint", func(t *testing.T) {
+		err := client.Admin.Create().SetUsername("a").SetPassword("p").Exec(ctx)
+		if !orm.IsConstraintError(err) || orm.IsNotFound(err) {
+			t.Errorf("duplicate username: %v", err)
+		}
+	})
+	t.Run("string key", func(t *testing.T) {
+		s := must[*dbpb.Setting](t)(client.Setting.Create().SetId("k").SetValue([]byte("v")).Save(ctx))
+		equal(t, "Get", must[*dbpb.Setting](t)(client.Setting.Get(ctx, "k")), s)
+	})
+}
+
+func TestCreateBulk(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	if ms := must[[]*dbpb.Sample](t)(client.Sample.CreateBulk().Save(ctx)); len(ms) != 0 {
+		t.Errorf("an empty bulk returned %v", ms)
+	}
+	// Leave gaps, so that the keys cannot be right by accident.
+	seed(t, client)
+	if _, err := client.Sample.Delete().Where(sample.I64GT(2)).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var builders []*db.SampleCreate
+	for _, code := range []string{"z", "y", "x"} {
+		builders = append(builders, client.Sample.Create().SetCode(code))
+	}
+	for _, m := range must[[]*dbpb.Sample](t)(client.Sample.CreateBulk(builders...).Save(ctx)) {
+		equal(t, "Get", must[*dbpb.Sample](t)(client.Sample.Get(ctx, m.Id)), m)
+	}
+
+	n := must[int](t)(client.Sample.Query().Count(ctx))
+	err := client.Sample.CreateBulk(client.Sample.Create().SetCode("ok"), client.Sample.Create()).Exec(ctx)
+	validationColumn(t, err, sample.FieldCode)
+	err = client.Sample.CreateBulk(client.Sample.Create().SetCode("ok"), client.Sample.Create().SetCode("z")).Exec(ctx)
+	if !orm.IsConstraintError(err) {
+		t.Errorf("duplicate code: %v", err)
+	}
+	err = client.Sample.CreateBulk(client.Sample.Create().SetCode("m"), client.Sample.Create().SetCode("n").SetId(9999)).Exec(ctx)
+	validationColumn(t, err, sample.FieldId)
+	if got := must[int](t)(client.Sample.Query().Count(ctx)); got != n {
+		t.Errorf("failed bulks left %d rows", got-n)
+	}
+}
+
+// TestSetMessage checks which fields are copied for each kind of builder.
+func TestSetMessage(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	full := &dbpb.Admin{Id: 1, Username: "u", Nickname: "n", Avatar: "a", Password: "p", Roles: []string{"r"}, CreatedAt: 2, UpdatedAt: 3}
+	created := must[*dbpb.Admin](t)(client.Admin.Create().SetAdmin(full).Save(ctx))
+	if created.Id == 1 || created.CreatedAt == 2 || created.UpdatedAt == 3 {
+		t.Errorf("create copied id or auto_time fields: %v", created)
+	}
+	if created.Roles[0] = "changed"; full.Roles[0] != "r" {
+		t.Error("the saved message shares memory with the argument")
+	}
+
+	tests := []struct {
+		name string
+		msg  *dbpb.Admin
+		opts []orm.SetOption
+		want *dbpb.Admin // username, nickname, avatar, password, roles
+	}{
+		{"zero fields are written, except sensitive ones", &dbpb.Admin{Username: "u2"}, nil, &dbpb.Admin{Username: "u2", Password: "p"}},
+		{"sensitive field", &dbpb.Admin{Username: "u", Password: "p2"}, nil, &dbpb.Admin{Username: "u", Password: "p2"}},
+		{"only", &dbpb.Admin{Avatar: "a2", Nickname: "n2"}, []orm.SetOption{orm.Only(admin.FieldAvatar, admin.FieldRoles)}, &dbpb.Admin{Username: "u", Nickname: "n", Avatar: "a2", Password: "p"}},
+		{"only nothing", &dbpb.Admin{Avatar: "a2"}, []orm.SetOption{orm.Only()}, full},
+		{"except", &dbpb.Admin{Nickname: "n2"}, []orm.SetOption{orm.Except(admin.FieldUsername, admin.FieldRoles)}, &dbpb.Admin{Username: "u", Nickname: "n2", Password: "p", Roles: []string{"r"}}},
+		{"skip zero of some", &dbpb.Admin{Username: "u"}, []orm.SetOption{orm.SkipZero(admin.FieldRoles)}, &dbpb.Admin{Username: "u", Password: "p", Roles: []string{"r"}}},
+		{"skip every zero", &dbpb.Admin{Nickname: "n2"}, []orm.SetOption{orm.SkipZero()}, &dbpb.Admin{Username: "u", Nickname: "n2", Avatar: "a", Password: "p", Roles: []string{"r"}}},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			row := must[*dbpb.Admin](t)(client.Admin.Create().SetAdmin(full).SetUsername("row" + string(rune('a'+i))).SetCreatedAt(7).SetUpdatedAt(8).Save(ctx))
+			tt.msg.Id, tt.msg.CreatedAt, tt.msg.UpdatedAt = 1, 2, 3
+			if tt.msg.Username == "u" || tt.want.Username == "u" {
+				// The username is unique: give each row its own.
+				if tt.msg.Username == "u" {
+					tt.msg.Username = row.Username
+				}
+				tt.want = proto.CloneOf(tt.want)
+				tt.want.Username = row.Username
+			}
+			got := must[*dbpb.Admin](t)(client.Admin.UpdateOneID(row.Id).SetAdmin(tt.msg, tt.opts...).Save(ctx))
+			if got.CreatedAt != 7 || got.UpdatedAt <= 8 {
+				t.Errorf("created_at %d, updated_at %d", got.CreatedAt, got.UpdatedAt)
+			}
+			want := proto.CloneOf(tt.want)
+			want.Id, want.CreatedAt, want.UpdatedAt = row.Id, got.CreatedAt, got.UpdatedAt
+			equal(t, "UpdateOneID", got, want)
+		})
+	}
+
+	t.Run("immutable", func(t *testing.T) {
+		s := must[*dbpb.AdminSession](t)(client.AdminSession.Create().SetAdminSession(&dbpb.AdminSession{Uid: 1, SessionKey: "k", Expires: 9}).Save(ctx))
+		got := must[*dbpb.AdminSession](t)(client.AdminSession.UpdateOneID(s.Id).SetAdminSession(&dbpb.AdminSession{Uid: 2, SessionKey: "k2", IsRevoked: true}).Save(ctx))
+		if got.Uid != 1 || got.SessionKey != "k" || got.Expires != 9 || !got.IsRevoked {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("the later call wins", func(t *testing.T) {
+		b := client.Sample.Create().SetLang("x").SetSample(&dbpb.Sample{Code: "c1", Note: "n"}).SetNote("n2")
+		m := must[*dbpb.Sample](t)(b.Save(ctx))
+		if m.Lang != "x" || m.Note != "n2" {
+			t.Errorf("lang %q, note %q", m.Lang, m.Note)
+		}
+		m = must[*dbpb.Sample](t)(client.Sample.UpdateOneID(m.Id).SetI64(5).AddI64(2).AddI64(3).AddF64(1).SetF64(9).Save(ctx))
+		if m.I64 != 5 || m.F64 != 9 {
+			t.Errorf("i64 = %d, want 0+5; f64 = %v, want 9", m.I64, m.F64)
+		}
+	})
+	t.Run("nullable fields become NULL", func(t *testing.T) {
+		m := must[*dbpb.Sample](t)(client.Sample.Create().SetSample(fullSample(t)).Save(ctx))
+		must[*dbpb.Sample](t)(client.Sample.UpdateOneID(m.Id).SetSample(&dbpb.Sample{Code: "nulls"}).Save(ctx))
+		q := client.Sample.Query().Where(sample.IdEQ(m.Id), sample.OptStrIsNil(), sample.OptI64IsNil(), sample.OptBlobIsNil(), sample.OptStatusIsNil(), sample.AtIsNil(), sample.ProfileIsNil(), sample.ExtraIsNil())
+		if n := must[int](t)(q.Count(ctx)); n != 1 {
+			t.Error("not every nullable column is NULL")
+		}
+	})
+}
+
+func TestUpdate(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	seed(t, client)
+	id := must[int64](t)(client.Sample.Query().Where(sample.CodeEQ("a")).OnlyID(ctx))
+
+	t.Run("add and clear", func(t *testing.T) {
+		m := must[*dbpb.Sample](t)(client.Sample.UpdateOneID(id).AddI32(-3).AddU32(5).AddU32(-1).AddF64(0.5).AddOptI64(4).ClearOptStr().SetAt(timestamppb.Now()).ClearAt().Save(ctx))
+		if m.I32 != -3 || m.U32 != 4 || m.F64 != 0.5 || m.GetOptI64() != 4 || m.OptStr != nil || m.At != nil {
+			t.Errorf("got %v", m)
+		}
+	})
+	t.Run("not found", func(t *testing.T) {
+		if err := client.Sample.UpdateOneID(-1).SetNote("x").Exec(ctx); !orm.IsNotFound(err) {
+			t.Errorf("missing row: %v", err)
+		}
+		if err := client.Sample.UpdateOneID(id).Where(sample.CodeEQ("b")).SetNote("x").Exec(ctx); !orm.IsNotFound(err) {
+			t.Errorf("predicate that does not match: %v", err)
+		}
+		if err := client.Setting.UpdateOneID("none").Exec(ctx); !orm.IsNotFound(err) {
+			t.Errorf("missing row without changes: %v", err)
+		}
+	})
+	t.Run("same values", func(t *testing.T) {
+		// MySQL reports no affected row here, which must not read as not found.
+		must[*dbpb.Setting](t)(client.Setting.Create().SetId("s").SetValue([]byte("v")).Save(ctx))
+		if err := client.Setting.UpdateOneID("s").Where(setting.IdHasPrefix("s")).SetValue([]byte("v")).Exec(ctx); err != nil {
+			t.Error(err)
+		}
+		if err := client.Setting.UpdateOneID("s").Exec(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Run("changing what the predicate tests", func(t *testing.T) {
+		m, err := client.Sample.UpdateOneID(id).Where(sample.FlagEQ(true)).SetFlag(false).Save(ctx)
+		if err != nil || m.Flag {
+			t.Errorf("got %v, %v", m, err)
+		}
+	})
+	t.Run("validation", func(t *testing.T) {
+		validationColumn(t, client.Sample.UpdateOneID(id).SetCode("").Exec(ctx), sample.FieldCode)
+		validationColumn(t, client.Sample.Update().SetCode(strings.Repeat("x", 33)).Exec(ctx), sample.FieldCode)
+	})
+	t.Run("many", func(t *testing.T) {
+		before := must[*dbpb.Sample](t)(client.Sample.Query().Where(sample.CodeEQ("d")).Only(ctx))
+		time.Sleep(2 * time.Millisecond)
+		if n := must[int](t)(client.Sample.Update().Where(sample.I64GT(3)).SetNote("many").Save(ctx)); n != 2 {
+			t.Errorf("updated %d rows, want 2", n)
+		}
+		after := must[*dbpb.Sample](t)(client.Sample.Query().Where(sample.CodeEQ("d")).Only(ctx))
+		if after.Note != "many" || after.UpdatedAt <= before.UpdatedAt || !proto.Equal(after.CreatedAt, before.CreatedAt) {
+			t.Errorf("got %v after %v", after, before)
+		}
+		if n := must[int](t)(client.Setting.Update().Save(ctx)); n != 0 {
+			t.Errorf("an update without changes reports %d rows", n)
+		}
+	})
+	t.Run("selector error", func(t *testing.T) {
+		bad := func(s *sql.Selector) { s.AddError(errors.New("bad predicate")) }
+		_, err1 := client.Sample.Update().Where(bad).SetNote("x").Save(ctx)
+		_, err2 := client.Sample.UpdateOneID(id).Where(bad).SetNote("x").Save(ctx)
+		_, err3 := client.Sample.Delete().Where(bad).Exec(ctx)
+		_, err4 := client.Sample.Query().Where(bad).All(ctx)
+		_, err5 := client.Sample.Query().Where(bad).Count(ctx)
+		for i, err := range []error{err1, err2, err3, err4, err5} {
+			if err == nil || !strings.Contains(err.Error(), "bad predicate") {
+				t.Errorf("%d: %v", i, err)
+			}
+		}
+	})
+}
+
+// TestOptimisticLock: a condition on a stale version must fail even in a
+// transaction whose snapshot still shows the old version.
+func TestOptimisticLock(t *testing.T) {
+	if mysqlServer == "" {
+		t.Skip("SQLite does not let another connection write during the transaction")
+	}
+	client := open(t)
+	m := must[*dbpb.Sample](t)(client.Sample.Create().SetCode("a").SetI64(1).Save(t.Context()))
+	err := client.WithTx(t.Context(), func(ctx context.Context, tx *db.Client) error {
+		if _, err := tx.Sample.Get(ctx, m.Id); err != nil { // takes the snapshot
+			return err
+		}
+		if err := client.Sample.UpdateOneID(m.Id).AddI64(1).Exec(ctx); err != nil {
+			return err
+		}
+		return tx.Sample.UpdateOneID(m.Id).Where(sample.I64EQ(1)).AddI64(1).Exec(ctx)
+	})
+	if !orm.IsNotFound(err) {
+		t.Errorf("err = %v, want a NotFoundError", err)
+	}
+}
+
+func TestDelete(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	seed(t, client)
+	id := must[int64](t)(client.Sample.Query().Where(sample.CodeEQ("a")).OnlyID(ctx))
+	if err := client.Sample.DeleteOneID(id).Where(sample.CodeEQ("b")).Exec(ctx); !orm.IsNotFound(err) {
+		t.Errorf("predicate that does not match: %v", err)
+	}
+	if err := client.Sample.DeleteOneID(id).Exec(ctx); err != nil {
+		t.Error(err)
+	}
+	if err := client.Sample.DeleteOneID(id).Exec(ctx); !orm.IsNotFound(err) {
+		t.Errorf("deleting twice: %v", err)
+	}
+	if n := must[int](t)(client.Sample.Delete().Where(sample.I64In(2, 3)).Exec(ctx)); n != 2 {
+		t.Errorf("deleted %d rows, want 2", n)
+	}
+	if n := must[int](t)(client.Sample.Delete().Exec(ctx)); n != 2 {
+		t.Errorf("deleted %d rows, want the other 2", n)
+	}
+}
+
+func TestUpsert(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	start := must[*dbpb.Sample](t)(client.Sample.Create().SetCode("a").SetNote("n").SetLang("fr").SetI64(5).SetUpdatedAt(1).SetCreatedAt(timestamppb.New(time.Unix(100, 0))).Save(ctx))
+	get := func() *dbpb.Sample { return must[*dbpb.Sample](t)(client.Sample.Get(ctx, start.Id)) }
+	run := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run(client.Sample.Create().SetCode("a").SetNote("ignored").OnConflictColumns(sample.FieldCode).Ignore().Exec(ctx))
+	equal(t, "Ignore", get(), start)
+
+	run(client.Sample.Create().SetCode("a").SetNote("n2").OnConflictColumns(sample.FieldCode).UpdateNewValues().Exec(ctx))
+	got := get()
+	if got.Note != "n2" || got.UpdatedAt == 1 {
+		t.Errorf("UpdateNewValues: note %q, updated_at %d", got.Note, got.UpdatedAt)
+	}
+	if got.Lang != "fr" || got.I64 != 5 || !proto.Equal(got.CreatedAt, start.CreatedAt) {
+		t.Errorf("UpdateNewValues changed columns that were not set: %v", got)
+	}
+
+	run(client.Sample.Create().SetCode("a").SetNote("n3").SetI64(100).OnConflictColumns(sample.FieldCode).AddI64(2).SetLang("de").Exec(ctx))
+	if got = get(); got.Note != "n2" || got.I64 != 7 || got.Lang != "de" {
+		t.Errorf("setters: note %q, i64 %d, lang %q", got.Note, got.I64, got.Lang)
+	}
+	run(client.Sample.Create().SetCode("a").SetNote("n4").SetI64(100).OnConflictColumns(sample.FieldCode).UpdateNewValues().AddI64(1).Exec(ctx))
+	if got = get(); got.Note != "n4" || got.I64 != 8 {
+		t.Errorf("UpdateNewValues with AddI64: note %q, i64 %d", got.Note, got.I64)
+	}
+	run(client.Sample.Create().SetCode("a").SetNote("n5").OnConflict(sql.ConflictColumns(sample.FieldCode), sql.ResolveWith(func(s *sql.UpdateSet) { s.SetExcluded(sample.FieldNote) })).Exec(ctx))
+	if got = get(); got.Note != "n5" {
+		t.Errorf("OnConflict: note %q", got.Note)
+	}
+
+	run(client.Sample.Create().SetCode("new").SetNote("x").OnConflictColumns(sample.FieldCode).UpdateNewValues().Exec(ctx))
+	if n := must[int](t)(client.Sample.Query().Count(ctx)); n != 2 {
+		t.Errorf("%d rows, want 2", n)
+	}
+
+	// The primary key is generated by default_func and must not change.
+	a := must[*dbpb.Admin](t)(client.Admin.Create().SetUsername("u").SetPassword("p").Save(ctx))
+	run(client.Admin.Create().SetUsername("u").SetPassword("p2").OnConflictColumns(admin.FieldUsername).UpdateNewValues().Exec(ctx))
+	if b := must[*dbpb.Admin](t)(client.Admin.Query().Only(ctx)); b.Id != a.Id || b.Password != "p2" {
+		t.Errorf("got %v, want id %d", b, a.Id)
+	}
+	run(client.Setting.Create().SetId("k").SetValue([]byte("1")).Exec(ctx))
+	run(client.Setting.Create().SetId("k").OnConflictColumns(setting.FieldId).UpdateNewValues().Exec(ctx))
+	run(client.Setting.Create().SetId("k").SetValue([]byte("2")).OnConflictColumns(setting.FieldId).UpdateNewValues().Exec(ctx))
+	if s := must[*dbpb.Setting](t)(client.Setting.Get(ctx, "k")); !slices.Equal(s.Value, []byte("2")) {
+		t.Errorf("value %q", s.Value)
+	}
+
+	create := func() *db.SampleCreate { return client.Sample.Create().SetCode("a") }
+	validationColumn(t, create().OnConflictColumns(sample.FieldCode).Exec(ctx), "")
+	validationColumn(t, create().OnConflictColumns(sample.FieldCode).Ignore().SetNote("x").Exec(ctx), "")
+	validationColumn(t, create().OnConflictColumns().Ignore().Exec(ctx), "")
+	validationColumn(t, create().OnConflictColumns("nope").Ignore().Exec(ctx), "nope")
+}

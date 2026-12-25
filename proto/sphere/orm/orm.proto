@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package sphere.orm;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/go-sphere/orm/sphere/orm;ormpb";
+
+// Table marks a top-level message as a database table. A message without this
+// option is ignored. The message must have a field named "id", which is the
+// primary key.
+message Table {
+  // name is the table name. The default is the plural of the message name in
+  // snake case: KeyValueStore becomes key_value_stores.
+  string name = 1;
+  // indexes lists the indexes of the table. A single unique column is shorter
+  // to write as Column.unique.
+  repeated Index indexes = 2;
+}
+
+// Index describes one index of a table.
+message Index {
+  // fields holds proto field names, in the order of the index columns.
+  repeated string fields = 1;
+  // unique makes the combination of the columns unique.
+  bool unique = 2;
+  // name is the index name. The default joins the message name in lower case
+  // and the column names with underscores: adminsession_uid.
+  string name = 3;
+}
+
+// AutoTime selects when a column is filled with the current time.
+enum AutoTime {
+  AUTO_TIME_UNSPECIFIED = 0;
+  // AUTO_TIME_CREATE writes the time once, when the row is created.
+  AUTO_TIME_CREATE = 1;
+  // AUTO_TIME_UPDATE writes the time on creation and on every update.
+  AUTO_TIME_UPDATE = 2;
+}
+
+// TimeUnit is the unit of an integer column that uses auto_time.
+enum TimeUnit {
+  // TIME_UNIT_UNSPECIFIED means seconds.
+  TIME_UNIT_UNSPECIFIED = 0;
+  TIME_UNIT_SECOND = 1;
+  TIME_UNIT_MILLI = 2;
+}
+
+// Column describes how a field is stored. Every field of a table message is a
+// column, with or without this option.
+message Column {
+  // name is the column name. The default is the field name.
+  string name = 1;
+  // ignore keeps the field out of the database.
+  bool ignore = 2;
+  // unique adds a unique index on the column.
+  bool unique = 3;
+  // immutable columns can be set on creation only.
+  bool immutable = 4;
+  // sensitive columns are cleared by Redact and RedactDeep.
+  bool sensitive = 5;
+  // required rejects a zero value after defaults are applied.
+  bool required = 6;
+  // size is the maximum length: characters for a string, bytes for bytes. It
+  // also selects the column type.
+  uint32 size = 7;
+  // text stores a string in a long text column.
+  bool text = 8;
+  // default is a literal, parsed by the type of the column.
+  string default = 9;
+  // default_func names a function registered with the plugin parameter
+  // func.<name>.
+  string default_func = 10;
+  // auto_time fills an int64 or Timestamp column with the current time.
+  AutoTime auto_time = 11;
+  // time_unit is the unit of an integer auto_time column.
+  TimeUnit time_unit = 12;
+  // references is the full name of the message this column points to, such as
+  // "dbpb.Admin". It generates predicates; it creates no foreign key and no
+  // index.
+  string references = 13;
+  // sql_type maps a dialect ("mysql", "sqlite3") to a column type, such as
+  // "decimal(10,2)". MariaDB uses "mysql".
+  map<string, string> sql_type = 14;
+}
+
+extend google.protobuf.MessageOptions {
+  Table table = 136655400;
+}
+
+extend google.protobuf.FieldOptions {
+  Column column = 136655410;
+}
+
+extend google.protobuf.EnumValueOptions {
+  // enum_string stores the enum as this string instead of its number. If one
+  // value of an enum has it, every value except zero must have it.
+  string enum_string = 136655420;
+}

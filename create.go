@@ -1,0 +1,212 @@
+package orm
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"entgo.io/ent/dialect"
+	"entgo.io/ent/dialect/sql"
+)
+
+// Create builds an INSERT of one row. Generated code embeds it and adds the
+// setters. A builder is used for one Save or Exec, by one goroutine.
+type Create[M any, K Key] struct {
+	drv   dialect.Driver
+	table *Table[M, K]
+	mu    *Mutation[M]
+}
+
+// NewCreate starts an INSERT.
+func NewCreate[M any, K Key](drv dialect.Driver, table *Table[M, K]) *Create[M, K] {
+	return &Create[M, K]{drv: drv, table: table, mu: newMutation(&table.columns, true)}
+}
+
+// Mutation returns the changes collected so far.
+func (c *Create[M, K]) Mutation() *Mutation[M] { return c.mu }
+
+// Save inserts the row and returns the message as written, with the primary
+// key and the defaults filled in. The row is not read back, so changes made by
+// a trigger are not visible.
+func (c *Create[M, K]) Save(ctx context.Context) (*M, error) {
+	r, err := c.row(time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if err := c.table.insert(ctx, c.drv, []row[M]{r}); err != nil {
+		return nil, err
+	}
+	return r.msg, nil
+}
+
+// Exec is Save without the message.
+func (c *Create[M, K]) Exec(ctx context.Context) error {
+	_, err := c.Save(ctx)
+	return err
+}
+
+// OnConflict adds conflict options written by hand. They must keep the
+// primary key and the immutable columns of the existing row: OnConflictColumns
+// takes care of that.
+func (c *Create[M, K]) OnConflict(opts ...sql.ConflictOption) *Conflict[M, K] {
+	return &Conflict[M, K]{create: c, opts: opts}
+}
+
+// Conflict is an INSERT with hand-written conflict options.
+type Conflict[M any, K Key] struct {
+	create *Create[M, K]
+	opts   []sql.ConflictOption
+}
+
+// Exec runs the statement. It does not return the row, because the databases
+// disagree on what they report for a row that already exists.
+func (c *Conflict[M, K]) Exec(ctx context.Context) error {
+	r, err := c.create.row(time.Now())
+	if err != nil {
+		return err
+	}
+	return c.create.table.upsert(ctx, c.create.drv, r, c.opts)
+}
+
+// CreateBulk builds one INSERT of several rows.
+type CreateBulk[M any, K Key] struct {
+	drv     dialect.Driver
+	table   *Table[M, K]
+	creates []*Create[M, K]
+}
+
+// NewCreateBulk starts an INSERT of the rows of the given builders.
+func NewCreateBulk[M any, K Key](drv dialect.Driver, table *Table[M, K], creates []*Create[M, K]) *CreateBulk[M, K] {
+	return &CreateBulk[M, K]{drv: drv, table: table, creates: creates}
+}
+
+// Save inserts all rows with one statement, or none if a row is invalid. The
+// messages are in the order of the builders.
+//
+// Primary keys the database generates are derived from the one it reports, on
+// the assumption that they are consecutive. On MySQL and MariaDB that needs
+// auto_increment_increment to be 1, its default outside of multi-primary
+// clusters.
+func (c *CreateBulk[M, K]) Save(ctx context.Context) ([]*M, error) {
+	now := time.Now()
+	rows := make([]row[M], len(c.creates))
+	msgs := make([]*M, len(c.creates))
+	for i, create := range c.creates {
+		r, err := create.row(now)
+		if err != nil {
+			return nil, err
+		}
+		rows[i], msgs[i] = r, r.msg
+	}
+	if len(rows) == 0 {
+		return msgs, nil
+	}
+	if err := c.table.insert(ctx, c.drv, rows); err != nil {
+		return nil, err
+	}
+	return msgs, nil
+}
+
+// Exec is Save without the messages.
+func (c *CreateBulk[M, K]) Exec(ctx context.Context) error {
+	_, err := c.Save(ctx)
+	return err
+}
+
+// row is a validated row: the message and a value for each column.
+type row[M any] struct {
+	msg    *M
+	values []any
+}
+
+func (c *Create[M, K]) row(now time.Time) (row[M], error) {
+	if c.mu.err != nil {
+		return row[M]{}, c.mu.err
+	}
+	r := row[M]{msg: c.mu.msg, values: make([]any, len(c.table.list))}
+	for i, col := range c.table.list {
+		if col.OnCreate != nil && !c.mu.set[col.Name] {
+			col.OnCreate(r.msg, now)
+		}
+		v, err := col.check(c.table.table, r.msg)
+		if err != nil {
+			return row[M]{}, err
+		}
+		r.values[i] = v
+	}
+	return r, nil
+}
+
+// generated reports whether the database has to generate the primary key.
+func (t *Table[M, K]) generated(m *M) bool {
+	id := t.id(m)
+	if _, ok := any(id).(*string); ok {
+		return false
+	}
+	var zero K
+	return *id == zero
+}
+
+func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row[M]) error {
+	generated := t.generated(rows[0].msg)
+	for _, r := range rows {
+		if t.generated(r.msg) != generated {
+			return &ValidationError{Table: t.table, Column: t.key().Name, Err: errors.New("set it on every row or on none")}
+		}
+	}
+	query, args, err := t.insertInto(drv, rows, generated).QueryErr()
+	if err != nil {
+		return wrapError("insert into", t.table, err)
+	}
+	res, err := exec(ctx, drv, "insert into", t.table, query, args)
+	if err != nil || !generated {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return wrapError("insert into", t.table, err)
+	}
+	if drv.Dialect() == dialect.SQLite {
+		// SQLite reports the last row of the statement, MySQL the first.
+		id -= int64(len(rows) - 1)
+	}
+	for i, r := range rows {
+		t.setID(r.msg, id+int64(i))
+	}
+	return nil
+}
+
+func (t *Table[M, K]) insertInto(drv dialect.Driver, rows []row[M], generated bool) *sql.InsertBuilder {
+	skip := 0
+	if generated {
+		skip = 1
+	}
+	b := sql.Dialect(drv.Dialect()).Insert(t.table).Default().Columns(t.names()[skip:]...)
+	for _, r := range rows {
+		b.Values(r.values[skip:]...)
+	}
+	return b
+}
+
+func (t *Table[M, K]) upsert(ctx context.Context, drv dialect.Driver, r row[M], opts []sql.ConflictOption) error {
+	b := t.insertInto(drv, []row[M]{r}, t.generated(r.msg)).OnConflict(opts...)
+	query, args, err := b.QueryErr()
+	if err != nil {
+		return wrapError("upsert into", t.table, err)
+	}
+	_, err = exec(ctx, drv, "upsert into", t.table, query, args)
+	return err
+}
+
+func (t *Table[M, K]) setID(m *M, id int64) {
+	switch p := any(t.id(m)).(type) {
+	case *int32:
+		*p = int32(id)
+	case *int64:
+		*p = id
+	case *uint32:
+		*p = uint32(id)
+	case *uint64:
+		*p = uint64(id)
+	}
+}
