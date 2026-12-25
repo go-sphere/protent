@@ -5,8 +5,8 @@
 package db
 
 import (
-	dialect "entgo.io/ent/dialect"
 	orm "github.com/go-sphere/orm"
+	dialect "github.com/go-sphere/orm/ent/dialect"
 	predicate "github.com/go-sphere/orm/internal/example/db/predicate"
 	setting "github.com/go-sphere/orm/internal/example/db/setting"
 	dbpb "github.com/go-sphere/orm/internal/example/dbpb"

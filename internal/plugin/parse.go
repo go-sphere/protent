@@ -14,7 +14,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"entgo.io/ent/entc/gen"
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -78,9 +77,6 @@ func parse(files []*protogen.File, cfg *Config) (*parser, error) {
 	}
 	return p, errors.Join(p.errs...)
 }
-
-// tableName returns the name ent gives the table of a type.
-func tableName(goName string) string { return gen.Type{Name: goName}.Table() }
 
 func tableOptions(m *protogen.Message) *ormpb.Table {
 	return proto.GetExtension(m.Desc.Options(), ormpb.E_Table).(*ormpb.Table)

@@ -5,8 +5,10 @@ and queries return the message `protoc-gen-go` generates, so there is no second
 model and no conversion code.
 
 SQL is built and run by the `dialect` packages of
-[ent](https://github.com/ent/ent). The API is close to ent's, and predicates
-written for its `sql.Selector` work unchanged.
+[ent](https://github.com/ent/ent). This module has a copy of them in `ent/`, so
+it does not depend on ent. The API is close to ent's, and predicates written for
+its `sql.Selector` work once `entgo.io/ent` in their imports is changed to
+`github.com/go-sphere/orm/ent`.
 
 > **Status:** the options, the generator and the runtime work. Nothing is
 > released, and the options are not on buf.build yet.
@@ -24,8 +26,9 @@ message Admin {
 ```
 
 ```go
-client := db.NewClient(drv) // a dialect.Driver of ent
-err := client.Migrate(ctx)
+drv, err := sql.Open(dialect.MySQL, dsn) // github.com/go-sphere/orm/ent/dialect/sql
+client := db.NewClient(drv)
+err = client.Migrate(ctx)
 
 a, err := client.Admin.Create().SetAdmin(req.Admin).Save(ctx) // *dbpb.Admin
 
@@ -72,13 +75,23 @@ package, or set `clean: true` if nothing else is in the output directories.
 
 ## Databases
 
-MySQL 8, MariaDB and SQLite.
+MySQL 8, MariaDB and SQLite. The module contains no database driver: import the
+one you use, such as `github.com/go-sql-driver/mysql` or `modernc.org/sqlite`.
 
 - MySQL and MariaDB: a table with a `Timestamp` field needs `parseTime=true` in
   the DSN, and `loc` must stay UTC.
 - SQLite: `Migrate` needs foreign keys to be on, with `_pragma=foreign_keys(1)`
   for `modernc.org/sqlite`. Changing a column rebuilds the table, so make a
   backup before an upgrade.
+
+`Migrate` also takes over a database that ent created. Rows keep their values,
+with these changes:
+
+- NULL in a column that is not `optional` in proto becomes the default, usually
+  the zero value.
+- Foreign keys are dropped. Their indexes stay.
+- On MySQL and MariaDB, an `ENUM` column becomes `varchar(255)` and a
+  `timestamp` column becomes `datetime(6)`.
 
 ## Differences from ent
 
@@ -99,19 +112,26 @@ MySQL 8, MariaDB and SQLite.
 | `sphere/orm` | Their Go code, package `ormpb` |
 | `cmd/protoc-gen-sphere-orm`, `internal/plugin` | The generator |
 | `.` | The runtime |
-| `internal/example` | Example tables, the client generated from them, and the contract tests |
+| `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh`; do not edit |
+| `internal/example` | Example tables, the client generated from them, and the contract tests. A module of its own, because it needs database drivers and ent |
 
 ## Development
 
 ```sh
 make check           # dependencies, lint, and the tests on SQLite
 make test-databases  # the contract tests on MySQL 8.4, MySQL 8.0 and MariaDB; needs Docker
-make generate        # Go code of the protos and the example client; publishes nothing
+make generate        # Go code of the protos and the example clients; publishes nothing
+make sync-ent ENT_VERSION=latest  # move ent/ to another version of ent
 ```
 
 The tests of the generator compare its output with `internal/example/db`, and
 need `buf`. After a change to the generator, run `make generate` and review the
 diff there.
+
+`go test ./...` in the root reports a failed build in `ent/dialect/sql/schema`:
+the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
+`ent/` out. After `make sync-ent`, run `make check` and `make test-databases`.
+`make check` also fails if `ent/` was edited by hand.
 
 To run the contract tests on a server of your own, set
 `ORM_TEST_MYSQL='user:password@tcp(host:3306)/'`. Every test creates and drops

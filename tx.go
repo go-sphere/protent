@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"entgo.io/ent/dialect"
+	"github.com/go-sphere/orm/ent/dialect"
 )
 
 // Tx is a transaction that can be used as a driver, so a client can run on it.

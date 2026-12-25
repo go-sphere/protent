@@ -1,8 +1,8 @@
 package orm
 
 import (
-	"entgo.io/ent/dialect/sql"
-	"entgo.io/ent/dialect/sql/sqlgraph"
+	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect/sql/sqlgraph"
 )
 
 // Or matches the rows that match at least one predicate. As with an empty IN

@@ -1,4 +1,4 @@
-package orm_test
+package example_test
 
 import (
 	"sync"

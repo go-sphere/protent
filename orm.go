@@ -4,8 +4,9 @@
 // A table is a proto message: queries return the messages protoc-gen-go
 // generates, and builders write them. The generated package holds a client
 // with one typed layer per table; everything that does not depend on a table's
-// columns is here. SQL is built and run by entgo.io/ent/dialect, so predicates
-// and modifiers written for ent's sql.Selector work unchanged.
+// columns is here. SQL is built and run by the dialect packages of ent, of which
+// this module has a copy in its ent directory: predicates and modifiers written
+// for ent's sql.Selector work once their imports are changed.
 //
 // Supported databases are MySQL 8, MariaDB and SQLite. A MySQL DSN needs
 // parseTime=true, and loc must stay UTC, if a table has Timestamp fields. On

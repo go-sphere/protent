@@ -6,8 +6,8 @@
 package migrate
 
 import (
-	schema "entgo.io/ent/dialect/sql/schema"
-	field "entgo.io/ent/schema/field"
+	schema "github.com/go-sphere/orm/ent/dialect/sql/schema"
+	field "github.com/go-sphere/orm/ent/schema/field"
 )
 
 var adminColumns = []*schema.Column{

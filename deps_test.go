@@ -6,16 +6,18 @@ import (
 	"testing"
 )
 
-// The code generator of ent is for the plugin only: a service that uses the
-// runtime must not link it.
-func TestRuntimeDoesNotImportEntc(t *testing.T) {
-	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", ".").Output()
+// A service that uses the runtime or the generator chooses its own database
+// driver, and does not get ent with its code generator.
+func TestDependencies(t *testing.T) {
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", "-test", "./...").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for path := range strings.Lines(string(out)) {
-		if strings.HasPrefix(path, "entgo.io/ent/entc") {
-			t.Errorf("the runtime imports %s", strings.TrimSpace(path))
+		for _, banned := range []string{"entgo.io/", "modernc.org/", "github.com/go-sql-driver/"} {
+			if strings.HasPrefix(path, banned) {
+				t.Errorf("the module imports %s", strings.TrimSpace(path))
+			}
 		}
 	}
 }

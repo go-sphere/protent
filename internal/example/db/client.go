@@ -8,9 +8,9 @@ package db
 import (
 	context "context"
 	sql "database/sql"
-	dialect "entgo.io/ent/dialect"
-	schema "entgo.io/ent/dialect/sql/schema"
 	orm "github.com/go-sphere/orm"
+	dialect "github.com/go-sphere/orm/ent/dialect"
+	schema "github.com/go-sphere/orm/ent/dialect/sql/schema"
 	migrate "github.com/go-sphere/orm/internal/example/db/migrate"
 	nextid "github.com/go-sphere/orm/internal/example/nextid"
 )

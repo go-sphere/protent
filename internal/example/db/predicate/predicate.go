@@ -6,7 +6,7 @@
 package predicate
 
 import (
-	sql "entgo.io/ent/dialect/sql"
+	sql "github.com/go-sphere/orm/ent/dialect/sql"
 )
 
 // Admin is a condition on admins.

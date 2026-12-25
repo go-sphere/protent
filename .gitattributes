@@ -1,2 +1,11 @@
 * text=auto
 Makefile linguist-detectable=false
+
+# Copied from ent by scripts/sync-ent.sh. Change the script, not the files.
+/ent/** linguist-generated=true
+
+# Written by "make generate".
+*.pb.go linguist-generated=true
+/internal/example/db/** linguist-generated=true
+/internal/example/entdb/** linguist-generated=true
+/internal/example/entdb/schema/** linguist-generated=false

@@ -5,8 +5,8 @@ import (
 	"math"
 	"slices"
 
-	"entgo.io/ent/dialect"
-	"entgo.io/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/orm/ent/dialect/sql"
 )
 
 // Query builds a SELECT on one table. P is the predicate type of the table, so

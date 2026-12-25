@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"entgo.io/ent/dialect"
-
 	"github.com/go-sphere/orm"
+	"github.com/go-sphere/orm/ent/dialect"
 	"github.com/go-sphere/orm/internal/example/db"
 	"github.com/go-sphere/orm/internal/example/db/setting"
 	"github.com/go-sphere/orm/internal/example/dbpb"

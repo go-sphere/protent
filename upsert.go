@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"entgo.io/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect/sql"
 )
 
 // Upsert builds an INSERT that updates the existing row on a conflict.

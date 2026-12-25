@@ -38,6 +38,8 @@ jobs:
         run: make breaking
       - name: Check dependencies
         run: make tidy-check
+      - name: Check the copy of ent
+        run: make check-ent
       # Library module: compile the generated Go, lint, then run its tests.
       - name: Build
         run: make build

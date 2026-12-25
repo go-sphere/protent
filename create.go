@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"entgo.io/ent/dialect"
-	"entgo.io/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/orm/ent/dialect/sql"
 )
 
 // Create builds an INSERT of one row. Generated code embeds it and adds the

@@ -3,8 +3,8 @@ package orm
 import (
 	"context"
 
-	"entgo.io/ent/dialect"
-	"entgo.io/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/orm/ent/dialect/sql"
 )
 
 // Delete builds a DELETE of every row that matches. It is not safe for

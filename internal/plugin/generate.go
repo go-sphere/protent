@@ -187,10 +187,10 @@ func (f *goFile) funcs() template.FuncMap {
 	}
 	return template.FuncMap{
 		"orm":       from("github.com/go-sphere/orm"),
-		"sql":       from("entgo.io/ent/dialect/sql"),
+		"sql":       from("github.com/go-sphere/orm/ent/dialect/sql"),
 		"stdsql":    from("database/sql"),
-		"dialect":   from("entgo.io/ent/dialect"),
-		"schema":    from("entgo.io/ent/dialect/sql/schema"),
+		"dialect":   from("github.com/go-sphere/orm/ent/dialect"),
+		"schema":    from("github.com/go-sphere/orm/ent/dialect/sql/schema"),
 		"context":   from("context"),
 		"time":      from("time"),
 		"ident":     f.out.QualifiedGoIdent,
@@ -480,7 +480,7 @@ func (f *goFile) dbColumn(c *column) string {
 	}
 	out := []string{
 		"Name: " + strconv.Quote(c.Name),
-		"Type: " + f.out.QualifiedGoIdent(protogen.GoImportPath("entgo.io/ent/schema/field").Ident(typ)),
+		"Type: " + f.out.QualifiedGoIdent(protogen.GoImportPath("github.com/go-sphere/orm/ent/schema/field").Ident(typ)),
 	}
 	add := func(name, value string) { out = append(out, name+": "+value) }
 	if c.Opts.GetUnique() {

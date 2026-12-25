@@ -5,8 +5,7 @@ import (
 	stdsql "database/sql"
 	"fmt"
 
-	"entgo.io/ent/dialect"
-	"entgo.io/ent/dialect/sql/schema"
+	"github.com/go-sphere/orm/ent/dialect"
 )
 
 // The drivers of ent have these methods, but dialect.Driver does not.
@@ -123,23 +122,3 @@ type wrappedTx struct {
 func (t *wrappedTx) Commit() error { return t.tx.Commit() }
 
 func (t *wrappedTx) Rollback() error { return t.tx.Rollback() }
-
-// Migrate creates the missing tables, columns and indexes, and changes the
-// ones that differ. It drops nothing unless schema.WithDropColumn or
-// schema.WithDropIndex is given. SQLite rebuilds a table to change a column:
-// make a backup first.
-func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts ...schema.MigrateOption) error {
-	m, err := schema.NewMigrate(drv, opts...)
-	if err != nil {
-		return fmt.Errorf("orm: migrate: %w", err)
-	}
-	// The migration writes to the tables it is given.
-	tables, err = schema.CopyTables(tables)
-	if err != nil {
-		return fmt.Errorf("orm: migrate: %w", err)
-	}
-	if err := m.Create(ctx, tables...); err != nil {
-		return fmt.Errorf("orm: migrate: %w", err)
-	}
-	return nil
-}

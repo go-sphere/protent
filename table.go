@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"entgo.io/ent/dialect"
-	"entgo.io/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/orm/ent/dialect/sql"
 )
 
 // Key is the type of a primary key.

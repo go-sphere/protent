@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"entgo.io/ent/dialect/sql/sqlgraph"
+	"github.com/go-sphere/orm/ent/dialect/sql/sqlgraph"
 )
 
 // ErrTxStarted is returned when a transaction is started inside another one.

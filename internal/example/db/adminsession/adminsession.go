@@ -6,8 +6,8 @@
 package adminsession
 
 import (
-	sql "entgo.io/ent/dialect/sql"
 	orm "github.com/go-sphere/orm"
+	sql "github.com/go-sphere/orm/ent/dialect/sql"
 	predicate "github.com/go-sphere/orm/internal/example/db/predicate"
 	dbpb "github.com/go-sphere/orm/internal/example/dbpb"
 )

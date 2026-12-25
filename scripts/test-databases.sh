@@ -39,6 +39,6 @@ for image in mysql:8.4 mysql:8.0 mariadb:11.4; do
 	address="$(docker port "$container" 3306/tcp)"
 	echo "== $image"
 	GOWORK=off ORM_TEST_MYSQL="root:orm@tcp($address)/" \
-		go test -count=1 "$@" ./internal/example || failed=1
+		go -C internal/example test -count=1 "$@" . || failed=1
 done
 exit "$failed"

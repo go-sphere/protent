@@ -10,12 +10,12 @@ import (
 	"testing"
 
 	"ariga.io/atlas/sql/migrate"
-	"entgo.io/ent/dialect"
-	"entgo.io/ent/dialect/sql"
-	"entgo.io/ent/dialect/sql/schema"
 	_ "github.com/go-sql-driver/mysql"
 	_ "modernc.org/sqlite"
 
+	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/orm/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect/sql/schema"
 	"github.com/go-sphere/orm/internal/example/db"
 )
 

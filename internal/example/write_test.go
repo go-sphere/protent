@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"entgo.io/ent/dialect/sql"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/orm"
+	"github.com/go-sphere/orm/ent/dialect/sql"
 	"github.com/go-sphere/orm/internal/example/db"
 	"github.com/go-sphere/orm/internal/example/db/admin"
 	"github.com/go-sphere/orm/internal/example/db/adminsession"

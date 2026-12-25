@@ -4,8 +4,8 @@ import (
 	"context"
 	stdsql "database/sql"
 
-	"entgo.io/ent/dialect"
-	"entgo.io/ent/dialect/sql"
+	"github.com/go-sphere/orm/ent/dialect"
+	"github.com/go-sphere/orm/ent/dialect/sql"
 )
 
 // AggregateFunc returns an SQL expression for the select list.

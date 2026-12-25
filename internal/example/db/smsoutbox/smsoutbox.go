@@ -6,8 +6,8 @@
 package smsoutbox
 
 import (
-	sql "entgo.io/ent/dialect/sql"
 	orm "github.com/go-sphere/orm"
+	sql "github.com/go-sphere/orm/ent/dialect/sql"
 	enums "github.com/go-sphere/orm/internal/example/db/enums"
 	predicate "github.com/go-sphere/orm/internal/example/db/predicate"
 	dbpb "github.com/go-sphere/orm/internal/example/dbpb"
