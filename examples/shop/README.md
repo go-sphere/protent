@@ -31,7 +31,8 @@ buf generate                   # after a change in proto/
 | Keeping a sensitive field inside of JSON when a cleared message comes back | `UpdateUser` |
 | Search with optional conditions, relations and a sort order from the request | `ListProducts` |
 | Sorting and filtering by a name from the request, safely | `orderBy`, `hasAttribute` |
-| Many-to-many, and an upsert of several rows | `loadProducts`, `tagIDs`, `saveTags`, `saveSkus` |
+| Relations of many rows with one query: `LoadCategoryId` and `LoadSkuByProductId`, and `LoadProductTagByProductId` with `LoadTagId` for many-to-many | `loadProducts` |
+| Many-to-many, and an upsert of several rows | `tagIDs`, `saveTags`, `saveSkus` |
 | Proto comments in the database (`comments=true`) | `buf.gen.yaml` |
 | A column that is computed from another table | `updateMinPrice`, with `Modify` |
 | A value that every concurrent write must count | `AddReview`, `TestConcurrentReviews` |
@@ -40,6 +41,9 @@ buf generate                   # after a change in proto/
 | A transaction that runs again after a deadlock | `PlaceOrder` |
 | A notification that arrives twice | `Pay` |
 | Optimistic lock | `EditSku` |
+| Indexes with a descending column (`desc`) and with the start of a text (`prefix`) | `Product` |
+| An index on some of the rows (`where`) | `Order` |
+| A unique column without regard to case (`collation`) | `User.email` |
 | A value that changes with every update (`update_func`) | `Product.revision` |
 | Conditions the database keeps, whatever the services do (`checks`) | `Sku` |
 | Foreign keys, one of each kind | `Session`, `Order.user_id`, `AuditLog` |
