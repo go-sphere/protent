@@ -467,6 +467,7 @@ make check           # dependencies, lint, and the tests on SQLite
 make test-databases  # the tests of the examples on MySQL, MariaDB and PostgreSQL; needs Docker
 make generate        # Go code of the protos and the examples; publishes nothing
 make sync-ent ENT_VERSION=latest  # move ent/ to another version of ent
+make test-ent        # the tests of ent on the copy in ent/
 ```
 
 The tests of the generator compare its output with `internal/integration/db`, and
@@ -476,7 +477,7 @@ need `buf`; the versions of the other plugins come from `go.mod`. CI runs
 
 `go test ./...` in the root reports a failed build in `ent/dialect/sql/schema`:
 the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
-`ent/` out. After `make sync-ent`, run `make check` and `make test-databases`.
+`ent/` out. After `make sync-ent`, run `make verify`.
 `make check` also fails if `ent/` was edited by hand: a fix goes into
 `scripts/ent.patch`, and out of it once ent has it.
 

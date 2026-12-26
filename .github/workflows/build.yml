@@ -39,7 +39,7 @@ jobs:
       - name: Check dependencies
         run: make tidy-check
       - name: Check the copy of ent
-        run: make check-ent
+        run: make check-ent test-ent
       # git status also shows new files, which git diff leaves out.
       - name: Check generated code
         run: |

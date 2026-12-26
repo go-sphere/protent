@@ -40,6 +40,10 @@ tidy-check:
 sync-ent:
 	./scripts/sync-ent.sh $(ENT_VERSION)
 
+# Runs the tests of ent on the copy, which has fixes and another version of atlas.
+test-ent:
+	./scripts/sync-ent.sh --test
+
 # Fails if ent/ was edited by hand.
 check-ent:
 	./scripts/sync-ent.sh --check
@@ -78,7 +82,7 @@ check: tidy-check check-ent
 	$(MAKE) lint
 	$(MAKE) test
 
-verify: check test-databases breaking
+verify: check test-ent test-databases breaking
 
 LATEST_TAG := $(shell git describe --tags --abbrev=0 2>/dev/null)
 
