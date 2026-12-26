@@ -79,7 +79,8 @@ func TestExamples(t *testing.T) {
 		testExample(t, "examples/shop", "internal/db",
 			"func.next_id="+module+"examples/shop/internal/id;Next",
 			"func.order_no="+module+"examples/shop/internal/id;OrderNo",
-			"func.session_id="+module+"examples/shop/internal/id;Session")
+			"func.session_id="+module+"examples/shop/internal/id;Session",
+			"func.revision="+module+"examples/shop/internal/id;Revision")
 	})
 }
 
@@ -237,6 +238,34 @@ message Opts {
 	_, msg := generate(t, files, "test.proto", "import_path=example.com/db")
 	if !strings.Contains(msg, "test.proto:5:1: test.Opts: the name Opts conflicts with the generated code") {
 		t.Errorf("error = %q", msg)
+	}
+}
+
+// TestCheckName: the migration compares the constraints of a table by name only.
+func TestCheckName(t *testing.T) {
+	name := func(expr string) string {
+		files := compileFile(t, []byte(`syntax = "proto3";
+package test;
+import "sphere/protent/protent.proto";
+option go_package = "example.com/test";
+message Item {
+  option (sphere.protent.table) = {checks: {name: "price" expr: "`+expr+`"}};
+  int64 id = 1;
+}
+`))
+		out, msg := generate(t, files, "test.proto", "import_path=example.com/db")
+		m := regexp.MustCompile(`"(items_price_[0-9a-f]{8})"`).FindStringSubmatch(out["migrate/schema.go"])
+		if msg != "" || m == nil {
+			t.Fatalf("error %q, or no constraint in\n%s", msg, out["migrate/schema.go"])
+		}
+		return m[1]
+	}
+	first := name("price > 0")
+	if name("price >= 0") == first {
+		t.Error("another condition has the same name")
+	}
+	if name("price > 0") != first {
+		t.Error("the same condition has another name")
 	}
 }
 

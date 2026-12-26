@@ -22,6 +22,7 @@ import (
 const (
 	protentPath = protogen.GoImportPath("github.com/go-sphere/protent")
 	runtimePath = protogen.GoImportPath("github.com/go-sphere/protent/runtime")
+	entsqlPath  = protogen.GoImportPath("github.com/go-sphere/protent/ent/dialect/entsql")
 )
 
 //go:embed templates
@@ -254,6 +255,8 @@ func (f *goFile) funcs() template.FuncMap {
 		"operator":  f.operator,
 		"clearing":  f.clearing,
 		"dbColumn":  f.dbColumn,
+		"entsql":    from(entsqlPath),
+		"indexNote": f.indexAnnotation,
 		"adders":    adders,
 	}
 }
@@ -382,10 +385,13 @@ func (f *goFile) onCreate(c *column) string {
 }
 
 func (f *goFile) onUpdate(c *column) string {
-	if c.Opts.GetAutoTime() != protentpb.AutoTime_AUTO_TIME_UPDATE {
-		return ""
+	switch {
+	case c.Opts.GetUpdateFunc() != "":
+		return f.fill(c, "_", funcVar(c.Opts.GetUpdateFunc())+"()")
+	case c.Opts.GetAutoTime() == protentpb.AutoTime_AUTO_TIME_UPDATE:
+		return f.fill(c, "now", f.now(c))
 	}
-	return f.fill(c, "now", f.now(c))
+	return ""
 }
 
 func (f *goFile) now(c *column) string {
@@ -554,6 +560,9 @@ func (f *goFile) dbColumn(c *column) string {
 	if types := c.sqlTypes(); types != "" {
 		add("SchemaType", types)
 	}
+	if name := c.Opts.GetCollation(); name != "" {
+		add("Collation", strconv.Quote(name))
+	}
 	if c.Nullable() {
 		add("Nullable", "true")
 	}
@@ -582,6 +591,32 @@ func (c *column) sqlTypes() string {
 		return ""
 	}
 	return "map[string]string{" + strings.Join(out, ", ") + "}"
+}
+
+// indexAnnotation returns what an index has besides columns, or nothing.
+func (f *goFile) indexAnnotation(i index) string {
+	var desc, prefix, out []string
+	for _, c := range i.Columns {
+		if slices.Contains(i.Desc, c) {
+			desc = append(desc, strconv.Quote(c.Name)+": true")
+		}
+		if n, ok := i.Prefix[c]; ok {
+			prefix = append(prefix, fmt.Sprintf("%q: %d", c.Name, n))
+		}
+	}
+	if len(desc) > 0 {
+		out = append(out, "DescColumns: map[string]bool{"+strings.Join(desc, ", ")+"}")
+	}
+	if len(prefix) > 0 {
+		out = append(out, "PrefixColumns: map[string]uint{"+strings.Join(prefix, ", ")+"}")
+	}
+	if i.Where != "" {
+		out = append(out, "Where: "+strconv.Quote(i.Where))
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "&" + f.out.QualifiedGoIdent(entsqlPath.Ident("IndexAnnotation")) + "{" + strings.Join(out, ", ") + "}"
 }
 
 // ColumnIndex returns the position of a column of the index in its table.

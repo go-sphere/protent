@@ -97,7 +97,8 @@ plugins:
   Without it, buf warns about a `duplicate generated file name`, and the client
   lacks the tables of all directories but one and does not compile.
 - `import_path` is the import path of the `out` directory.
-- `func.<name>=import/path;Ident` registers a function for `default_func`. It
+- `func.<name>=import/path;Ident` registers a function for `default_func` and
+  `update_func`. It
   takes no arguments and returns the Go type of the field.
 
 An invalid table fails the generation. The errors name the file, the line and
@@ -125,6 +126,39 @@ longer value is rejected before it reaches the database. With `required` a zero
 value is rejected as well, or an unset one if the field is `optional`.
 `proto/sphere/protent/protent.proto` documents every option.
 
+## Indexes, checks and collations
+
+```proto
+message Post {
+  option (sphere.protent.table) = {
+    indexes: [
+      {fields: ["author_id", "created_at"], desc: ["created_at"]},
+      {fields: ["body"], prefix: {key: "body" value: 20}},
+      {fields: ["created_at"], where: "deleted_at IS NULL", name: "post_live"}
+    ]
+    checks: [{name: "score" expr: "score BETWEEN 0 AND 5"}]
+  };
+  // ...
+  string slug = 3 [(sphere.protent.column) = {unique: true, collation: "utf8mb4_general_ci"}];
+}
+```
+
+`where` and `expr` are SQL with the names of columns, which are not always those of the
+fields. The databases differ:
+
+| Option | MySQL and MariaDB | SQLite |
+|---|---|---|
+| `desc` | yes | yes |
+| `prefix` | yes | The index has the whole value |
+| `where` | The index has every row. `Migrate` fails if it is unique | yes |
+| `checks` | yes | yes |
+| `collation` | yes | Ignored: `=` and `unique` tell the case apart |
+
+A write that does not meet a check is a `ConstraintError`. `Migrate` notices every
+change of these options, and fails if a new check does not hold for a row that is
+already there. An upsert on a unique index with `where` needs `OnConflict` with
+`sql.ConflictWhere`.
+
 ## Writing messages
 
 `SetAdmin(msg)`, which every builder of the table `Admin` has, copies the fields of
@@ -133,7 +167,7 @@ a message:
 | Field | `Create` | `Update` |
 |---|---|---|
 | `id`, `auto_time` | never | never |
-| `immutable` | yes | never |
+| `immutable`, `update_func` | yes | never |
 | `sensitive` and zero | no: its default applies | no: a redacted message can be sent back |
 | any other zero field | no: its default applies | **yes**: the column is overwritten |
 
@@ -269,7 +303,7 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 - `Limit(0)` and `Or()` match no rows. In ent they match all.
 - `Count` ignores `Limit` and `Offset`, so it gives the total of a page.
 - `UpdateNewValues` changes the columns that were set on the builder and those with
-  `AUTO_TIME_UPDATE`, but never the primary key, an `immutable` column or one with
+  `AUTO_TIME_UPDATE` or `update_func`, but never the primary key, an `immutable` column or one with
   `AUTO_TIME_CREATE`. This also holds for each row of `CreateBulk(...).OnConflictColumns(...)`.
 - An upsert does not return the row or its ID. Query it by the unique column.
 - `Asc`, `Desc` and the aggregates are in package `protent`, not in the generated

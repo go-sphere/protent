@@ -29,6 +29,7 @@ type table struct {
 	Name    string    // admins
 	Columns []*column // the primary key first
 	Indexes []index
+	Checks  []check
 	// Sensitive holds every sensitive field, those without a column included.
 	Sensitive []*protogen.Field
 	// ReferencedBy holds the columns of any table that point to this one.
@@ -97,6 +98,15 @@ type index struct {
 	Name    string
 	Unique  bool
 	Columns []*column
+	Desc    []*column
+	Prefix  map[*column]uint32
+	Where   string
+}
+
+// check is a CHECK constraint.
+type check struct {
+	Name string // of the constraint
+	Expr string
 }
 
 // enumStrings is an enum that is stored as a string.

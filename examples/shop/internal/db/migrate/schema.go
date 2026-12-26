@@ -6,13 +6,14 @@
 package migrate
 
 import (
+	entsql "github.com/go-sphere/protent/ent/dialect/entsql"
 	schema "github.com/go-sphere/protent/ent/dialect/sql/schema"
 	field "github.com/go-sphere/protent/ent/schema/field"
 )
 
 var userColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
-	{Name: "email", Type: field.TypeString, Unique: true, Size: 191, Default: ""},
+	{Name: "email", Type: field.TypeString, Unique: true, Size: 191, Collation: "utf8mb4_general_ci", Default: ""},
 	{Name: "phone", Type: field.TypeString, Unique: true, Size: 20, Nullable: true},
 	{Name: "password", Type: field.TypeString, Size: 100, Default: ""},
 	{Name: "nickname", Type: field.TypeString, Size: 50, Default: "guest"},
@@ -80,6 +81,7 @@ var productColumns = []*schema.Column{
 	{Name: "deleted_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+	{Name: "revision", Type: field.TypeString, Size: 32, Default: ""},
 }
 
 var productTagColumns = []*schema.Column{
@@ -249,7 +251,8 @@ var Tables = []*schema.Table{
 		Columns:    productColumns,
 		PrimaryKey: productColumns[:1],
 		Indexes: []*schema.Index{
-			{Name: "product_listing", Columns: []*schema.Column{productColumns[1], productColumns[5], productColumns[15]}},
+			{Name: "product_listing", Columns: []*schema.Column{productColumns[1], productColumns[5], productColumns[15]}, Annotation: &entsql.IndexAnnotation{DescColumns: map[string]bool{"created_at": true}}},
+			{Name: "product_title", Columns: []*schema.Column{productColumns[2]}, Annotation: &entsql.IndexAnnotation{PrefixColumns: map[string]uint{"title": 20}}},
 		},
 	},
 	{
@@ -268,6 +271,10 @@ var Tables = []*schema.Table{
 		Indexes: []*schema.Index{
 			{Name: "sku_product_id_enabled_price", Columns: []*schema.Column{skuColumns[1], skuColumns[10], skuColumns[4]}},
 		},
+		Annotation: &entsql.Annotation{Checks: map[string]string{
+			"skus_price_89b88009": "price > 0",
+			"skus_stock_cffc74bc": "stock >= 0",
+		}},
 	},
 	{
 		Name:       "reviews",
@@ -284,6 +291,7 @@ var Tables = []*schema.Table{
 		Indexes: []*schema.Index{
 			{Name: "order_user_id_status_created_at", Columns: []*schema.Column{orderColumns[2], orderColumns[3], orderColumns[12]}},
 			{Name: "order_status_created_at", Columns: []*schema.Column{orderColumns[3], orderColumns[12]}},
+			{Name: "order_pending", Columns: []*schema.Column{orderColumns[12]}, Annotation: &entsql.IndexAnnotation{Where: "status = 'pending'"}},
 		},
 	},
 	{

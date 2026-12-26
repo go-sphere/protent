@@ -39,6 +39,8 @@ buf generate                   # after a change in proto/
 | A transaction that runs again after a deadlock | `PlaceOrder` |
 | A notification that arrives twice | `Pay` |
 | Optimistic lock | `EditSku` |
+| A value that changes with every update (`update_func`) | `Product.revision` |
+| Conditions the database keeps, whatever the services do (`checks`) | `Sku` |
 | Tree with a recursive query | `Invited`, `categoryTree` |
 | Groups without a join | `OrdersByStatus` |
 | Join of four tables with groups | `SalesByCategory` |

@@ -98,6 +98,13 @@ var productTable = runtime.NewTable(product.Table, func(m *shopdb.Product) *int6
 		OnCreate: func(m *shopdb.Product, now time.Time) { m.UpdatedAt = timestamppb.New(now) },
 		OnUpdate: func(m *shopdb.Product, now time.Time) { m.UpdatedAt = timestamppb.New(now) },
 	},
+	&runtime.Column[shopdb.Product]{
+		Name:     product.FieldRevision,
+		Codec:    runtime.Scalar(func(m *shopdb.Product) *string { return &m.Revision }),
+		Size:     32,
+		OnCreate: func(m *shopdb.Product, _ time.Time) { m.Revision = defaultRevision() },
+		OnUpdate: func(m *shopdb.Product, _ time.Time) { m.Revision = defaultRevision() },
+	},
 )
 
 type (
@@ -201,7 +208,7 @@ type ProductUpsert struct {
 }
 
 // UpdateNewValues writes the columns set on the create builder of a row, and
-// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// those with AUTO_TIME_UPDATE or update_func, to the existing row. The primary key, immutable
 // columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *ProductUpsert) UpdateNewValues() *ProductUpsert {
 	runtime.UpdateNewValues(u.productUpsert)
@@ -393,6 +400,12 @@ func (s productSetters[B]) SetUpdatedAt(v *timestamppb.Timestamp) B {
 // ClearUpdatedAt sets updated_at to NULL.
 func (s productSetters[B]) ClearUpdatedAt() B {
 	s.mu.Set(product.FieldUpdatedAt, func(m *shopdb.Product) { m.UpdatedAt = nil })
+	return s.b
+}
+
+// SetRevision sets revision.
+func (s productSetters[B]) SetRevision(v string) B {
+	s.mu.Set(product.FieldRevision, func(m *shopdb.Product) { m.Revision = v })
 	return s.b
 }
 

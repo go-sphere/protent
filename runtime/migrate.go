@@ -39,6 +39,14 @@ func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, op
 }
 
 func migrateMySQL(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
+	for _, t := range tables {
+		for _, idx := range t.Indexes {
+			// The migration would leave the condition out, and make all rows unique.
+			if idx.Unique && idx.Annotation != nil && idx.Annotation.Where != "" {
+				return fmt.Errorf("protent: migrate: MySQL has no unique index with a condition: %s of %s", idx.Name, t.Name)
+			}
+		}
+	}
 	f := nullFiller{tables: tables}
 	hooks := []schema.MigrateOption{schema.WithDiffHook(f.fill), schema.WithApplyHook(f.applyHook)}
 	if err := create(ctx, drv, tables, append(hooks, opts...)); err != nil || len(f.updates) == 0 {

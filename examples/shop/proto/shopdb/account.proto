@@ -50,10 +50,12 @@ message User {
   }
 
   int64 id = 1 [(sphere.protent.column) = {default_func: "next_id"}];
+  // email is unique without regard to case. SQLite does tell the case apart.
   string email = 2 [(sphere.protent.column) = {
     unique: true
     required: true
     size: 191
+    collation: "utf8mb4_general_ci"
   }];
   // phone is NULL if it is unknown: several users can have none.
   optional string phone = 3 [(sphere.protent.column) = {

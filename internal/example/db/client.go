@@ -43,6 +43,7 @@ type Client struct {
 	Booking      *BookingClient
 	Conn         *ConnClient
 	SMSOutbox    *SMSOutboxClient
+	Ticket       *TicketClient
 }
 
 // NewClient returns a client that runs on drv.
@@ -64,6 +65,7 @@ func NewClient(drv dialect.Driver) *Client {
 		Booking:      bookingClientOf(drv),
 		Conn:         connClientOf(drv),
 		SMSOutbox:    sMSOutboxClientOf(drv),
+		Ticket:       ticketClientOf(drv),
 	}
 }
 

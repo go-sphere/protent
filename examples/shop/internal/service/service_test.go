@@ -765,7 +765,7 @@ func TestQueryAsTables(t *testing.T) {
 // TestOptionsAreUsed keeps the example complete: its tables use every option.
 func TestOptionsAreUsed(t *testing.T) {
 	unused := make(map[protoreflect.FullName]bool)
-	for _, m := range []proto.Message{&protentpb.Table{}, &protentpb.Index{}, &protentpb.Column{}} {
+	for _, m := range []proto.Message{&protentpb.Table{}, &protentpb.Index{}, &protentpb.Check{}, &protentpb.Column{}} {
 		fields := m.ProtoReflect().Descriptor().Fields()
 		for i := range fields.Len() {
 			unused[fields.Get(i).FullName()] = true

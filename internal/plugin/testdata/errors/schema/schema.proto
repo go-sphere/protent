@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package schema;
+
+import "sphere/protent/protent.proto";
+
+option go_package = "example.com/schema";
+
+enum Level {
+  LEVEL_UNSPECIFIED = 0;
+  LEVEL_HIGH = 1 [(sphere.protent.enum_string) = "high"];
+}
+
+message Index { // want "has \"b\", which is not in the fields" "has \"c\", which is not in the fields" "only for string and bytes, and i is neither" "only for string and bytes, and tags is neither" "prefix of a is 0" "prefix of a is not shorter" "prefix of short is not shorter" "prefix of data is not shorter" "unique and prefix" "has 3084 bytes" "cannot index the JSON, bytes or text column body"
+  option (sphere.protent.table) = {
+    indexes: [
+      {fields: ["a"], desc: ["b"], name: "x1"},
+      {fields: ["a"], prefix: {key: "c" value: 1}, name: "x2"},
+      {fields: ["i"], prefix: {key: "i" value: 1}, name: "x3"},
+      {fields: ["tags"], prefix: {key: "tags" value: 1}, name: "x4"},
+      {fields: ["a"], prefix: {key: "a" value: 0}, name: "x5"},
+      {fields: ["a"], prefix: {key: "a" value: 255}, name: "x6"},
+      {fields: ["short"], prefix: {key: "short" value: 10}, name: "x7"},
+      {fields: ["data"], prefix: {key: "data" value: 10}, name: "x8"},
+      {fields: ["body"], prefix: {key: "body" value: 10}, unique: true, name: "x9"},
+      {fields: ["body", "blob"], prefix: [{key: "body" value: 768}, {key: "blob" value: 12}], name: "x10"},
+      {fields: ["a", "body"], prefix: {key: "a" value: 10}, name: "x11"},
+      {fields: ["body", "blob"], prefix: [{key: "body" value: 767}, {key: "blob" value: 4}], name: "x12"}
+    ]
+  };
+  int64 id = 1;
+  string a = 2;
+  string b = 3;
+  string body = 4 [(sphere.protent.column) = {text: true}];
+  bytes data = 5 [(sphere.protent.column) = {size: 10}];
+  bytes blob = 6;
+  int32 i = 7;
+  repeated string tags = 8;
+  string short = 9 [(sphere.protent.column) = {size: 10}];
+}
+
+message Check { // want "needs a name and an expr" "needs a name and an expr" "\"Twice\" exists twice" "letters, digits" "longer than 64"
+  option (sphere.protent.table) = {
+    checks: [
+      {name: "a"},
+      {expr: "id > 0"},
+      {name: "twice" expr: "id > 0"},
+      {name: "Twice" expr: "id > 1"},
+      {name: "a b" expr: "id > 0"},
+      {name: "a234567890123456789012345678901234567890123456789" expr: "id > 0"}
+    ]
+  };
+  int64 id = 1;
+}
+
+message Column {
+  option (sphere.protent.table) = {};
+  int64 id = 1 [(sphere.protent.column) = {update_func: "known"}]; // want "it never changes"
+  int64 a = 2 [(sphere.protent.column) = {collation: "utf8mb4_bin"}]; // want "collation is only for string"
+  bytes b = 3 [(sphere.protent.column) = {collation: "utf8mb4_bin"}]; // want "collation is only for string"
+  string c = 4 [(sphere.protent.column) = {collation: "x; DROP"}]; // want "letters, digits"
+  Level d = 5 [(sphere.protent.column) = {collation: "utf8mb4_general_ci"}];
+  int64 e = 6 [(sphere.protent.column) = {update_func: "known", immutable: true}]; // want "update_func cannot be combined"
+  int64 f = 7 [(sphere.protent.column) = {update_func: "known", auto_time: AUTO_TIME_CREATE}]; // want "update_func cannot be combined"
+  int64 g = 8 [(sphere.protent.column) = {update_func: "nope"}]; // want "update_func \"nope\" is not registered"
+  string h = 9 [(sphere.protent.column) = {update_func: "known"}]; // want "already returns the type"
+  int64 i = 10 [(sphere.protent.column) = {update_func: "known", default_func: "known"}];
+}

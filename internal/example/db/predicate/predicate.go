@@ -50,3 +50,6 @@ type Conn func(*sql.Selector)
 
 // SMSOutbox is a condition on sms_outboxes.
 type SMSOutbox func(*sql.Selector)
+
+// Ticket is a condition on tickets.
+type Ticket func(*sql.Selector)

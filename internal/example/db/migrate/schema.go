@@ -6,6 +6,7 @@
 package migrate
 
 import (
+	entsql "github.com/go-sphere/protent/ent/dialect/entsql"
 	schema "github.com/go-sphere/protent/ent/dialect/sql/schema"
 	field "github.com/go-sphere/protent/ent/schema/field"
 )
@@ -146,6 +147,17 @@ var sMSOutboxColumns = []*schema.Column{
 	{Name: "nick", Type: field.TypeString, Nullable: true},
 }
 
+var ticketColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "queue", Type: field.TypeString, Size: 50, Collation: "utf8mb4_general_ci", Default: ""},
+	{Name: "priority", Type: field.TypeInt32, Default: 0},
+	{Name: "body", Type: field.TypeString, Size: 2147483647, Collation: "utf8mb4_general_ci", Default: ""},
+	{Name: "attachment", Type: field.TypeBytes, Default: ""},
+	{Name: "closed_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+	{Name: "revision", Type: field.TypeInt64, Default: 0},
+	{Name: "code", Type: field.TypeString, Unique: true, Size: 20, Collation: "utf8mb4_general_ci", Default: ""},
+}
+
 // Tables is the schema of the database.
 var Tables = []*schema.Table{
 	{
@@ -226,5 +238,19 @@ var Tables = []*schema.Table{
 		Indexes: []*schema.Index{
 			{Name: "sms_phone_channel", Unique: true, Columns: []*schema.Column{sMSOutboxColumns[1], sMSOutboxColumns[2]}},
 		},
+	},
+	{
+		Name:       "tickets",
+		Columns:    ticketColumns,
+		PrimaryKey: ticketColumns[:1],
+		Indexes: []*schema.Index{
+			{Name: "ticket_queue_priority_id", Columns: []*schema.Column{ticketColumns[1], ticketColumns[2], ticketColumns[0]}, Annotation: &entsql.IndexAnnotation{DescColumns: map[string]bool{"priority": true, "id": true}}},
+			{Name: "ticket_body_attachment", Columns: []*schema.Column{ticketColumns[3], ticketColumns[4]}, Annotation: &entsql.IndexAnnotation{PrefixColumns: map[string]uint{"body": 20, "attachment": 8}}},
+			{Name: "ticket_open", Columns: []*schema.Column{ticketColumns[5]}, Annotation: &entsql.IndexAnnotation{Where: "closed_at IS NULL AND queue <> 'spam'"}},
+		},
+		Annotation: &entsql.Annotation{Checks: map[string]string{
+			"tickets_priority_1ad6728c": "priority >= 0 AND priority < 10",
+			"tickets_queue_16fc3023":    "queue <> 'it''s'",
+		}},
 	},
 }

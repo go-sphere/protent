@@ -138,7 +138,9 @@ type Table struct {
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// indexes lists the indexes of the table. A single unique column is shorter
 	// to write as Column.unique.
-	Indexes       []*Index `protobuf:"bytes,2,rep,name=indexes,proto3" json:"indexes,omitempty"`
+	Indexes []*Index `protobuf:"bytes,2,rep,name=indexes,proto3" json:"indexes,omitempty"`
+	// checks lists conditions that the database tests on every write.
+	Checks        []*Check `protobuf:"bytes,3,rep,name=checks,proto3" json:"checks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -187,6 +189,71 @@ func (x *Table) GetIndexes() []*Index {
 	return nil
 }
 
+func (x *Table) GetChecks() []*Check {
+	if x != nil {
+		return x.Checks
+	}
+	return nil
+}
+
+// Check is a condition that every row of a table meets. A write that does not is
+// a ConstraintError. Migrate fails if a row that is there already does not.
+type Check struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name says what is wrong if the condition does not hold. The constraint has
+	// the names of the table and of the check, and a hash of the condition.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// expr is the condition in SQL, with the names of columns: "price >= 0". It is
+	// written into the statement as it is.
+	Expr          string `protobuf:"bytes,2,opt,name=expr,proto3" json:"expr,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Check) Reset() {
+	*x = Check{}
+	mi := &file_sphere_protent_protent_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Check) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Check) ProtoMessage() {}
+
+func (x *Check) ProtoReflect() protoreflect.Message {
+	mi := &file_sphere_protent_protent_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Check.ProtoReflect.Descriptor instead.
+func (*Check) Descriptor() ([]byte, []int) {
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Check) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Check) GetExpr() string {
+	if x != nil {
+		return x.Expr
+	}
+	return ""
+}
+
 // Index describes one index of a table.
 type Index struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -196,14 +263,25 @@ type Index struct {
 	Unique bool `protobuf:"varint,2,opt,name=unique,proto3" json:"unique,omitempty"`
 	// name is the index name. The default joins the message name in lower case
 	// and the column names with underscores: adminsession_uid.
-	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// desc holds those of fields that are sorted from the largest to the smallest.
+	Desc []string `protobuf:"bytes,4,rep,name=desc,proto3" json:"desc,omitempty"`
+	// prefix maps a string or bytes field to the number of characters or bytes that
+	// MySQL indexes. It makes an index on a text column possible. SQLite indexes the
+	// whole value, so it cannot be combined with unique.
+	Prefix map[string]uint32 `protobuf:"bytes,5,rep,name=prefix,proto3" json:"prefix,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	// where limits the index to the rows that meet a condition in SQL, with the names
+	// of columns: "deleted_at IS NULL". It is written into the statement as it is.
+	// MySQL has no such indexes: there, the index has every row, and Migrate fails if
+	// it is unique.
+	Where         string `protobuf:"bytes,6,opt,name=where,proto3" json:"where,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Index) Reset() {
 	*x = Index{}
-	mi := &file_sphere_protent_protent_proto_msgTypes[1]
+	mi := &file_sphere_protent_protent_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -215,7 +293,7 @@ func (x *Index) String() string {
 func (*Index) ProtoMessage() {}
 
 func (x *Index) ProtoReflect() protoreflect.Message {
-	mi := &file_sphere_protent_protent_proto_msgTypes[1]
+	mi := &file_sphere_protent_protent_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -228,7 +306,7 @@ func (x *Index) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Index.ProtoReflect.Descriptor instead.
 func (*Index) Descriptor() ([]byte, []int) {
-	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{1}
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Index) GetFields() []string {
@@ -248,6 +326,27 @@ func (x *Index) GetUnique() bool {
 func (x *Index) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *Index) GetDesc() []string {
+	if x != nil {
+		return x.Desc
+	}
+	return nil
+}
+
+func (x *Index) GetPrefix() map[string]uint32 {
+	if x != nil {
+		return x.Prefix
+	}
+	return nil
+}
+
+func (x *Index) GetWhere() string {
+	if x != nil {
+		return x.Where
 	}
 	return ""
 }
@@ -299,14 +398,22 @@ type Column struct {
 	// "decimal(10,2)". MariaDB uses "mysql". The type must hold what the field
 	// writes: an unset string is "", which is not a decimal or a date. MySQL gets
 	// no default in the database where the type does not accept it.
-	SqlType       map[string]string `protobuf:"bytes,14,rep,name=sql_type,json=sqlType,proto3" json:"sql_type,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	SqlType map[string]string `protobuf:"bytes,14,rep,name=sql_type,json=sqlType,proto3" json:"sql_type,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// collation is how MySQL compares and sorts a string column, also in a unique
+	// index: utf8mb4_general_ci ignores case. The default is utf8mb4_bin. SQLite
+	// ignores the option.
+	Collation string `protobuf:"bytes,15,opt,name=collation,proto3" json:"collation,omitempty"`
+	// update_func names a function, registered like that of default_func, whose
+	// result every update writes unless it sets the column. Like auto_time, an
+	// update never takes the value from a message.
+	UpdateFunc    string `protobuf:"bytes,16,opt,name=update_func,json=updateFunc,proto3" json:"update_func,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Column) Reset() {
 	*x = Column{}
-	mi := &file_sphere_protent_protent_proto_msgTypes[2]
+	mi := &file_sphere_protent_protent_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -318,7 +425,7 @@ func (x *Column) String() string {
 func (*Column) ProtoMessage() {}
 
 func (x *Column) ProtoReflect() protoreflect.Message {
-	mi := &file_sphere_protent_protent_proto_msgTypes[2]
+	mi := &file_sphere_protent_protent_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -331,7 +438,7 @@ func (x *Column) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Column.ProtoReflect.Descriptor instead.
 func (*Column) Descriptor() ([]byte, []int) {
-	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{2}
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Column) GetName() string {
@@ -432,6 +539,20 @@ func (x *Column) GetSqlType() map[string]string {
 	return nil
 }
 
+func (x *Column) GetCollation() string {
+	if x != nil {
+		return x.Collation
+	}
+	return ""
+}
+
+func (x *Column) GetUpdateFunc() string {
+	if x != nil {
+		return x.UpdateFunc
+	}
+	return ""
+}
+
 var file_sphere_protent_protent_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
@@ -484,14 +605,24 @@ var File_sphere_protent_protent_proto protoreflect.FileDescriptor
 
 const file_sphere_protent_protent_proto_rawDesc = "" +
 	"\n" +
-	"\x1csphere/protent/protent.proto\x12\x0esphere.protent\x1a google/protobuf/descriptor.proto\"L\n" +
+	"\x1csphere/protent/protent.proto\x12\x0esphere.protent\x1a google/protobuf/descriptor.proto\"{\n" +
 	"\x05Table\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12/\n" +
-	"\aindexes\x18\x02 \x03(\v2\x15.sphere.protent.IndexR\aindexes\"K\n" +
+	"\aindexes\x18\x02 \x03(\v2\x15.sphere.protent.IndexR\aindexes\x12-\n" +
+	"\x06checks\x18\x03 \x03(\v2\x15.sphere.protent.CheckR\x06checks\"/\n" +
+	"\x05Check\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04expr\x18\x02 \x01(\tR\x04expr\"\xeb\x01\n" +
 	"\x05Index\x12\x16\n" +
 	"\x06fields\x18\x01 \x03(\tR\x06fields\x12\x16\n" +
 	"\x06unique\x18\x02 \x01(\bR\x06unique\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"\x93\x04\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n" +
+	"\x04desc\x18\x04 \x03(\tR\x04desc\x129\n" +
+	"\x06prefix\x18\x05 \x03(\v2!.sphere.protent.Index.PrefixEntryR\x06prefix\x12\x14\n" +
+	"\x05where\x18\x06 \x01(\tR\x05where\x1a9\n" +
+	"\vPrefixEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xd2\x04\n" +
 	"\x06Column\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06ignore\x18\x02 \x01(\bR\x06ignore\x12\x16\n" +
@@ -509,7 +640,10 @@ const file_sphere_protent_protent_proto_rawDesc = "" +
 	"\n" +
 	"references\x18\r \x01(\tR\n" +
 	"references\x12>\n" +
-	"\bsql_type\x18\x0e \x03(\v2#.sphere.protent.Column.SqlTypeEntryR\asqlType\x1a:\n" +
+	"\bsql_type\x18\x0e \x03(\v2#.sphere.protent.Column.SqlTypeEntryR\asqlType\x12\x1c\n" +
+	"\tcollation\x18\x0f \x01(\tR\tcollation\x12\x1f\n" +
+	"\vupdate_func\x18\x10 \x01(\tR\n" +
+	"updateFunc\x1a:\n" +
 	"\fSqlTypeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*Q\n" +
@@ -540,33 +674,37 @@ func file_sphere_protent_protent_proto_rawDescGZIP() []byte {
 }
 
 var file_sphere_protent_protent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_sphere_protent_protent_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_sphere_protent_protent_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_sphere_protent_protent_proto_goTypes = []any{
 	(AutoTime)(0),                         // 0: sphere.protent.AutoTime
 	(TimeUnit)(0),                         // 1: sphere.protent.TimeUnit
 	(*Table)(nil),                         // 2: sphere.protent.Table
-	(*Index)(nil),                         // 3: sphere.protent.Index
-	(*Column)(nil),                        // 4: sphere.protent.Column
-	nil,                                   // 5: sphere.protent.Column.SqlTypeEntry
-	(*descriptorpb.MessageOptions)(nil),   // 6: google.protobuf.MessageOptions
-	(*descriptorpb.FieldOptions)(nil),     // 7: google.protobuf.FieldOptions
-	(*descriptorpb.EnumValueOptions)(nil), // 8: google.protobuf.EnumValueOptions
+	(*Check)(nil),                         // 3: sphere.protent.Check
+	(*Index)(nil),                         // 4: sphere.protent.Index
+	(*Column)(nil),                        // 5: sphere.protent.Column
+	nil,                                   // 6: sphere.protent.Index.PrefixEntry
+	nil,                                   // 7: sphere.protent.Column.SqlTypeEntry
+	(*descriptorpb.MessageOptions)(nil),   // 8: google.protobuf.MessageOptions
+	(*descriptorpb.FieldOptions)(nil),     // 9: google.protobuf.FieldOptions
+	(*descriptorpb.EnumValueOptions)(nil), // 10: google.protobuf.EnumValueOptions
 }
 var file_sphere_protent_protent_proto_depIdxs = []int32{
-	3, // 0: sphere.protent.Table.indexes:type_name -> sphere.protent.Index
-	0, // 1: sphere.protent.Column.auto_time:type_name -> sphere.protent.AutoTime
-	1, // 2: sphere.protent.Column.time_unit:type_name -> sphere.protent.TimeUnit
-	5, // 3: sphere.protent.Column.sql_type:type_name -> sphere.protent.Column.SqlTypeEntry
-	6, // 4: sphere.protent.table:extendee -> google.protobuf.MessageOptions
-	7, // 5: sphere.protent.column:extendee -> google.protobuf.FieldOptions
-	8, // 6: sphere.protent.enum_string:extendee -> google.protobuf.EnumValueOptions
-	2, // 7: sphere.protent.table:type_name -> sphere.protent.Table
-	4, // 8: sphere.protent.column:type_name -> sphere.protent.Column
-	9, // [9:9] is the sub-list for method output_type
-	9, // [9:9] is the sub-list for method input_type
-	7, // [7:9] is the sub-list for extension type_name
-	4, // [4:7] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4,  // 0: sphere.protent.Table.indexes:type_name -> sphere.protent.Index
+	3,  // 1: sphere.protent.Table.checks:type_name -> sphere.protent.Check
+	6,  // 2: sphere.protent.Index.prefix:type_name -> sphere.protent.Index.PrefixEntry
+	0,  // 3: sphere.protent.Column.auto_time:type_name -> sphere.protent.AutoTime
+	1,  // 4: sphere.protent.Column.time_unit:type_name -> sphere.protent.TimeUnit
+	7,  // 5: sphere.protent.Column.sql_type:type_name -> sphere.protent.Column.SqlTypeEntry
+	8,  // 6: sphere.protent.table:extendee -> google.protobuf.MessageOptions
+	9,  // 7: sphere.protent.column:extendee -> google.protobuf.FieldOptions
+	10, // 8: sphere.protent.enum_string:extendee -> google.protobuf.EnumValueOptions
+	2,  // 9: sphere.protent.table:type_name -> sphere.protent.Table
+	5,  // 10: sphere.protent.column:type_name -> sphere.protent.Column
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	9,  // [9:11] is the sub-list for extension type_name
+	6,  // [6:9] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_sphere_protent_protent_proto_init() }
@@ -580,7 +718,7 @@ func file_sphere_protent_protent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sphere_protent_protent_proto_rawDesc), len(file_sphere_protent_protent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 3,
 			NumServices:   0,
 		},

@@ -19,7 +19,7 @@ const Version = "v0.1.0-rc.1"
 type Config struct {
 	// ImportPath is the import path of the generated package.
 	ImportPath string
-	// Funcs maps the names used by default_func to Go functions.
+	// Funcs maps the names used by default_func and update_func to Go functions.
 	Funcs map[string]protogen.GoIdent
 }
 

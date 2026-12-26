@@ -63,7 +63,16 @@ message Product {
           "status",
           "created_at"
         ]
+        desc: ["created_at"]
         name: "product_listing"
+      },
+      {
+        // For a search by the start of the title. 20 characters tell most titles apart.
+        fields: ["title"]
+        prefix: {
+          key: "title"
+          value: 20
+        }
       }
     ]
   };
@@ -96,6 +105,12 @@ message Product {
   google.protobuf.Timestamp deleted_at = 15;
   google.protobuf.Timestamp created_at = 16 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
   google.protobuf.Timestamp updated_at = 17 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
+  // revision changes with every update, for the ETag of a response.
+  string revision = 18 [(sphere.protent.column) = {
+    default_func: "revision"
+    update_func: "revision"
+    size: 32
+  }];
 
   // The service fills these in from other tables.
   Category category = 20 [(sphere.protent.column) = {ignore: true}];
@@ -149,6 +164,17 @@ message Sku {
           "enabled",
           "price"
         ]
+      }
+    ]
+    // The service checks both first. These hold even if it has a bug.
+    checks: [
+      {
+        name: "price"
+        expr: "price > 0"
+      },
+      {
+        name: "stock"
+        expr: "stock >= 0"
       }
     ]
   };

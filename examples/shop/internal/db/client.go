@@ -21,6 +21,8 @@ var defaultNextId func() int64 = id.Next
 
 var defaultOrderNo func() string = id.OrderNo
 
+var defaultRevision func() string = id.Revision
+
 var defaultSessionId func() string = id.Session
 
 type clientConn = runtime.Conn

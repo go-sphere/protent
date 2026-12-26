@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"go/token"
@@ -159,6 +160,7 @@ func (p *parser) parseTable(m *protogen.Message, opts *protentpb.Table) {
 	for _, idx := range opts.GetIndexes() {
 		p.parseIndex(t, idx)
 	}
+	p.parseChecks(t, opts.GetChecks())
 }
 
 func (p *parser) checkKey(f *protogen.Field, opts *protentpb.Column) {
@@ -182,6 +184,9 @@ func (p *parser) checkKey(f *protogen.Field, opts *protentpb.Column) {
 	}
 	if opts.GetDefault() != "" || opts.GetAutoTime() != 0 {
 		p.failf(d, "the primary key cannot have default or auto_time: use default_func")
+	}
+	if opts.GetUpdateFunc() != "" {
+		p.failf(d, "the primary key cannot have update_func: it never changes")
 	}
 }
 
@@ -341,6 +346,16 @@ func (p *parser) checkOptions(c *column) {
 	if o.GetTimeUnit() != 0 && (o.GetAutoTime() == 0 || c.Kind != kindScalar) {
 		p.failf(d, "time_unit is only for an integer with auto_time")
 	}
+	if name := o.GetCollation(); name != "" {
+		if !c.IsString() && c.Kind != kindEnumString {
+			p.failf(d, "collation is only for string and for an enum with enum_string")
+		} else if !identifier.MatchString(name) {
+			p.failf(d, "the collation %q may only have letters, digits and underscores", name)
+		}
+	}
+	if o.GetUpdateFunc() != "" && (o.GetImmutable() || o.GetAutoTime() != 0) {
+		p.failf(d, "update_func cannot be combined with immutable or auto_time")
+	}
 	for _, name := range slices.Sorted(maps.Keys(o.GetSqlType())) {
 		if name != "mysql" && name != "sqlite3" {
 			p.failf(d, "sql_type has the unknown dialect %q: use mysql, which includes MariaDB, or sqlite3", name)
@@ -373,17 +388,25 @@ func (p *parser) checkIndexable(c *column, d protoreflect.Descriptor, what strin
 	}
 }
 
+// useFunc records that an option of the column names a registered function.
+func (p *parser) useFunc(c *column, option, name string) {
+	d := c.Field.Desc
+	if name == "" {
+		return
+	}
+	if _, ok := p.cfg.Funcs[name]; !ok {
+		p.failf(d, "%s %q is not registered: add the plugin parameter func.%s=import/path;Ident", option, name, name)
+	} else if first := p.funcs[name]; first == nil {
+		p.funcs[name] = c
+	} else if !sameType(first, c) {
+		p.failf(d, "%s %q already returns the type of %s, which differs: register another function", option, name, first.Field.Desc.FullName())
+	}
+}
+
 func (p *parser) parseDefault(c *column) {
 	d := c.Field.Desc
-	if name := c.Opts.GetDefaultFunc(); name != "" {
-		if _, ok := p.cfg.Funcs[name]; !ok {
-			p.failf(d, "default_func %q is not registered: add the plugin parameter func.%s=import/path;Ident", name, name)
-		} else if first := p.funcs[name]; first == nil {
-			p.funcs[name] = c
-		} else if !sameType(first, c) {
-			p.failf(d, "default_func %q already returns the type of %s, which differs: register another function", name, first.Field.Desc.FullName())
-		}
-	}
+	p.useFunc(c, "default_func", c.Opts.GetDefaultFunc())
+	p.useFunc(c, "update_func", c.Opts.GetUpdateFunc())
 	raw := c.Opts.GetDefault()
 	if raw == "" {
 		if c.Kind == kindEnumString && !c.Optional {
@@ -505,7 +528,7 @@ func (p *parser) parseIndex(t *table, opts *protentpb.Index) {
 		p.failf(d, "an index needs at least one field")
 		return
 	}
-	idx := index{Unique: opts.GetUnique()}
+	idx := index{Unique: opts.GetUnique(), Where: opts.GetWhere(), Prefix: make(map[*column]uint32)}
 	parts := []string{strings.ToLower(t.GoName)}
 	for _, name := range opts.GetFields() {
 		i := slices.IndexFunc(t.Columns, func(c *column) bool { return string(c.Field.Desc.Name()) == name })
@@ -518,14 +541,27 @@ func (p *parser) parseIndex(t *table, opts *protentpb.Index) {
 			p.failf(d, "the index names the field %s twice", name)
 			return
 		}
-		p.checkIndexable(c, d, "the index")
+		if n, ok := opts.GetPrefix()[name]; ok {
+			p.checkPrefix(c, d, n, idx.Unique)
+			idx.Prefix[c] = n
+		} else {
+			p.checkIndexable(c, d, "the index")
+		}
+		if slices.Contains(opts.GetDesc(), name) {
+			idx.Desc = append(idx.Desc, c)
+		}
 		idx.Columns = append(idx.Columns, c)
 		parts = append(parts, c.Name)
+	}
+	for _, name := range slices.Concat(opts.GetDesc(), slices.Sorted(maps.Keys(opts.GetPrefix()))) {
+		if !slices.Contains(opts.GetFields(), name) {
+			p.failf(d, "desc or prefix has %q, which is not in the fields of the index", name)
+		}
 	}
 	if n := len(idx.Columns); n > maxKeyColumns {
 		p.failf(d, "the index on %s has %d fields, and MySQL allows %d", strings.Join(parts, ", "), n, maxKeyColumns)
 	}
-	if n := keyBytes(idx.Columns); n > maxKeyBytes {
+	if n := keyBytes(idx); n > maxKeyBytes {
 		p.failf(d, "the index on %s has %d bytes, and MySQL allows %d: set a smaller size, or index fewer fields", strings.Join(parts, ", "), n, maxKeyBytes)
 	}
 	idx.Name = cmp.Or(opts.GetName(), strings.Join(parts, "_"))
@@ -536,12 +572,55 @@ func (p *parser) parseIndex(t *table, opts *protentpb.Index) {
 	t.Indexes = append(t.Indexes, idx)
 }
 
+// checkPrefix rejects a prefix that MySQL does not accept, or that would make the
+// databases disagree on what is unique.
+func (p *parser) checkPrefix(c *column, d protoreflect.Descriptor, n uint32, unique bool) {
+	switch size := c.Opts.GetSize(); {
+	case !c.IsString() && c.Kind != kindBytes:
+		p.failf(d, "prefix is only for string and bytes, and %s is neither", c.Name)
+	case n == 0:
+		p.failf(d, "the prefix of %s is 0", c.Name)
+	case !c.Opts.GetText() && c.Opts.GetSqlType()["mysql"] == "" && c.IsString() && n >= cmp.Or(size, defaultSize), c.Kind == kindBytes && size != 0 && n >= size:
+		p.failf(d, "the prefix of %s is not shorter than the column: remove it", c.Name)
+	case unique:
+		p.failf(d, "unique and prefix exclude each other: SQLite would compare all of %s, and MySQL only its start", c.Name)
+	}
+}
+
+// parseChecks names a constraint after its condition as well: the migration
+// compares constraints by name, and would not notice another condition.
+func (p *parser) parseChecks(t *table, checks []*protentpb.Check) {
+	d := t.Msg.Desc
+	seen := make(map[string]bool)
+	for _, c := range checks {
+		name, expr := c.GetName(), strings.TrimSpace(c.GetExpr())
+		switch {
+		case name == "" || expr == "":
+			p.failf(d, "a check needs a name and an expr")
+			continue
+		case seen[strings.ToLower(name)]:
+			p.failf(d, "the check %q exists twice", name)
+			continue
+		}
+		seen[strings.ToLower(name)] = true
+		sum := sha256.Sum256([]byte(expr))
+		full := fmt.Sprintf("%s_%s_%x", t.Name, name, sum[:4])
+		p.checkIdent(d, "check", full)
+		t.Checks = append(t.Checks, check{Name: full, Expr: expr})
+	}
+}
+
 // keyBytes returns the size of an index in MySQL, or 0 if a column has a type of
 // its own, which is trusted.
-func keyBytes(columns []*column) int {
+func keyBytes(idx index) int {
 	n := 0
-	for _, c := range columns {
+	for _, c := range idx.Columns {
+		prefix, ok := idx.Prefix[c]
 		switch {
+		case ok && c.Kind == kindBytes:
+			n += int(prefix)
+		case ok:
+			n += 4 * int(prefix)
 		case c.Opts.GetSqlType()["mysql"] != "":
 			return 0
 		case c.IsString() || c.Kind == kindEnumString:

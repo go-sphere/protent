@@ -35,3 +35,6 @@
   CASCADE`, and cleared the references of `SET NULL`. This affected databases with foreign
   keys, such as those of ent. All of it now runs on one connection.
 - `Migrate` returns `ErrTxStarted` in a transaction. It panicked there.
+- Indexes have `desc`, `prefix` and `where`, tables have `checks`, and string columns
+  have a `collation`. The README says what each database makes of them.
+- `update_func` names a function that gives a column a new value on every update.

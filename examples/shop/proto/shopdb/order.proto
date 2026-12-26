@@ -32,6 +32,12 @@ message Order {
           "status",
           "created_at"
         ]
+      },
+      {
+        // For a job that cancels the orders nobody pays.
+        fields: ["created_at"]
+        name: "order_pending"
+        where: "status = 'pending'"
       }
     ]
   };

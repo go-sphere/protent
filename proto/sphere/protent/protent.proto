@@ -18,6 +18,19 @@ message Table {
   // indexes lists the indexes of the table. A single unique column is shorter
   // to write as Column.unique.
   repeated Index indexes = 2;
+  // checks lists conditions that the database tests on every write.
+  repeated Check checks = 3;
+}
+
+// Check is a condition that every row of a table meets. A write that does not is
+// a ConstraintError. Migrate fails if a row that is there already does not.
+message Check {
+  // name says what is wrong if the condition does not hold. The constraint has
+  // the names of the table and of the check, and a hash of the condition.
+  string name = 1;
+  // expr is the condition in SQL, with the names of columns: "price >= 0". It is
+  // written into the statement as it is.
+  string expr = 2;
 }
 
 // Index describes one index of a table.
@@ -29,6 +42,17 @@ message Index {
   // name is the index name. The default joins the message name in lower case
   // and the column names with underscores: adminsession_uid.
   string name = 3;
+  // desc holds those of fields that are sorted from the largest to the smallest.
+  repeated string desc = 4;
+  // prefix maps a string or bytes field to the number of characters or bytes that
+  // MySQL indexes. It makes an index on a text column possible. SQLite indexes the
+  // whole value, so it cannot be combined with unique.
+  map<string, uint32> prefix = 5;
+  // where limits the index to the rows that meet a condition in SQL, with the names
+  // of columns: "deleted_at IS NULL". It is written into the statement as it is.
+  // MySQL has no such indexes: there, the index has every row, and Migrate fails if
+  // it is unique.
+  string where = 6;
 }
 
 // AutoTime selects when a column is filled with the current time.
@@ -95,6 +119,14 @@ message Column {
   // writes: an unset string is "", which is not a decimal or a date. MySQL gets
   // no default in the database where the type does not accept it.
   map<string, string> sql_type = 14;
+  // collation is how MySQL compares and sorts a string column, also in a unique
+  // index: utf8mb4_general_ci ignores case. The default is utf8mb4_bin. SQLite
+  // ignores the option.
+  string collation = 15;
+  // update_func names a function, registered like that of default_func, whose
+  // result every update writes unless it sets the column. Like auto_time, an
+  // update never takes the value from a message.
+  string update_func = 16;
 }
 
 extend google.protobuf.MessageOptions {

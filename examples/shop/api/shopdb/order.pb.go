@@ -906,7 +906,7 @@ var File_shopdb_order_proto protoreflect.FileDescriptor
 
 const file_shopdb_order_proto_rawDesc = "" +
 	"\n" +
-	"\x12shopdb/order.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14shopdb/account.proto\x1a\x1csphere/protent/protent.proto\"\x81\x06\n" +
+	"\x12shopdb/order.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14shopdb/account.proto\x1a\x1csphere/protent/protent.proto\"\xb2\x06\n" +
 	"\x05Order\x12\x1f\n" +
 	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x121\n" +
 	"\border_no\x18\x02 \x01(\tB\x16\x92\xa3\xa6\x89\x04\x10\x18\x01 \x018(R\border_noR\aorderNo\x120\n" +
@@ -927,14 +927,16 @@ const file_shopdb_order_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x0e \x01(\x03B\n" +
 	"\x92\xa3\xa6\x89\x04\x04X\x02`\x02R\tupdatedAt\x121\n" +
-	"\x05items\x18\x14 \x03(\v2\x11.shopdb.OrderItemB\b\x92\xa3\xa6\x89\x04\x02\x10\x01R\x05items:;¢\xa6\x89\x045\x12\x1d\n" +
+	"\x05items\x18\x14 \x03(\v2\x11.shopdb.OrderItemB\b\x92\xa3\xa6\x89\x04\x02\x10\x01R\x05items:l¢\xa6\x89\x04f\x12\x1d\n" +
 	"\auser_id\n" +
 	"\x06status\n" +
 	"\n" +
 	"created_at\x12\x14\n" +
 	"\x06status\n" +
 	"\n" +
-	"created_atB\f\n" +
+	"created_at\x12/\n" +
+	"\n" +
+	"created_at\x1a\rorder_pending2\x12status = 'pending'B\f\n" +
 	"\n" +
 	"_coupon_id\"\xc0\x03\n" +
 	"\tOrderItem\x12\x0e\n" +

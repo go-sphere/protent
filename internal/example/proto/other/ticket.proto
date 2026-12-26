@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package other;
+
+import "google/protobuf/timestamp.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/internal/example/other";
+
+// Ticket has the options that only change the schema of the database.
+message Ticket {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "queue",
+          "priority",
+          "id"
+        ]
+        desc: [
+          "priority",
+          "id"
+        ]
+      },
+      {
+        fields: [
+          "body",
+          "attachment"
+        ]
+        prefix: {
+          key: "body"
+          value: 20
+        }
+        prefix: {
+          key: "attachment"
+          value: 8
+        }
+      },
+      {
+        fields: ["closed_at"]
+        name: "ticket_open"
+        where: "closed_at IS NULL AND queue <> 'spam'"
+      }
+    ]
+    checks: [
+      {
+        name: "priority"
+        expr: "priority >= 0 AND priority < 10"
+      },
+      {
+        name: "queue"
+        expr: "queue <> 'it''s'"
+      }
+    ]
+  };
+
+  int64 id = 1;
+  string queue = 2 [(sphere.protent.column) = {
+    size: 50
+    collation: "utf8mb4_general_ci"
+  }];
+  int32 priority = 3;
+  string body = 4 [(sphere.protent.column) = {
+    text: true
+    collation: "utf8mb4_general_ci"
+  }];
+  bytes attachment = 5;
+  google.protobuf.Timestamp closed_at = 6;
+  // revision is 0 until the first update.
+  int64 revision = 7 [(sphere.protent.column) = {update_func: "nextid"}];
+  string code = 8 [(sphere.protent.column) = {
+    unique: true
+    collation: "utf8mb4_general_ci"
+    size: 20
+  }];
+}

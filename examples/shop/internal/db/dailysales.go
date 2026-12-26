@@ -156,7 +156,7 @@ type DailySalesUpsert struct {
 }
 
 // UpdateNewValues writes the columns set on the create builder of a row, and
-// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// those with AUTO_TIME_UPDATE or update_func, to the existing row. The primary key, immutable
 // columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *DailySalesUpsert) UpdateNewValues() *DailySalesUpsert {
 	runtime.UpdateNewValues(u.dailySalesUpsert)

@@ -41,6 +41,8 @@ const (
 	FieldDeletedAt = "deleted_at"
 	FieldCreatedAt = "created_at"
 	FieldUpdatedAt = "updated_at"
+	// revision changes with every update, for the ETag of a response.
+	FieldRevision = "revision"
 )
 
 // And matches the rows that match all predicates.
@@ -634,6 +636,63 @@ func UpdatedAtNotNil() predicate.Product {
 // ByUpdatedAt sorts by updated_at.
 func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
+}
+
+func RevisionEQ(v string) predicate.Product {
+	return sql.FieldEQ(FieldRevision, v)
+}
+
+func RevisionNEQ(v string) predicate.Product {
+	return sql.FieldNEQ(FieldRevision, v)
+}
+
+func RevisionGT(v string) predicate.Product {
+	return sql.FieldGT(FieldRevision, v)
+}
+
+func RevisionGTE(v string) predicate.Product {
+	return sql.FieldGTE(FieldRevision, v)
+}
+
+func RevisionLT(v string) predicate.Product {
+	return sql.FieldLT(FieldRevision, v)
+}
+
+func RevisionLTE(v string) predicate.Product {
+	return sql.FieldLTE(FieldRevision, v)
+}
+
+func RevisionContains(v string) predicate.Product {
+	return sql.FieldContains(FieldRevision, v)
+}
+
+func RevisionHasPrefix(v string) predicate.Product {
+	return sql.FieldHasPrefix(FieldRevision, v)
+}
+
+func RevisionHasSuffix(v string) predicate.Product {
+	return sql.FieldHasSuffix(FieldRevision, v)
+}
+
+func RevisionEqualFold(v string) predicate.Product {
+	return runtime.EqualFold(FieldRevision, v)
+}
+
+func RevisionContainsFold(v string) predicate.Product {
+	return runtime.ContainsFold(FieldRevision, v)
+}
+
+func RevisionIn(vs ...string) predicate.Product {
+	return sql.FieldIn(FieldRevision, vs...)
+}
+
+func RevisionNotIn(vs ...string) predicate.Product {
+	return sql.FieldNotIn(FieldRevision, vs...)
+}
+
+// ByRevision sorts by revision.
+func ByRevision(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldRevision, opts...).ToFunc()
 }
 
 var refProductTagByProductId = runtime.Reference{Table: "product_tags", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}

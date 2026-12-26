@@ -132,7 +132,8 @@ func (UserStatus) EnumDescriptor() ([]byte, []int) {
 type User struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Email string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
+	// email is unique without regard to case. SQLite does tell the case apart.
+	Email string `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
 	// phone is NULL if it is unknown: several users can have none.
 	Phone *string `protobuf:"bytes,3,opt,name=phone,proto3,oneof" json:"phone,omitempty"`
 	// password is a hash.
@@ -613,10 +614,10 @@ var File_shopdb_account_proto protoreflect.FileDescriptor
 
 const file_shopdb_account_proto_rawDesc = "" +
 	"\n" +
-	"\x14shopdb/account.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\xd0\a\n" +
+	"\x14shopdb/account.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\xe4\a\n" +
 	"\x04User\x12\x1f\n" +
-	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x12#\n" +
-	"\x05email\x18\x02 \x01(\tB\r\x92\xa3\xa6\x89\x04\a\x18\x010\x018\xbf\x01R\x05email\x12%\n" +
+	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x127\n" +
+	"\x05email\x18\x02 \x01(\tB!\x92\xa3\xa6\x89\x04\x1b\x18\x010\x018\xbf\x01z\x12utf8mb4_general_ciR\x05email\x12%\n" +
 	"\x05phone\x18\x03 \x01(\tB\n" +
 	"\x92\xa3\xa6\x89\x04\x04\x18\x018\x14H\x00R\x05phone\x88\x01\x01\x12(\n" +
 	"\bpassword\x18\x04 \x01(\tB\f\x92\xa3\xa6\x89\x04\x06(\x010\x018dR\bpassword\x12+\n" +

@@ -230,6 +230,8 @@ type Product struct {
 	DeletedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// revision changes with every update, for the ETag of a response.
+	Revision string `protobuf:"bytes,18,opt,name=revision,proto3" json:"revision,omitempty"`
 	// The service fills these in from other tables.
 	Category      *Category `protobuf:"bytes,20,opt,name=category,proto3" json:"category,omitempty"`
 	Skus          []*Sku    `protobuf:"bytes,21,rep,name=skus,proto3" json:"skus,omitempty"`
@@ -385,6 +387,13 @@ func (x *Product) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Product) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 func (x *Product) GetCategory() *Category {
@@ -792,7 +801,7 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\x04sort\"?\n" +
 	"\x03Tag\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12 \n" +
-	"\x04name\x18\x02 \x01(\tB\f\x92\xa3\xa6\x89\x04\x06\x18\x010\x0182R\x04name:\x06¢\xa6\x89\x04\x00\"\x97\b\n" +
+	"\x04name\x18\x02 \x01(\tB\f\x92\xa3\xa6\x89\x04\x06\x18\x010\x0182R\x04name:\x06¢\xa6\x89\x04\x00\"\xf2\b\n" +
 	"\aProduct\x12\x1f\n" +
 	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x128\n" +
 	"\vcategory_id\x18\x02 \x01(\x03B\x17\x92\xa3\xa6\x89\x04\x11j\x0fshopdb.CategoryR\n" +
@@ -817,17 +826,21 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampB\b\x92\xa3\xa6\x89\x04\x02X\x01R\tcreatedAt\x12C\n" +
 	"\n" +
-	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampB\b\x92\xa3\xa6\x89\x04\x02X\x02R\tupdatedAt\x126\n" +
+	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampB\b\x92\xa3\xa6\x89\x04\x02X\x02R\tupdatedAt\x129\n" +
+	"\brevision\x18\x12 \x01(\tB\x1d\x92\xa3\xa6\x89\x04\x178 R\brevision\x82\x01\brevisionR\brevision\x126\n" +
 	"\bcategory\x18\x14 \x01(\v2\x10.shopdb.CategoryB\b\x92\xa3\xa6\x89\x04\x02\x10\x01R\bcategory\x12)\n" +
 	"\x04skus\x18\x15 \x03(\v2\v.shopdb.SkuB\b\x92\xa3\xa6\x89\x04\x02\x10\x01R\x04skus\x12)\n" +
 	"\x04tags\x18\x16 \x03(\v2\v.shopdb.TagB\b\x92\xa3\xa6\x89\x04\x02\x10\x01R\x04tags\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01::¢\xa6\x89\x044\x122\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:Z¢\xa6\x89\x04T\x12>\n" +
 	"\vcategory_id\n" +
 	"\x06status\n" +
 	"\n" +
-	"created_at\x1a\x0fproduct_listingB\t\n" +
+	"created_at\x1a\x0fproduct_listing\"\n" +
+	"created_at\x12\x12\n" +
+	"\x05title*\t\n" +
+	"\x05title\x10\x14B\t\n" +
 	"\a_rating\"9\n" +
 	"\x03Faq\x12\x1a\n" +
 	"\bquestion\x18\x01 \x01(\tR\bquestion\x12\x16\n" +
@@ -843,7 +856,7 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\n" +
 	"product_id\n" +
 	"\x06tag_id\x10\x01\x12\b\n" +
-	"\x06tag_id\"\xd0\x04\n" +
+	"\x06tag_id\"\xf9\x04\n" +
 	"\x03Sku\x12\x1f\n" +
 	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x127\n" +
 	"\n" +
@@ -867,11 +880,14 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\n" +
 	"SpecsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:$¢\xa6\x89\x04\x1e\x12\x1c\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:M¢\xa6\x89\x04G\x12\x1c\n" +
 	"\n" +
 	"product_id\n" +
 	"\aenabled\n" +
-	"\x05price\"\x83\x04\n" +
+	"\x05price\x1a\x12\n" +
+	"\x05price\x12\tprice > 0\x1a\x13\n" +
+	"\x05stock\x12\n" +
+	"stock >= 0\"\x83\x04\n" +
 	"\x06Review\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12@\n" +
 	"\rorder_item_id\x18\x02 \x01(\x03B\x1c\x92\xa3\xa6\x89\x04\x16\x18\x01 \x01j\x10shopdb.OrderItemR\vorderItemId\x127\n" +

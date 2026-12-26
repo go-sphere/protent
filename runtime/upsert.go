@@ -38,7 +38,8 @@ func NewBulkUpsert[M any, K Key](bulk *CreateBulk[M, K], columns ...string) (*Up
 }
 
 // UpdateNewValues makes an existing row take the values that were set on the
-// create builder of the row, and the current time in AUTO_TIME_UPDATE columns.
+// create builder of the row, the current time in AUTO_TIME_UPDATE columns, and the
+// result of update_func.
 // Columns that were not set keep their value. So do the primary key, immutable
 // columns and those with AUTO_TIME_CREATE, even if they were set.
 func UpdateNewValues[M any, K Key](u *Upsert[M, K]) { u.newValues = true }

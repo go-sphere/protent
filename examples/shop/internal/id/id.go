@@ -1,4 +1,4 @@
-// Package id generates the identifiers that default_func names in the protos.
+// Package id generates the identifiers that default_func and update_func name in the protos.
 package id
 
 import (
@@ -29,3 +29,6 @@ func OrderNo() string {
 
 // Session returns a random key.
 func Session() string { return rand.Text() }
+
+// Revision returns a value that no other version of a row has.
+func Revision() string { return rand.Text() }

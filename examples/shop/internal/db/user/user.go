@@ -20,7 +20,8 @@ const Table = "users"
 
 // Column names.
 const (
-	FieldId    = "id"
+	FieldId = "id"
+	// email is unique without regard to case. SQLite does tell the case apart.
 	FieldEmail = "email"
 	// phone is NULL if it is unknown: several users can have none.
 	FieldPhone = "phone"

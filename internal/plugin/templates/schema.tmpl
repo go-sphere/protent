@@ -17,9 +17,17 @@ var Tables = []*{{schema "Table"}}{
 {{- if .Indexes}}
 		Indexes: []*{{schema "Index"}}{
 {{- range $index := .Indexes}}
-			{Name: {{quote .Name}}, {{if .Unique}}Unique: true, {{end}}Columns: []*{{schema "Column"}}{ {{- range $i, $c := .Columns}}{{if $i}}, {{end}}{{$columns}}[{{$index.ColumnIndex $c}}]{{end -}} }},
+			{Name: {{quote .Name}}, {{if .Unique}}Unique: true, {{end}}Columns: []*{{schema "Column"}}{ {{- range $i, $c := .Columns}}{{if $i}}, {{end}}{{$columns}}[{{$index.ColumnIndex $c}}]{{end -}} }
+{{- with indexNote .}}, Annotation: {{.}}{{end}}},
 {{- end}}
 		},
+{{- end}}
+{{- if .Checks}}
+		Annotation: &{{entsql "Annotation"}}{Checks: map[string]string{
+{{- range .Checks}}
+			{{quote .Name}}: {{quote .Expr}},
+{{- end}}
+		}},
 {{- end}}
 	},
 {{- end}}
