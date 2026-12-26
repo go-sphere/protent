@@ -107,7 +107,7 @@ var skuColumns = []*schema.Column{
 	{Name: "price", Type: field.TypeInt64, Default: 0, Comment: "price is in cents, like every amount."},
 	{Name: "cost", Type: field.TypeInt64, Default: 0, Comment: "cost is not for customers."},
 	{Name: "stock", Type: field.TypeInt64, Default: 0},
-	{Name: "weight", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,3)", "sqlite3": "real"}, Default: 0.1, Comment: "weight is in kilograms."},
+	{Name: "weight", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,3)", "postgres": "numeric(10,3)", "sqlite3": "real"}, Default: 0.1, Comment: "weight is in kilograms."},
 	{Name: "spec_hash", Type: field.TypeInt64, Default: 0, Comment: "spec_hash finds the variant with given specs, and is 0 without any. It is signed, because SQLite has no integers from 2^63 on."},
 	{Name: "version", Type: field.TypeInt64, Default: 1, Comment: "version counts the changes, for optimistic locks."},
 	{Name: "enabled", Type: field.TypeBool, Default: true},

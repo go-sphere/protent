@@ -20,6 +20,7 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
 	"github.com/go-sphere/protent/examples/shop/internal/db"
@@ -36,7 +37,7 @@ type config struct {
 
 func main() {
 	var cfg config
-	flag.StringVar(&cfg.driver, "driver", "sqlite", "sqlite or mysql")
+	flag.StringVar(&cfg.driver, "driver", "sqlite", "sqlite, mysql or pgx, which is PostgreSQL")
 	flag.StringVar(&cfg.dsn, "dsn", "", "the database; the default is a temporary SQLite file")
 	flag.StringVar(&cfg.addr, "addr", "127.0.0.1:8080", "where serve listens")
 	flag.BoolVar(&cfg.debug, "debug", false, "print every statement")

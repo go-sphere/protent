@@ -22,6 +22,8 @@ go run . $DB migrate
 SHOP_PAYMENT_SECRET=... go run . $DB serve
 ```
 
+PostgreSQL has `DB='-driver pgx -dsn postgres://user:password@host:5432/shop'`.
+
 | Path | Content |
 |---|---|
 | `proto/shopdb` | The tables. They use every option of `sphere.protent` |
@@ -63,7 +65,7 @@ SHOP_PAYMENT_SECRET=... go run . $DB serve
 | A guard against a query in a loop | `sqltrace`, `TestStatements` |
 | Indexes with a descending column (`desc`) and with the start of a text (`prefix`) | `Product` |
 | An index on some of the rows (`where`) | `Order` |
-| A unique column without regard to case (`collation`) | `User.email` |
+| A unique column without regard to case (`collation`, on MySQL and MariaDB only) | `User.email` |
 | A value that changes with every update (`update_func`) | `Product.revision` |
 | Conditions the database keeps, whatever the services do (`checks`) | `Sku` |
 | Foreign keys, one of each kind | `Session`, `Order.user_id`, `AuditLog` |
@@ -75,7 +77,7 @@ SHOP_PAYMENT_SECRET=... go run . $DB serve
 | Rows without a match | `NeverSold` |
 | Join with a subquery | `BestSellers`, `StockDifferences` |
 | `ROW_NUMBER()`: the latest rows of each group | `LatestOrders` |
-| Hand-written SQL with a running total | `Trend` |
+| Hand-written SQL that runs on every database, here with a running total | `Trend` |
 
 ## Worth knowing
 

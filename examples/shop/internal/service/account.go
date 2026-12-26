@@ -170,13 +170,16 @@ func (s *Service) UserWithAddresses(ctx context.Context, id int64) (*shopdb.User
 }
 
 // Invited returns everyone a user invited, directly or not.
-// The recursion is written by hand, and the rows are still messages.
+// The recursion is written by hand, and the rows are still messages. Arg writes the
+// placeholder that the database has.
 func (s *Service) Invited(ctx context.Context, id int64, maxDepth int) ([]*shopdb.User, error) {
-	return s.db.User.Raw(ctx, `
-		WITH RECURSIVE tree (id, depth) AS (
-			SELECT id, 1 FROM users WHERE inviter_id = ?
-			UNION ALL
-			SELECT u.id, tree.depth + 1 FROM users u JOIN tree ON u.inviter_id = tree.id WHERE tree.depth < ?
-		)
-		SELECT u.* FROM users u JOIN tree ON tree.id = u.id ORDER BY tree.depth, u.id`, id, maxDepth)
+	return protent.QueryAs[shopdb.User](ctx, s.db, sql.ExprFunc(func(b *sql.Builder) {
+		b.WriteString(`
+			WITH RECURSIVE tree (id, depth) AS (
+				SELECT id, 1 FROM users WHERE inviter_id = `).Arg(id).WriteString(`
+				UNION ALL
+				SELECT u.id, tree.depth + 1 FROM users u JOIN tree ON u.inviter_id = tree.id WHERE tree.depth < `).Arg(maxDepth).WriteString(`
+			)
+			SELECT u.* FROM users u JOIN tree ON tree.id = u.id ORDER BY tree.depth, u.id`)
+	}))
 }

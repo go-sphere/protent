@@ -47,16 +47,17 @@ type Service struct {
 // New returns a shop on the given client.
 func New(client *db.Client) *Service { return &Service{db: client} }
 
-// Connect returns a client of the database. The driver is "sqlite" or "mysql", which
-// must be imported by the caller. Every statement passes through the interceptors.
+// Connect returns a client of the database. The driver is "sqlite", "mysql", or "pgx"
+// for PostgreSQL, and must be imported by the caller. Every statement passes through
+// the interceptors.
 func Connect(driver, dsn string, interceptors ...protent.Interceptor) (*db.Client, error) {
+	name, ok := map[string]string{"sqlite": dialect.SQLite, "mysql": dialect.MySQL, "pgx": dialect.Postgres}[driver]
+	if !ok {
+		return nil, fmt.Errorf("unknown driver %q", driver)
+	}
 	pool, err := stdsql.Open(driver, dsn)
 	if err != nil {
 		return nil, err
-	}
-	name := dialect.MySQL
-	if driver == "sqlite" {
-		name = dialect.SQLite
 	}
 	var drv dialect.Driver = sql.OpenDB(name, pool)
 	for _, fn := range interceptors {

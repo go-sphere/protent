@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	shopv1 "github.com/go-sphere/protent/examples/shop/api/shop/v1"
 	"github.com/go-sphere/protent/examples/shop/api/shopdb"
@@ -323,7 +324,13 @@ func (s *Service) ListProducts(ctx context.Context, req *shopv1.ListProductsRequ
 func hasAttribute(name, value string) predicate.Product {
 	return func(s *sql.Selector) {
 		s.Where(sql.P(func(b *sql.Builder) {
-			b.WriteString("JSON_EXTRACT(").Ident(s.C(product.FieldAttributes)).Comma().Arg(`$."` + name + `"`).WriteString(") = ").Arg(value)
+			column := s.C(product.FieldAttributes)
+			if b.Dialect() == dialect.Postgres {
+				b.Ident(column).WriteString(" ->> ").Arg(name)
+			} else {
+				b.WriteString("JSON_EXTRACT(").Ident(column).Comma().Arg(`$."` + name + `"`).WriteString(")")
+			}
+			b.WriteString(" = ").Arg(value)
 		}))
 	}
 }
@@ -347,13 +354,15 @@ func orderBy(list string) []func(*sql.Selector) {
 
 // categoryTree returns the ID of a category and of all below it.
 func (s *Service) categoryTree(ctx context.Context, root int64) ([]int64, error) {
-	rows, err := s.db.Category.Raw(ctx, `
-		WITH RECURSIVE tree (id) AS (
-			SELECT id FROM categories WHERE id = ?
-			UNION ALL
-			SELECT c.id FROM categories c JOIN tree ON c.parent_id = tree.id
-		)
-		SELECT id FROM tree`, root)
+	rows, err := protent.QueryAs[shopdb.Category](ctx, s.db, sql.ExprFunc(func(b *sql.Builder) {
+		b.WriteString(`
+			WITH RECURSIVE tree (id) AS (
+				SELECT id FROM categories WHERE id = `).Arg(root).WriteString(`
+				UNION ALL
+				SELECT c.id FROM categories c JOIN tree ON c.parent_id = tree.id
+			)
+			SELECT id FROM tree`)
+	}))
 	ids := make([]int64, len(rows))
 	for i, c := range rows {
 		ids[i] = c.Id

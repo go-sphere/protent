@@ -151,17 +151,19 @@ func (s *Service) BestSellers(ctx context.Context, limit int) ([]*shopdb.Product
 }
 
 // LatestOrders returns the last n orders of each user, with a window function
-// in a subquery.
+// in a subquery. Only QueryAs tells a query its database: one that is rendered here has
+// to know it from the start.
 func (s *Service) LatestOrders(ctx context.Context, userIDs []int64, n int) ([]*shopdb.Order, error) {
-	o := sql.Table(order.Table)
-	numbered := sql.Select(o.C("*")).
+	b := sql.Dialect(s.db.Driver().Dialect())
+	o := b.Table(order.Table)
+	numbered := b.Select(o.C("*")).
 		AppendSelectExprAs(sql.RowNumber().
 			PartitionBy(o.C(order.FieldUserId)).
 			OrderBy(sql.Desc(o.C(order.FieldCreatedAt)), sql.Desc(o.C(order.FieldId))), "n").
 		From(o)
 	order.UserIdIn(userIDs...)(numbered)
 	numbered.As("numbered")
-	query, args := sql.Select("*").
+	query, args := b.Select("*").
 		From(numbered).
 		Where(sql.LTE("n", n)).
 		OrderBy(order.FieldUserId, "n").
@@ -198,27 +200,31 @@ func (s *Service) RefreshDay(ctx context.Context, day time.Time) error {
 }
 
 // Trend returns the sales of each day with a running total. The SQL is written
-// by hand.
+// by hand. Arg writes the placeholder that the database has.
 func (s *Service) Trend(ctx context.Context, from, to string) ([]*shopv1.DayTrend, error) {
-	return protent.QueryAs[shopv1.DayTrend](ctx, s.db, sql.Expr(`
-		SELECT day, SUM(amount) AS amount, SUM(SUM(amount)) OVER (ORDER BY day) AS running_total
-		FROM daily_sales
-		WHERE day BETWEEN ? AND ?
-		GROUP BY day
-		ORDER BY day`, from, to))
+	return protent.QueryAs[shopv1.DayTrend](ctx, s.db, sql.ExprFunc(func(b *sql.Builder) {
+		b.WriteString(`
+			SELECT day, SUM(amount) AS amount, SUM(SUM(amount)) OVER (ORDER BY day) AS running_total
+			FROM daily_sales
+			WHERE day BETWEEN `).Arg(from).WriteString(" AND ").Arg(to).WriteString(`
+			GROUP BY day
+			ORDER BY day`)
+	}))
 }
 
 // StockDifferences compares the stock of each SKU with the sum of its log. An
-// empty result means that the books are right.
+// empty result means that the books are right. ExprP takes text as it is, so the names in
+// it need the quotes of the database.
 func (s *Service) StockDifferences(ctx context.Context) ([]*shopv1.StockDifference, error) {
-	l := sql.Table(stocklog.Table)
-	logged := sql.Select(l.C(stocklog.FieldSkuId), sql.As(sql.Sum(l.C(stocklog.FieldDelta)), "logged")).
+	b := sql.Dialect(s.db.Driver().Dialect())
+	l := b.Table(stocklog.Table)
+	logged := b.Select(l.C(stocklog.FieldSkuId), sql.As(sql.Sum(l.C(stocklog.FieldDelta)), "logged")).
 		From(l).
 		GroupBy(l.C(stocklog.FieldSkuId)).
 		As("logs")
-	k := sql.Table(sku.Table).As("k")
+	k := b.Table(sku.Table).As("k")
 	total := "COALESCE(" + logged.C("logged") + ", 0)"
-	q := sql.Select(
+	q := b.Select(
 		sql.As(k.C(sku.FieldId), "sku_id"),
 		sql.As(k.C(sku.FieldCode), "code"),
 		k.C(sku.FieldStock),

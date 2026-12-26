@@ -204,6 +204,10 @@ message Sku {
       value: "decimal(10,3)"
     }
     sql_type: {
+      key: "postgres"
+      value: "numeric(10,3)"
+    }
+    sql_type: {
       key: "sqlite3"
       value: "real"
     }
