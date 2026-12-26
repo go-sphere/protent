@@ -140,8 +140,8 @@ func (u *UpdateOne[M, P, K]) save(ctx context.Context, tx dialect.ExecQuerier, m
 	if err != nil {
 		return nil, err
 	}
-	sqlite := u.update.drv.Dialect() == dialect.SQLite
-	if sqlite && ran && affected == 0 {
+	name := u.update.drv.Dialect()
+	if name != dialect.MySQL && ran && affected == 0 {
 		return nil, &protent.NotFoundError{Table: table.table}
 	}
 	// After an update, by primary key only: it may have changed what the
@@ -152,7 +152,7 @@ func (u *UpdateOne[M, P, K]) save(ctx context.Context, tx dialect.ExecQuerier, m
 		s = selector(ctx, u.update.drv, &table.columns, nil, []P{P(sql.FieldEQ(table.key().Name, u.id))})
 	}
 	s.Select(table.quoted...)
-	if !sqlite {
+	if name != dialect.SQLite {
 		// The latest version of the row, which the UPDATE saw, and not the one in
 		// the snapshot of the transaction.
 		s.ForUpdate()

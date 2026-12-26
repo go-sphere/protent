@@ -325,7 +325,9 @@ type Index struct {
 	Desc []string `protobuf:"bytes,4,rep,name=desc,proto3" json:"desc,omitempty"`
 	// prefix maps a string or bytes field to the number of characters or bytes that
 	// MySQL indexes. It makes an index on a text column possible. SQLite indexes the
-	// whole value, so it cannot be combined with unique.
+	// whole value, so it cannot be combined with unique. PostgreSQL has neither: there,
+	// the index ends before the first of these fields. If it starts with one, it is a
+	// hash index of that field, which finds equal values only.
 	Prefix map[string]uint32 `protobuf:"bytes,5,rep,name=prefix,proto3" json:"prefix,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	// where limits the index to the rows that meet a condition in SQL, with the names
 	// of columns: "deleted_at IS NULL". It is written into the statement as it is.
@@ -451,14 +453,15 @@ type Column struct {
 	// "dbpb.Admin". It generates predicates and Load methods. It creates no index, and
 	// a foreign key only with on_delete.
 	References string `protobuf:"bytes,13,opt,name=references,proto3" json:"references,omitempty"`
-	// sql_type maps a dialect ("mysql", "sqlite3") to a column type, such as
+	// sql_type maps a dialect ("mysql", "postgres", "sqlite3") to a column type, such as
 	// "decimal(10,2)". MariaDB uses "mysql". The type must hold what the field
-	// writes: an unset string is "", which is not a decimal or a date. MySQL gets
-	// no default in the database where the type does not accept it.
+	// writes: an unset string is "", which is not a decimal or a date. MySQL and
+	// PostgreSQL get no default in the database where the type does not accept it.
 	SqlType map[string]string `protobuf:"bytes,14,rep,name=sql_type,json=sqlType,proto3" json:"sql_type,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// collation is how MySQL compares and sorts a string column, also in a unique
-	// index: utf8mb4_general_ci ignores case. The default is utf8mb4_bin. SQLite
-	// ignores the option.
+	// index: utf8mb4_general_ci ignores case. The default is utf8mb4_bin. SQLite and
+	// PostgreSQL ignore the option. For PostgreSQL, sql_type can be "citext", from the
+	// extension of that name.
 	Collation string `protobuf:"bytes,15,opt,name=collation,proto3" json:"collation,omitempty"`
 	// update_func names a function, registered like that of default_func, whose
 	// result every update writes unless it sets the column. Like auto_time, an

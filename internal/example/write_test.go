@@ -265,7 +265,7 @@ func TestUpdate(t *testing.T) {
 	})
 	t.Run("modify", func(t *testing.T) {
 		m := must[*dbpb.Sample](t)(client.Sample.UpdateOneID(id).SetNote("m").Modify(func(b *sql.UpdateBuilder) {
-			b.Set(sample.FieldI64, sql.Expr("i64 * 2 + ?", 40))
+			b.Set(sample.FieldI64, sql.ExprFunc(func(b *sql.Builder) { b.WriteString("i64 * 2 + ").Arg(40) }))
 			sqljson.Append(b, sample.FieldTags, []string{"new"})
 		}).Save(ctx))
 		if m.Note != "m" || m.I64 != 42 || !slices.Equal(m.Tags, []string{"a", "all", "new"}) {
@@ -286,7 +286,7 @@ func TestUpdate(t *testing.T) {
 		}
 	})
 	t.Run("condition in a modifier", func(t *testing.T) {
-		if mysqlServer != "" {
+		if onMySQL {
 			t.Skip("MySQL does not tell a condition that failed from values that were already there")
 		}
 		update := func() *db.SampleUpdateOne {
@@ -339,7 +339,7 @@ func TestUpdate(t *testing.T) {
 // TestOptimisticLock: a condition on a stale version must fail even in a
 // transaction whose snapshot still shows the old version.
 func TestOptimisticLock(t *testing.T) {
-	if mysqlServer == "" {
+	if onSQLite {
 		t.Skip("SQLite does not let another connection write during the transaction")
 	}
 	client := open(t)
@@ -361,14 +361,16 @@ func TestOptimisticLock(t *testing.T) {
 // TestUpdateReturnsTheLatestRow: the update sees what others committed after
 // the snapshot of the transaction, so the returned row must show it as well.
 func TestUpdateReturnsTheLatestRow(t *testing.T) {
-	if mysqlServer == "" {
+	if onSQLite {
 		t.Skip("SQLite does not let another connection write during the transaction")
 	}
 	client := open(t)
 	m := must[*dbpb.Sample](t)(client.Sample.Create().SetCode("a").SetNote("old").Save(t.Context()))
 	err := client.WithTx(t.Context(), func(ctx context.Context, tx *db.Client) error {
-		if _, err := tx.ExecContext(ctx, "SET SESSION innodb_snapshot_isolation = OFF"); err != nil && !strings.Contains(err.Error(), "Unknown system variable") {
-			return err
+		if onMySQL {
+			if _, err := tx.ExecContext(ctx, "SET SESSION innodb_snapshot_isolation = OFF"); err != nil && !strings.Contains(err.Error(), "Unknown system variable") {
+				return err
+			}
 		}
 		if _, err := tx.Sample.Get(ctx, m.Id); err != nil { // takes the snapshot
 			return err

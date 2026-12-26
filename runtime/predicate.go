@@ -98,14 +98,14 @@ func condition[P ~func(*sql.Selector)](s *sql.Selector, p P) *sql.Predicate {
 }
 
 // EqualFold matches the rows whose column equals v without regard to case. SQLite
-// folds only ASCII letters.
+// folds only ASCII letters, and PostgreSQL those that the locale of the database knows.
 func EqualFold(column, v string) func(*sql.Selector) {
 	return func(s *sql.Selector) {
 		c := s.C(column)
 		s.Where(sql.P(func(b *sql.Builder) {
 			// The function of ent folds v in Go, which knows other letters than
 			// the database, and then not even the same text is equal.
-			if b.Dialect() == dialect.SQLite {
+			if b.Dialect() != dialect.MySQL {
 				b.WriteString("LOWER(").Ident(c).WriteString(") = LOWER(").Arg(v).WriteByte(')')
 				return
 			}
@@ -120,11 +120,15 @@ func ContainsFold(column, v string) func(*sql.Selector) {
 	return func(s *sql.Selector) {
 		c := s.C(column)
 		s.Where(sql.P(func(b *sql.Builder) {
-			if b.Dialect() == dialect.SQLite {
+			pattern := "%" + likeEscaper.Replace(v) + "%"
+			switch b.Dialect() {
+			case dialect.SQLite:
 				b.Join(sql.Contains(c, v)) // LIKE of SQLite folds the same letters
-				return
+			case dialect.Postgres:
+				b.Ident(c).WriteString(" ILIKE ").Arg(pattern)
+			default:
+				b.Ident(c).WriteString(foldCollation + " LIKE ").Arg(pattern)
 			}
-			b.Ident(c).WriteString(foldCollation + " LIKE ").Arg("%" + likeEscaper.Replace(v) + "%")
 		}))
 	}
 }

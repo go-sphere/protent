@@ -53,7 +53,7 @@ build:
 	set -e; for dir in . $(EXAMPLES); do (cd $$dir && $(GO) build ./...); done
 
 # SQLite only. test-databases runs the tests of the examples on MySQL 8.4, MySQL
-# 8.0 and MariaDB, and needs Docker.
+# 8.0, MariaDB and PostgreSQL, and needs Docker.
 test:
 	$(GO) test -race $(PACKAGES)
 	set -e; for dir in $(EXAMPLES); do (cd $$dir && $(GO) test -race ./...); done

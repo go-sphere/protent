@@ -21,6 +21,10 @@ message Booking {
       key: "mysql"
       value: "decimal(10,2)"
     }
+    sql_type: {
+      key: "postgres"
+      value: "numeric(10,2)"
+    }
   }];
   string note = 3 [(sphere.protent.column) = {
     default: "none"
@@ -117,6 +121,10 @@ message SMSOutbox {
     sql_type: {
       key: "mysql"
       value: "decimal(10,2)"
+    }
+    sql_type: {
+      key: "postgres"
+      value: "numeric(10,2)"
     }
   }];
   optional int64 retries = 6 [(sphere.protent.column) = {default: "3"}];

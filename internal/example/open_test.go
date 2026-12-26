@@ -11,6 +11,7 @@ import (
 
 	"ariga.io/atlas/sql/migrate"
 	_ "github.com/go-sql-driver/mysql"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
 	"github.com/go-sphere/protent/ent/dialect"
@@ -19,16 +20,33 @@ import (
 	"github.com/go-sphere/protent/internal/example/db"
 )
 
-// mysqlServer selects the database of the suite: a MySQL or MariaDB server,
-// such as "root:protent@tcp(127.0.0.1:3306)/", or SQLite when it is empty.
-var mysqlServer = os.Getenv("PROTENT_TEST_MYSQL")
+// The variables select the database of the suite: a MySQL or MariaDB server, such as
+// "root:protent@tcp(127.0.0.1:3306)/", a PostgreSQL server, such as
+// "postgres://postgres:protent@127.0.0.1:5432/", or SQLite when both are empty.
+var (
+	mysqlServer    = os.Getenv("PROTENT_TEST_MYSQL")
+	postgresServer = os.Getenv("PROTENT_TEST_POSTGRES")
+)
+
+// database is the dialect that the variables select.
+var database = func() string {
+	switch {
+	case mysqlServer != "":
+		return dialect.MySQL
+	case postgresServer != "":
+		return dialect.Postgres
+	}
+	return dialect.SQLite
+}()
+
+var onSQLite, onMySQL, onPostgres = database == dialect.SQLite, database == dialect.MySQL, database == dialect.Postgres
 
 var databases atomic.Int64
 
 // openEmpty returns a driver on a new, empty database.
 func openEmpty(t testing.TB) *sql.Driver {
 	t.Helper()
-	if mysqlServer == "" {
+	if onSQLite {
 		pool, err := stdsql.Open("sqlite", "file:"+t.TempDir()+"/protent.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 		if err != nil {
 			t.Fatal(err)
@@ -36,15 +54,19 @@ func openEmpty(t testing.TB) *sql.Driver {
 		t.Cleanup(func() { _ = pool.Close() })
 		return sql.OpenDB(dialect.SQLite, pool)
 	}
-	server, err := stdsql.Open("mysql", mysqlServer)
+	driver, address, options := "mysql", mysqlServer, "?parseTime=true"
+	if onPostgres {
+		driver, address, options = "pgx", postgresServer, ""
+	}
+	server, err := stdsql.Open(driver, address)
 	if err != nil {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf("protent_test_%d_%d", os.Getpid(), databases.Add(1))
-	if _, err := server.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4"); err != nil {
+	if _, err := server.Exec("CREATE DATABASE " + name); err != nil {
 		t.Fatal(err)
 	}
-	pool, err := stdsql.Open("mysql", mysqlServer+name+"?parseTime=true")
+	pool, err := stdsql.Open(driver, address+name+options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +77,20 @@ func openEmpty(t testing.TB) *sql.Driver {
 		}
 		_ = server.Close()
 	})
-	return sql.OpenDB(dialect.MySQL, pool)
+	return sql.OpenDB(database, pool)
+}
+
+// rebind writes a statement of MySQL as PostgreSQL has it: with numbered placeholders,
+// and other quotes around names.
+func rebind(query string) string {
+	if !onPostgres {
+		return query
+	}
+	parts := strings.Split(strings.ReplaceAll(query, "`", `"`), "?")
+	for i := range parts[:len(parts)-1] {
+		parts[i] += fmt.Sprintf("$%d", i+1)
+	}
+	return strings.Join(parts, "")
 }
 
 // open returns a client on a new database with all tables.

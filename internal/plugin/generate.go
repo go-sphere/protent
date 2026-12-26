@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	goparser "go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -590,19 +591,19 @@ func (f *goFile) dbColumn(c *column) string {
 }
 
 func (c *column) sqlTypes() string {
-	mysql, sqlite := c.Opts.GetSqlType()["mysql"], c.Opts.GetSqlType()["sqlite3"]
-	if mysql == "" && c.Kind == kindTimestamp {
-		mysql = "datetime(6)"
+	types := maps.Clone(c.Opts.GetSqlType())
+	if types["mysql"] == "" && c.Kind == kindTimestamp {
+		if types == nil {
+			types = make(map[string]string)
+		}
+		types["mysql"] = "datetime(6)"
+	}
+	if len(types) == 0 {
+		return ""
 	}
 	var out []string
-	if mysql != "" {
-		out = append(out, `"mysql": `+strconv.Quote(mysql))
-	}
-	if sqlite != "" {
-		out = append(out, `"sqlite3": `+strconv.Quote(sqlite))
-	}
-	if len(out) == 0 {
-		return ""
+	for _, dialect := range slices.Sorted(maps.Keys(types)) {
+		out = append(out, strconv.Quote(dialect)+": "+strconv.Quote(types[dialect]))
 	}
 	return "map[string]string{" + strings.Join(out, ", ") + "}"
 }

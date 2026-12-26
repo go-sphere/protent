@@ -12,6 +12,7 @@ import (
 	atlas "ariga.io/atlas/sql/schema"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 	"github.com/go-sphere/protent/internal/example/db"
@@ -30,7 +31,7 @@ func TestUpgrade(t *testing.T) {
 		saveSchema(t, filepath.Join("testdata", "schema", version, database+".sql"))
 	}
 	files, err := filepath.Glob(filepath.Join("testdata", "schema", "*", database+".sql"))
-	if err != nil || len(files) == 0 {
+	if err != nil || len(files) == 0 && !onPostgres { // which came after v0.1.0-rc.1
 		t.Fatalf("no schemas of %s: %v", database, err)
 	}
 	for _, file := range files {
@@ -41,8 +42,8 @@ func TestUpgrade(t *testing.T) {
 			if err := runScript(ctx, client, string(script)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := client.ExecContext(ctx, "INSERT INTO samples (id, code, note, i64, flag, `blob`, status, opt_i64, at, tags, nums, statuses, profiles, counts, status_by_id, profile_by_name) "+
-				"VALUES (7, 'old', '长', -5, 1, 'b', 'paid', 0, '2026-03-04 05:06:07.5', '[\"x\"]', '[]', '[]', '[]', '{\"n\":1}', '{}', '{}')"); err != nil {
+			if _, err := client.ExecContext(ctx, rebind("INSERT INTO samples (id, code, note, i64, flag, `blob`, status, opt_i64, at, tags, nums, statuses, profiles, counts, status_by_id, profile_by_name) "+
+				"VALUES (7, 'old', '长', -5, '1', 'b', 'paid', 0, '2026-03-04 05:06:07.5', '[\"x\"]', '[]', '[]', '[]', '{\"n\":1}', '{}', '{}')")); err != nil {
 				t.Fatal(err)
 			}
 			if err := client.Migrate(ctx, onlyAdditions(t)); err != nil {
@@ -96,8 +97,8 @@ func onlyAdditions(t *testing.T) schema.MigrateOption {
 // databaseName returns the name of the files in testdata/schema.
 func databaseName(t *testing.T, drv *sql.Driver) string {
 	t.Helper()
-	if mysqlServer == "" {
-		return "sqlite"
+	if !onMySQL {
+		return map[string]string{dialect.SQLite: "sqlite", dialect.Postgres: "postgres"}[database]
 	}
 	var version string
 	if err := drv.DB().QueryRowContext(t.Context(), "SELECT VERSION()").Scan(&version); err != nil {

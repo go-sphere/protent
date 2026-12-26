@@ -114,6 +114,7 @@ func selector[M any, P ~func(*sql.Selector)](ctx context.Context, drv dialect.Dr
 // render returns the statement of s, or the error a predicate or another function
 // left on it. The errors of a subquery only appear while it is written.
 func render(op, table string, s *sql.Selector) (string, []any, error) {
+	s.SetTotal(0) // PostgreSQL numbers the arguments, and a second Query would go on counting
 	query, args := s.Query()
 	if err := tablectx.Err(s); err != nil {
 		return "", nil, err

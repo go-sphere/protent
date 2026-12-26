@@ -31,9 +31,10 @@
 // a copy in its ent directory: predicates and modifiers written for ent's
 // sql.Selector work once their imports are changed.
 //
-// Supported databases are MySQL 8, MariaDB and SQLite. A MySQL DSN needs
+// Supported databases are MySQL 8, MariaDB, PostgreSQL and SQLite. A MySQL DSN needs
 // parseTime=true, and loc must stay UTC, if a table has Timestamp fields. On
-// SQLite, Migrate of the client needs foreign keys to be on:
+// PostgreSQL, SQL that is written by hand has $1 instead of ?, and any error ends a
+// transaction. On SQLite, Migrate of the client needs foreign keys to be on:
 // _pragma=foreign_keys(1) with modernc.org/sqlite.
 //
 // Errors are typed: see [IsNotFound], [IsNotSingular], [IsConstraintError] and

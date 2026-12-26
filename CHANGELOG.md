@@ -44,4 +44,12 @@
 - `GetMany` accepts any number of keys. It failed with more than a statement can have.
 - `SetAdmin(msg)` and the like copy the primary key when creating, if it is a string
   without `default_func`. The create failed before, unless `SetId` was called as well.
-- The plugin parameter `comments=true` writes proto comments to the tables and columns of MySQL.
+- The plugin parameter `comments=true` writes proto comments to the tables and columns of
+  MySQL and PostgreSQL.
+- PostgreSQL is supported, and tested on version 17 with pgx. `sql_type` accepts the key
+  `postgres`. The README has what is different there: placeholders, sequences, the sort
+  order, and a transaction after an error.
+- Names of tables, columns and indexes can have 63 characters, which is the limit of
+  PostgreSQL. It was 64.
+- `QueryAs` tells a query from `sql.ExprFunc` its database, so that `Arg` writes the
+  placeholder that it has.

@@ -112,9 +112,9 @@ func equal(t *testing.T, op string, got, want proto.Message) {
 func TestLargeUint64(t *testing.T) {
 	client := open(t)
 	_, err := client.Sample.Create().SetCode("a").SetU64(math.MaxUint64).Save(t.Context())
-	if mysqlServer == "" {
+	if !onMySQL {
 		if err == nil {
-			t.Error("SQLite has no such integer, but the write succeeded")
+			t.Errorf("%s has no such integer, but the write succeeded", database)
 		}
 		return
 	}
@@ -170,7 +170,7 @@ func TestTolerantRead(t *testing.T) {
 		t.Errorf("got tags %v, counts %v, profiles %v, profile %v", got.Tags, got.Counts, got.Profiles, got.Profile)
 	}
 	ms := must[[]*dbpb.Sample](t)(client.Sample.Raw(t.Context(),
-		"SELECT id, NULL AS code, NULL AS i64, NULL AS flag, NULL AS tags, NULL AS `blob`, NULL AS status, NULL AS kind, NULL AS f32, 1 AS other FROM samples"))
+		rebind("SELECT id, NULL AS code, NULL AS i64, NULL AS flag, NULL AS tags, NULL AS `blob`, NULL AS status, NULL AS kind, NULL AS f32, 1 AS other FROM samples")))
 	equal(t, "Raw", ms[0], &dbpb.Sample{Id: id})
 }
 

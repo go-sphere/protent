@@ -178,7 +178,7 @@ func TestInTx(t *testing.T) {
 // TestInterruptedStatement: SQLite ends the transaction when a write is
 // interrupted, and runs later statements outside of it.
 func TestInterruptedStatement(t *testing.T) {
-	if mysqlServer != "" {
+	if !onSQLite {
 		t.Skip("a server closes the connection")
 	}
 	client := open(t)
@@ -278,7 +278,7 @@ func TestWrapDriver(t *testing.T) {
 		if err := tx.Setting.Create().SetId("a").Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE id = ?", "b"); err != nil {
+		if _, err := tx.ExecContext(ctx, rebind("DELETE FROM settings WHERE id = ?"), "b"); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT id FROM settings")
@@ -347,7 +347,7 @@ func lockByReport(ctx context.Context, tx *db.Client, id string) error {
 // error. The result has the errors of WithTx.
 func crossLock(t *testing.T, client *db.Client, lock func(ctx context.Context, tx *db.Client, id string) error, fn func(ctx context.Context, tx *db.Client, err error) error, opts ...protent.TxOption) []error {
 	t.Helper()
-	if mysqlServer == "" {
+	if onSQLite {
 		t.Skip("SQLite locks the database, not rows")
 	}
 	ctx := t.Context()
@@ -414,8 +414,8 @@ func TestRetryAfterDeadlock(t *testing.T) {
 }
 
 // TestRetryAfterSnapshotConflict writes a row that changed after the
-// transaction read it. SQLite and MariaDB with innodb_snapshot_isolation refuse
-// that.
+// transaction read it. SQLite, PostgreSQL and MariaDB with innodb_snapshot_isolation
+// refuse that.
 func TestRetryAfterSnapshotConflict(t *testing.T) {
 	client := open(t)
 	ctx := t.Context()
@@ -426,7 +426,7 @@ func TestRetryAfterSnapshotConflict(t *testing.T) {
 		runs := 0
 		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 			runs++
-			if mysqlServer != "" {
+			if onMySQL {
 				if _, err := tx.ExecContext(ctx, "SET SESSION innodb_snapshot_isolation = ON"); err != nil {
 					t.Skip("the server does not have it")
 				}
@@ -440,7 +440,7 @@ func TestRetryAfterSnapshotConflict(t *testing.T) {
 				}
 			}
 			return tx.Setting.UpdateOneID("a").SetValue([]byte("mine")).Exec(ctx)
-		}, protent.Retry(retries))
+		}, protent.Retry(retries), protent.Isolation(stdsql.LevelRepeatableRead))
 		if (err == nil) != (retries == 1) || runs != retries+1 {
 			t.Errorf("Retry(%d): %d runs, err = %v", retries, runs, err)
 		}
@@ -495,7 +495,7 @@ func TestReadOnly(t *testing.T) {
 		}
 		return tx.Setting.Create().SetId("a").Exec(ctx)
 	}, protent.ReadOnly())
-	if (mysqlServer != "") != (err != nil) {
+	if (!onSQLite) != (err != nil) {
 		t.Errorf("err = %v; only SQLite must accept the write", err)
 	}
 }

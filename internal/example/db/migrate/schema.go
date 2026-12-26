@@ -107,7 +107,7 @@ var alertColumns = []*schema.Column{
 
 var bookingColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
-	{Name: "amount", Type: field.TypeString, SchemaType: map[string]string{"mysql": "decimal(10,2)"}, Default: ""},
+	{Name: "amount", Type: field.TypeString, SchemaType: map[string]string{"mysql": "decimal(10,2)", "postgres": "numeric(10,2)"}, Default: ""},
 	{Name: "note", Type: field.TypeString, SchemaType: map[string]string{"mysql": "mediumtext"}, Default: "none"},
 	{Name: "size", Type: field.TypeString, SchemaType: map[string]string{"mysql": "enum('s','l')"}, Default: "s"},
 	{Name: "status", Type: field.TypeString, SchemaType: map[string]string{"mysql": "ENUM('paid','closed')"}, Default: "closed"},
@@ -127,7 +127,7 @@ var sMSOutboxColumns = []*schema.Column{
 	{Name: "phone_number", Type: field.TypeString, Size: 20, Default: ""},
 	{Name: "channel", Type: field.TypeInt32, Default: 1},
 	{Name: "status", Type: field.TypeString, Default: "paid"},
-	{Name: "price", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,2)"}, Default: 1.5},
+	{Name: "price", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,2)", "postgres": "numeric(10,2)"}, Default: 1.5},
 	{Name: "retries", Type: field.TypeInt64, Nullable: true, Default: 3},
 	{Name: "quota", Type: field.TypeUint64, Default: uint64(9000000000000000000)},
 	{Name: "enabled", Type: field.TypeBool, Default: true},

@@ -35,7 +35,8 @@ const (
 	defaultSize = 255
 	// maxKeyColumns is the limit of MySQL for the columns of an index.
 	maxKeyColumns = 16
-	maxIdent      = 64
+	// maxIdent is the limit of PostgreSQL. MySQL accepts one more.
+	maxIdent = 63
 	// maxTableComment and maxColumnComment are limits of MySQL, in characters.
 	maxTableComment  = 2048
 	maxColumnComment = 1024
@@ -400,8 +401,8 @@ func (p *parser) checkOptions(c *column) {
 		p.failf(d, "update_func cannot be combined with immutable or auto_time")
 	}
 	for _, name := range slices.Sorted(maps.Keys(o.GetSqlType())) {
-		if name != "mysql" && name != "sqlite3" {
-			p.failf(d, "sql_type has the unknown dialect %q: use mysql, which includes MariaDB, or sqlite3", name)
+		if name != "mysql" && name != "postgres" && name != "sqlite3" {
+			p.failf(d, "sql_type has the unknown dialect %q: use mysql, which includes MariaDB, postgres or sqlite3", name)
 		} else if o.GetSqlType()[name] == "" {
 			p.failf(d, "sql_type of %s is empty", name)
 		}
@@ -804,7 +805,7 @@ func (p *parser) usedEnums() []*enumStrings {
 // parseForeignKey adds the foreign key of a column whose target is known.
 func (p *parser) parseForeignKey(c *column) {
 	d, key := c.Field.Desc, c.Target.Key()
-	if c.IsString() && c.Opts.GetCollation() != key.Opts.GetCollation() || c.Opts.GetSqlType()["mysql"] != key.Opts.GetSqlType()["mysql"] {
+	if c.IsString() && c.Opts.GetCollation() != key.Opts.GetCollation() || !maps.Equal(c.Opts.GetSqlType(), key.Opts.GetSqlType()) {
 		p.failf(d, "a foreign key needs the sql_type and the collation of the primary key it points to")
 	}
 	if !c.IsKey() && !c.Opts.GetUnique() && !slices.ContainsFunc(c.Table.Indexes, func(idx index) bool {

@@ -101,8 +101,8 @@ plugins:
   `update_func`. It
   takes no arguments and returns the Go type of the field.
 - `comments=true` writes the first paragraph of the proto comments to the tables and
-  columns of MySQL and MariaDB. A changed comment is then a change for `Migrate`. SQLite
-  has no comments.
+  columns of MySQL, MariaDB and PostgreSQL. A changed comment is then a change for
+  `Migrate`. SQLite has no comments.
 
 An invalid table fails the generation. The errors name the file, the line and
 the field, and all of them are reported at once. Go names that two fields or
@@ -149,13 +149,21 @@ message Post {
 `where` and `expr` are SQL with the names of columns, which are not always those of the
 fields. The databases differ:
 
-| Option | MySQL and MariaDB | SQLite |
-|---|---|---|
-| `desc` | yes | yes |
-| `prefix` | yes | The index has the whole value |
-| `where` | The index has every row. `Migrate` fails if it is unique | yes |
-| `checks` | yes | yes |
-| `collation` | yes | Ignored: `=` and `unique` tell the case apart |
+| Option | MySQL and MariaDB | PostgreSQL | SQLite |
+|---|---|---|---|
+| `desc` | yes | yes | yes |
+| `prefix` | yes | See below | The index has the whole value |
+| `where` | The index has every row. `Migrate` fails if it is unique | yes | yes |
+| `checks` | yes | yes | yes |
+| `collation` | yes | Ignored, as on SQLite | Ignored: `=` and `unique` tell the case apart |
+
+PostgreSQL has no `prefix`, and its indexes refuse a row with a value of more than about
+2700 bytes. So the index there ends before the first column with a prefix. If that is
+the first column, it is a hash index on this column alone, which finds equal values and
+does not sort.
+
+For a column without regard to case on PostgreSQL, use `sql_type` with the key
+`postgres` and the value `citext`, after `CREATE EXTENSION citext`.
 
 A write that does not meet a check is a `ConstraintError`. `Migrate` notices every
 change of these options, and fails if a new check does not hold for a row that is
@@ -250,11 +258,21 @@ added condition does not hold reports no error.
 
 ## Databases
 
-MySQL 8, MariaDB and SQLite. The module contains no database driver: import the
-one you use, such as `github.com/go-sql-driver/mysql` or `modernc.org/sqlite`.
+MySQL 8, MariaDB, PostgreSQL and SQLite. The module contains no database driver: import
+the one you use, such as `github.com/go-sql-driver/mysql`, `github.com/jackc/pgx/v5/stdlib`
+or `modernc.org/sqlite`. The tests run on MySQL 8.4 and 8.0, MariaDB 11.4 and
+PostgreSQL 17, with these drivers.
 
 - MySQL and MariaDB: a table with a `Timestamp` field needs `parseTime=true` in
   the DSN, and `loc` must stay UTC.
+- PostgreSQL: pgx registers the driver as `pgx`, while the dialect is `postgres`, so open
+  the pool yourself:
+
+  ```go
+  pool, err := stdsql.Open("pgx", "postgres://user:password@host:5432/app")
+  client := db.NewClient(sql.OpenDB(dialect.Postgres, pool))
+  ```
+
 - SQLite: `modernc.org/sqlite` registers the driver as `sqlite`, while the dialect
   is `sqlite3`, so open the pool yourself:
 
@@ -267,12 +285,36 @@ one you use, such as `github.com/go-sql-driver/mysql` or `modernc.org/sqlite`.
   its turn at the start: without it, one that reads first can fail with a busy
   database. Changing a column rebuilds the table, so make a backup before an
   upgrade.
-- SQLite has no integers from 2^63 on: writing such a `uint64` fails. It also does
-  not check the range of smaller types: `AddX` can move an `int32` or an unsigned
-  column out of it, and then the row cannot be read. MySQL rejects the update.
+- SQLite and PostgreSQL have no integers from 2^63 on: writing such a `uint64` fails.
+  PostgreSQL has no unsigned types either, and SQLite does not check the range of any:
+  `AddX` can move such a column out of the range of its field, and then the row cannot be
+  read. MySQL rejects the update.
 - SQLite ignores case only for ASCII letters, in `EqualFold` and `ContainsFold`.
-- One statement can have 65535 arguments on MySQL and 32766 on SQLite. Split a
-  larger `CreateBulk` or `In`.
+- One statement can have 65535 arguments on MySQL and PostgreSQL, and 32766 on SQLite.
+  Split a larger `CreateBulk` or `In`.
+
+What is different on PostgreSQL:
+
+- `Raw`, `ExecContext`, `QueryContext` and `sql.Expr` take the statement as it is, with
+  `$1` and not `?`. For one that runs on every database, let the builder write the
+  placeholders and pass it to `QueryAs`:
+
+  ```go
+  rows, err := protent.QueryAs[blogpb.Post](ctx, client, sql.ExprFunc(func(b *sql.Builder) {
+  	b.WriteString("SELECT id, slug FROM posts WHERE score > ").Arg(3)
+  }))
+  ```
+
+  A query that you render yourself, or in which `ExprP` has the name of a column from
+  `C`, has to know the database from the start: `sql.Dialect(client.Driver().Dialect())`
+  has `Select` and `Table`.
+- A row that is created with an ID of its own does not move the sequence behind the
+  column, so a later row can get the same ID and fail. After an import, run
+  `SELECT setval(pg_get_serial_sequence('posts', 'id'), (SELECT MAX(id) FROM posts))`.
+- Strings sort by the locale of the database, and NULL comes after every value. On MySQL
+  they sort by code point and NULL comes first.
+- A string with a NUL character is rejected.
+- After any error, a transaction can only be rolled back: see [Transactions](#transactions).
 
 `WriteMigration` writes the statements that `Migrate` would run, and runs none. Run
 those of SQLite on one connection: they turn foreign keys off and on again.
@@ -324,12 +366,16 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 - `protent.Isolation(level)` and `protent.ReadOnly()` set how it starts. SQLite
   does not reject writes in a read-only transaction.
 - `protent.Retry(n)` runs the function again, up to n times, after a deadlock, a
-  lock wait timeout, a changed snapshot on MariaDB, or a busy SQLite database. It
-  is off by default, because everything in the function is repeated.
+  lock wait timeout, a serialization failure on PostgreSQL, a changed snapshot on
+  MariaDB, or a busy SQLite database. It is off by default,
+  because everything in the function is repeated.
 - `OnCommit` runs a function once the changes are kept, `OnRollback` once they are
   dropped. A function that takes a client can call them without knowing whether
   there is a transaction: without one, `OnCommit` runs at once and `OnRollback`
   never.
+- PostgreSQL gives up a transaction after any error, also after a `ConstraintError` that
+  the function handles. Later statements and the commit fail. There are no savepoints: to
+  go on when a row exists, use `OnConflictColumns(...).Ignore()`, or ask first.
 - After a deadlock, MySQL and MariaDB have rolled back the whole transaction, and
   would run the next statements outside of it. SQLite does the same when a write is
   cancelled. Here those statements and the commit fail, even if the function ignores
@@ -390,7 +436,7 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 
 ```sh
 make check           # dependencies, lint, and the tests on SQLite
-make test-databases  # the tests of the examples on MySQL 8.4, MySQL 8.0 and MariaDB; needs Docker
+make test-databases  # the tests of the examples on MySQL, MariaDB and PostgreSQL; needs Docker
 make generate        # Go code of the protos and the examples; publishes nothing
 make sync-ent ENT_VERSION=latest  # move ent/ to another version of ent
 ```
@@ -419,5 +465,6 @@ release.
 
 To run the tests of the examples on a server of your own, use
 `PROTENT_TEST_MYSQL='user:password@tcp(host:3306)/' go test -count=1 ./...` in their
-directory. Without `-count=1`, Go can report the result of an earlier run on SQLite.
+directory, or `PROTENT_TEST_POSTGRES='postgres://user:password@host:5432/'`. Without
+`-count=1`, Go can report the result of an earlier run on SQLite.
 Every test creates and drops its own database.

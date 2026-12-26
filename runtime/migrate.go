@@ -32,6 +32,8 @@ func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, op
 	switch drv.Dialect() {
 	case dialect.MySQL:
 		return migrateMySQL(ctx, drv, tables, opts)
+	case dialect.Postgres:
+		return createFilled(ctx, drv, tables, append([]schema.MigrateOption{schema.WithDiffHook(keepsConditions)}, opts...))
 	case dialect.SQLite:
 		return migrateSQLite(ctx, drv, tables, opts)
 	}
@@ -47,7 +49,12 @@ func migrateMySQL(ctx context.Context, drv dialect.Driver, tables []*schema.Tabl
 			}
 		}
 	}
-	f := nullFiller{tables: tables}
+	return createFilled(ctx, drv, tables, opts)
+}
+
+// createFilled is create for the databases that refuse NOT NULL while there are NULLs.
+func createFilled(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
+	f := nullFiller{dialect: drv.Dialect(), tables: tables}
 	hooks := []schema.MigrateOption{schema.WithDiffHook(f.fill), schema.WithApplyHook(f.applyHook)}
 	if err := create(ctx, drv, tables, append(hooks, opts...)); err != nil || len(f.updates) == 0 {
 		return err
@@ -77,8 +84,11 @@ func create(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opt
 		copies[i].Comment = t.Comment // CopyTables leaves it out
 	}
 	tables = copies
-	if drv.Dialect() == dialect.MySQL {
-		for _, t := range tables {
+	for _, t := range tables {
+		switch drv.Dialect() {
+		case dialect.Postgres:
+			fitPostgres(t)
+		case dialect.MySQL:
 			for _, c := range t.Columns {
 				if !fitsMySQL(c) {
 					c.Default = nil
@@ -116,13 +126,14 @@ func fitsMySQL(c *schema.Column) bool {
 	return true
 }
 
-// nullFiller prepares columns for NOT NULL, which MySQL refuses while there
-// are NULLs. SQLite replaces them when it rebuilds the table.
+// nullFiller prepares columns for NOT NULL, which MySQL and PostgreSQL refuse while
+// there are NULLs. SQLite replaces them when it rebuilds the table.
 //
 // Its migration makes all changes except NOT NULL and then fills the columns;
 // a second one adds NOT NULL. Filling first is not possible: an ENUM does not
 // accept every default, and neither does a column with a foreign key.
 type nullFiller struct {
+	dialect string
 	tables  []*schema.Table
 	updates []*migrate.Change
 }
@@ -145,7 +156,7 @@ func (f *nullFiller) fill(next schema.Differ) schema.Differ {
 					continue
 				}
 				t.Changes[i] = s.first
-				query, args := sql.Dialect(dialect.MySQL).Update(t.T.Name).Set(s.column, s.value).Where(sql.IsNull(s.column)).Query()
+				query, args := sql.Dialect(f.dialect).Update(t.T.Name).Set(s.column, s.value).Where(sql.IsNull(s.column)).Query()
 				f.updates = append(f.updates, &migrate.Change{Cmd: query, Args: args, Comment: fmt.Sprintf("fill %q.%q", t.T.Name, s.column)})
 			}
 		}
@@ -208,8 +219,11 @@ func (f *nullFiller) split(table string, change atlas.Change) *twoSteps {
 		return &twoSteps{first: first, second: c, column: c.To.Name, value: value}
 	case *atlas.AddColumn:
 		value := f.defaultOf(table, c.C.Name)
-		if c.C.Type.Null || c.C.Default != nil || !missed(c.C, value) {
+		if c.C.Type.Null || c.C.Default != nil || value == nil || f.dialect == dialect.MySQL && !missed(c.C, value) {
 			return nil
+		}
+		if _, decimal := c.C.Type.Type.(*atlas.DecimalType); decimal && value == "" {
+			value = "0" // as MySQL fills it
 		}
 		first := &atlas.AddColumn{C: nullable(c.C)}
 		second := &atlas.ModifyColumn{From: first.C, To: c.C, Change: atlas.ChangeNull}

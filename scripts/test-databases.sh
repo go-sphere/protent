@@ -13,33 +13,45 @@ cleanup() {
 }
 trap cleanup EXIT
 
-failed=0
-for image in mysql:8.4 mysql:8.0 mariadb:11.4; do
-	container="$(docker run -d --rm --tmpfs /var/lib/mysql \
-		-e MYSQL_ROOT_PASSWORD=protent -p 127.0.0.1::3306 "$image")"
+# start runs a container of $image, with the given options of docker run, and sets
+# address to its port. The command $ready tells whether it accepts connections.
+start() {
+	local port="$1"
+	shift
+	container="$(docker run -d --rm -p "127.0.0.1::$port" "$@" "$image")"
 	containers+=("$container")
-	client="${image%%:*}"
-
-	# The image starts a temporary server first. That one does not listen on
-	# TCP, so ask over TCP.
-	ready=0
 	for _ in $(seq 60); do
-		if docker exec "$container" "$client" -h127.0.0.1 -uroot -pprotent -e 'SELECT 1' >/dev/null 2>&1; then
-			ready=1
-			break
+		if docker exec "$container" "${ready[@]}" >/dev/null 2>&1; then
+			address="$(docker port "$container" "$port/tcp")"
+			return
 		fi
 		sleep 1
 	done
-	if [ "$ready" -eq 0 ]; then
-		echo "$image did not start" >&2
-		docker logs --tail 20 "$container" >&2
-		exit 1
-	fi
+	echo "$image did not start" >&2
+	docker logs --tail 20 "$container" >&2
+	exit 1
+}
 
-	address="$(docker port "$container" 3306/tcp)"
+failed=0
+for image in mysql:8.4 mysql:8.0 mariadb:11.4 postgres:17; do
+	# The images start a temporary server first. That one does not listen on TCP, so
+	# ask over TCP.
+	case "$image" in
+	postgres:*)
+		ready=(pg_isready -h127.0.0.1 -Upostgres)
+		start 5432 --tmpfs /var/lib/postgresql/data -e POSTGRES_PASSWORD=protent
+		variable="PROTENT_TEST_POSTGRES=postgres://postgres:protent@$address/"
+		;;
+	*)
+		ready=("${image%%:*}" -h127.0.0.1 -uroot -pprotent -e 'SELECT 1')
+		start 3306 --tmpfs /var/lib/mysql -e MYSQL_ROOT_PASSWORD=protent
+		variable="PROTENT_TEST_MYSQL=root:protent@tcp($address)/"
+		;;
+	esac
+
 	echo "== $image"
 	for dir in internal/example examples/shop; do
-		GOWORK=off PROTENT_TEST_MYSQL="root:protent@tcp($address)/" \
+		env GOWORK=off "$variable" \
 			go -C "$dir" test -count=1 "$@" ./... | grep -v 'no test files' || failed=1
 	done
 done

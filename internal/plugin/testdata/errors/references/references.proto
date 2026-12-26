@@ -50,5 +50,5 @@ message Keys {
   optional string i = 10 [(sphere.protent.column) = {references: "references.Code", on_delete: ON_DELETE_CASCADE, collation: "utf8mb4_general_ci"}];
   optional int64 j = 11 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE, unique: true}];
   optional int64 k = 12 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE, unique: true, sql_type: {key: "mysql" value: "bigint unsigned"}}]; // want "the sql_type and the collation"
-  optional int64 a2345678901234567890123456789012345678901234567890123456789 = 13 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE}]; // want "longer than 64"
+  optional int64 a2345678901234567890123456789012345678901234567890123456789 = 13 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE}]; // want "longer than 63"
 }

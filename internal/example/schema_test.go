@@ -36,11 +36,10 @@ func TestCollation(t *testing.T) {
 	if err := client.Ticket.Create().SetCode("Ab").SetBody("Text").Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
-	mysql := mysqlServer != ""
-	if n := must[int](t)(client.Ticket.Query().Where(ticket.CodeEQ("aB"), ticket.BodyEQ("tEXT")).Count(ctx)); (n == 1) != mysql {
+	if n := must[int](t)(client.Ticket.Query().Where(ticket.CodeEQ("aB"), ticket.BodyEQ("tEXT")).Count(ctx)); (n == 1) != onMySQL {
 		t.Errorf("%d rows are equal without regard to case", n)
 	}
-	if err := client.Ticket.Create().SetCode("aB").Exec(ctx); protent.IsConstraintError(err) != mysql {
+	if err := client.Ticket.Create().SetCode("aB").Exec(ctx); protent.IsConstraintError(err) != onMySQL {
 		t.Errorf("a code that differs only in case: %v", err)
 	}
 }
@@ -226,30 +225,29 @@ func TestChangeOptions(t *testing.T) {
 	}
 	const text = `it's "100%" \ ? 中文`
 	none := func(*schema.Table, *schema.Index) {}
-	mysql := mysqlServer != ""
 	for name, test := range map[string]struct {
 		from, to change
 		ignored  bool // by this database
 	}{
 		"desc added":        {from: none, to: index(1, &entsql.IndexAnnotation{DescColumns: map[string]bool{"n": true}})},
 		"desc removed":      {from: index(1, &entsql.IndexAnnotation{DescColumns: map[string]bool{"n": true}}), to: none},
-		"prefix changed":    {from: index(2, &entsql.IndexAnnotation{PrefixColumns: map[string]uint{"body": 20}}), to: index(2, &entsql.IndexAnnotation{PrefixColumns: map[string]uint{"body": 30}}), ignored: !mysql},
-		"where added":       {from: none, to: index(1, &entsql.IndexAnnotation{Where: "n > 0 AND title IS NOT NULL"}), ignored: mysql},
-		"where changed":     {from: index(1, &entsql.IndexAnnotation{Where: "n > 0"}), to: index(1, &entsql.IndexAnnotation{Where: "n > 1"}), ignored: mysql},
-		"where removed":     {from: index(1, &entsql.IndexAnnotation{Where: "n > 0"}), to: none, ignored: mysql},
+		"prefix changed":    {from: index(2, &entsql.IndexAnnotation{PrefixColumns: map[string]uint{"body": 20}}), to: index(2, &entsql.IndexAnnotation{PrefixColumns: map[string]uint{"body": 30}}), ignored: !onMySQL},
+		"where added":       {from: none, to: index(1, &entsql.IndexAnnotation{Where: "n > 0 AND title IS NOT NULL"}), ignored: onMySQL},
+		"where changed":     {from: index(1, &entsql.IndexAnnotation{Where: "n > 0"}), to: index(1, &entsql.IndexAnnotation{Where: "n > 1"}), ignored: onMySQL},
+		"where removed":     {from: index(1, &entsql.IndexAnnotation{Where: "n > 0"}), to: none, ignored: onMySQL},
 		"check added":       {from: none, to: check("a", "n >= 0 AND title <> 'it''s'")},
 		"check changed":     {from: check("a", "n >= 0"), to: check("b", "n >= -1")},
 		"check removed":     {from: check("a", "n >= 0"), to: none},
-		"collation added":   {from: none, to: collation("utf8mb4_general_ci"), ignored: !mysql},
-		"collation changed": {from: collation("utf8mb4_general_ci"), to: collation("utf8mb4_unicode_ci"), ignored: !mysql},
-		"collation removed": {from: collation("utf8mb4_general_ci"), to: none, ignored: !mysql},
+		"collation added":   {from: none, to: collation("utf8mb4_general_ci"), ignored: !onMySQL},
+		"collation changed": {from: collation("utf8mb4_general_ci"), to: collation("utf8mb4_unicode_ci"), ignored: !onMySQL},
+		"collation removed": {from: collation("utf8mb4_general_ci"), to: none, ignored: !onMySQL},
 
-		"column comment added":   {from: none, to: columnComment(text), ignored: !mysql},
-		"column comment changed": {from: columnComment("n"), to: columnComment(text), ignored: !mysql},
-		"column comment removed": {from: columnComment(text), to: none, ignored: !mysql},
-		"table comment added":    {from: none, to: tableComment(text), ignored: !mysql},
-		"table comment changed":  {from: tableComment("n"), to: tableComment(text), ignored: !mysql},
-		"table comment removed":  {from: tableComment(text), to: none, ignored: !mysql},
+		"column comment added":   {from: none, to: columnComment(text), ignored: onSQLite},
+		"column comment changed": {from: columnComment("n"), to: columnComment(text), ignored: onSQLite},
+		"column comment removed": {from: columnComment(text), to: none, ignored: onSQLite},
+		"table comment added":    {from: none, to: tableComment(text), ignored: onSQLite},
+		"table comment changed":  {from: tableComment("n"), to: tableComment(text), ignored: onSQLite},
+		"table comment removed":  {from: tableComment(text), to: none, ignored: onSQLite},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()

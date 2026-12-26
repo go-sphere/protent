@@ -51,7 +51,7 @@ func TestOwnTypes(t *testing.T) {
 		t.Errorf("defaults: %v", want)
 	}
 	equal(t, "Get", must[*other.Booking](t)(client.Booking.Get(ctx, want.Id)), want)
-	if _, err := client.ExecContext(ctx, "INSERT INTO bookings (amount, note, status, paid, hash, open, terms) VALUES ('1.50', 'none', 'paid', 1, 'hash', 1, 'standard')"); err != nil {
+	if _, err := client.ExecContext(ctx, "INSERT INTO bookings (amount, note, status, paid, hash, open, terms) VALUES ('1.50', 'none', 'paid', '1', 'hash', '1', 'standard')"); err != nil {
 		t.Fatal(err)
 	}
 	row := must[*other.Booking](t)(client.Booking.Query().Where(booking.IdNEQ(want.Id)).Only(ctx))

@@ -73,6 +73,10 @@ func (q *Query[M, P, K]) ForUpdate(opts ...sql.LockOption) *Query[M, P, K] {
 // fails on SQLite, which has no row locks.
 func (q *Query[M, P, K]) ForShare() *Query[M, P, K] {
 	return q.Modify(func(s *sql.Selector) {
+		if s.Dialect() == dialect.Postgres {
+			s.ForShare()
+			return
+		}
 		// MariaDB has no FOR SHARE, and MySQL 8 still accepts the older form.
 		s.ForShare(sql.WithLockClause("LOCK IN SHARE MODE"))
 	})

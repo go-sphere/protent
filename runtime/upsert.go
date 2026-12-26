@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -103,15 +104,36 @@ type batch[M any] struct {
 
 func (u *Upsert[M, K]) batches(rows []row[M], changes []change) []batch[M] {
 	var out []batch[M]
+	seen := make(map[string]bool) // the rows of the last batch
 	for i, r := range rows {
 		b := batch[M]{rows: rows[i : i+1], generated: u.bulk.table.generated(r.msg), excluded: u.excluded(u.bulk.creates[i], changes)}
-		if n := len(out) - 1; n >= 0 && out[n].generated == b.generated && slices.Equal(out[n].excluded, b.excluded) {
+		repeated := false
+		if u.bulk.drv.Dialect() == dialect.Postgres {
+			// It refuses to update the same row twice in one statement.
+			key := u.conflictOf(r)
+			if repeated = seen[key]; repeated {
+				clear(seen)
+			}
+			seen[key] = true
+		}
+		if n := len(out) - 1; n >= 0 && !repeated && out[n].generated == b.generated && slices.Equal(out[n].excluded, b.excluded) {
 			out[n].rows = rows[i-len(out[n].rows) : i+1]
 			continue
 		}
 		out = append(out, b)
 	}
 	return out
+}
+
+// conflictOf returns the same text for rows with the same values in the conflict columns.
+func (u *Upsert[M, K]) conflictOf(r row[M]) string {
+	var values []any
+	for i, c := range u.bulk.table.list {
+		if slices.Contains(u.conflict, c.Name) {
+			values = append(values, r.values[i])
+		}
+	}
+	return fmt.Sprintf("%#v", values)
 }
 
 // resolve returns the conflict options of a statement.

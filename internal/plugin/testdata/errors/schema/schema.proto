@@ -39,7 +39,7 @@ message Index { // want "has \"b\", which is not in the fields" "has \"c\", whic
   string short = 9 [(sphere.protent.column) = {size: 10}];
 }
 
-message Check { // want "needs a name and an expr" "needs a name and an expr" "\"Twice\" exists twice" "letters, digits" "longer than 64"
+message Check { // want "needs a name and an expr" "needs a name and an expr" "\"Twice\" exists twice" "letters, digits" "longer than 63"
   option (sphere.protent.table) = {
     checks: [
       {name: "a"},

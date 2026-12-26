@@ -81,11 +81,11 @@ func NewCreateBulk[M any, K Key](drv dialect.Driver, table *Table[M, K], creates
 
 // Save inserts all rows with one statement, or none if a row is invalid. The
 // messages are in the order of the builders. A statement has a parameter for
-// each column of each row, and the databases limit their number: MySQL and
-// MariaDB to 65535, SQLite to 32766.
+// each column of each row, and the databases limit their number: MySQL, MariaDB
+// and PostgreSQL to 65535, SQLite to 32766.
 //
-// Primary keys the database generates are derived from the one it reports, on
-// the assumption that they are consecutive. On MySQL and MariaDB that needs
+// Except on PostgreSQL, primary keys the database generates are derived from the one
+// it reports, on the assumption that they are consecutive. On MySQL and MariaDB that needs
 // auto_increment_increment to be 1, its default outside of multi-primary
 // clusters.
 func (c *CreateBulk[M, K]) Save(ctx context.Context) ([]*M, error) {
@@ -179,6 +179,9 @@ func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row
 	generated, err := t.generatedKeys(rows)
 	if err != nil {
 		return err
+	}
+	if generated && drv.Dialect() == dialect.Postgres {
+		return t.insertReturning(ctx, drv, rows)
 	}
 	query, args, err := t.insertInto(drv.Dialect(), rows, generated).QueryErr()
 	if err != nil {

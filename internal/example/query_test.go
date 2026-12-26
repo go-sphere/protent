@@ -91,7 +91,9 @@ func TestPredicates(t *testing.T) {
 		{"bytes In", sample.BlobIn([]byte{1}, nil), "abcde"},
 		{"bytes NotIn", sample.BlobNotIn(nil), ""},
 		{"nullable bytes NEQ", sample.OptBlobNEQ([]byte{1}), ""},
-		{"selector function", func(s *sql.Selector) { s.Where(sql.ExprP(s.C(sample.FieldI64)+" % 2 = ?", 0)) }, "bd"},
+		{"selector function", func(s *sql.Selector) {
+			s.Where(sql.P(func(b *sql.Builder) { b.Ident(s.C(sample.FieldI64)).WriteString(" % 2 = ").Arg(0) }))
+		}, "bd"},
 		{"sqljson", func(s *sql.Selector) { s.Where(sqljson.ValueContains(sample.FieldTags, "c")) }, "c"},
 	}
 	for _, tt := range tests {
@@ -123,9 +125,9 @@ func TestFoldBeyondASCII(t *testing.T) {
 	}{
 		"EqualFold, same":     {sample.CodeEqualFold("Äb"), true},
 		"EqualFold, ASCII":    {sample.CodeEqualFold("ÄB"), true},
-		"EqualFold, other":    {sample.CodeEqualFold("äb"), mysqlServer != ""},
+		"EqualFold, other":    {sample.CodeEqualFold("äb"), !onSQLite},
 		"ContainsFold, same":  {sample.CodeContainsFold("Ä"), true},
-		"ContainsFold, other": {sample.CodeContainsFold("ä"), mysqlServer != ""},
+		"ContainsFold, other": {sample.CodeContainsFold("ä"), !onSQLite},
 	} {
 		if got := must[bool](t)(client.Sample.Query().Where(tt.pred).Exist(t.Context())); got != tt.want {
 			t.Errorf("%s: %v, want %v", name, got, tt.want)
@@ -403,12 +405,12 @@ func TestQuery(t *testing.T) {
 		}
 	})
 	t.Run("raw", func(t *testing.T) {
-		got := must[[]*dbpb.Sample](t)(client.Sample.Raw(ctx, "SELECT code, i64 * 2 AS i64, 'x' AS other FROM samples WHERE i64 > ? ORDER BY i64", 3))
+		got := must[[]*dbpb.Sample](t)(client.Sample.Raw(ctx, rebind("SELECT code, i64 * 2 AS i64, 'x' AS other FROM samples WHERE i64 > ? ORDER BY i64"), 3))
 		if codes(got) != "de" || got[0].I64 != 8 || got[0].Id != 0 {
 			t.Errorf("got %v", got)
 		}
 		var n int
-		rows := must[*stdsql.Rows](t)(client.QueryContext(ctx, "SELECT COUNT(*) FROM samples WHERE i64 > ?", 3))
+		rows := must[*stdsql.Rows](t)(client.QueryContext(ctx, rebind("SELECT COUNT(*) FROM samples WHERE i64 > ?"), 3))
 		defer func() { _ = rows.Close() }()
 		if !rows.Next() || rows.Scan(&n) != nil || n != 2 {
 			t.Errorf("QueryContext counted %d", n)
@@ -431,7 +433,7 @@ func TestQueryAs(t *testing.T) {
 	got := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client, s))
 	equal(t, "QueryAs", got[0], &dbpb.Sample{At: at, Status: dbpb.Status_STATUS_PAID, Computed: "x"})
 
-	none := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client, sql.Expr("SELECT id FROM samples WHERE id < ?", 0)))
+	none := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client, sql.Expr(rebind("SELECT id FROM samples WHERE id < ?"), 0)))
 	if none == nil || len(none) != 0 {
 		t.Errorf("no rows: %v", none)
 	}
@@ -461,7 +463,7 @@ func TestQueryAs(t *testing.T) {
 	if rows := must[[]*dbpb.Sample](t)(client.Sample.Raw(ctx, "SELECT MAX(at) AS at FROM samples")); !proto.Equal(rows[0].At, at) {
 		t.Errorf("Raw: at = %v", rows[0].At)
 	}
-	if mysqlServer == "" {
+	if onSQLite {
 		for _, text := range []string{
 			"2026-01-02 03:04:05.6+00:00",       // github.com/mattn/go-sqlite3
 			"2026-01-02 10:34:05.6 +0730 +0730", // a zone without a name, by modernc.org/sqlite
@@ -518,10 +520,10 @@ func TestLock(t *testing.T) {
 		_, err = tx.Sample.Query().Where(sample.CodeEQ("a")).ForShare().Only(ctx)
 		return err
 	})
-	if (mysqlServer == "") != (err != nil) {
+	if (onSQLite) != (err != nil) {
 		t.Errorf("err = %v; only SQLite must fail", err)
 	}
-	if mysqlServer == "" {
+	if onSQLite {
 		return
 	}
 	// The lock must hold: another transaction cannot lock the row.
@@ -529,13 +531,14 @@ func TestLock(t *testing.T) {
 		if _, err := tx.Sample.Query().Where(sample.CodeEQ("a")).ForUpdate().Only(ctx); err != nil {
 			return err
 		}
-		return client.WithTx(ctx, func(ctx context.Context, other *db.Client) error {
+		err := client.WithTx(ctx, func(ctx context.Context, other *db.Client) error {
 			_, err := other.Sample.Query().Where(sample.CodeEQ("a")).ForUpdate(sql.WithLockAction(sql.NoWait)).Only(ctx)
-			if err == nil {
-				t.Error("a second transaction locked the same row")
-			}
-			return nil
+			return err
 		})
+		if err == nil {
+			t.Error("a second transaction locked the same row")
+		}
+		return nil
 	})
 	if err != nil {
 		t.Error(err)

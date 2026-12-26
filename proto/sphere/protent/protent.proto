@@ -46,7 +46,9 @@ message Index {
   repeated string desc = 4;
   // prefix maps a string or bytes field to the number of characters or bytes that
   // MySQL indexes. It makes an index on a text column possible. SQLite indexes the
-  // whole value, so it cannot be combined with unique.
+  // whole value, so it cannot be combined with unique. PostgreSQL has neither: there,
+  // the index ends before the first of these fields. If it starts with one, it is a
+  // hash index of that field, which finds equal values only.
   map<string, uint32> prefix = 5;
   // where limits the index to the rows that meet a condition in SQL, with the names
   // of columns: "deleted_at IS NULL". It is written into the statement as it is.
@@ -126,14 +128,15 @@ message Column {
   // "dbpb.Admin". It generates predicates and Load methods. It creates no index, and
   // a foreign key only with on_delete.
   string references = 13;
-  // sql_type maps a dialect ("mysql", "sqlite3") to a column type, such as
+  // sql_type maps a dialect ("mysql", "postgres", "sqlite3") to a column type, such as
   // "decimal(10,2)". MariaDB uses "mysql". The type must hold what the field
-  // writes: an unset string is "", which is not a decimal or a date. MySQL gets
-  // no default in the database where the type does not accept it.
+  // writes: an unset string is "", which is not a decimal or a date. MySQL and
+  // PostgreSQL get no default in the database where the type does not accept it.
   map<string, string> sql_type = 14;
   // collation is how MySQL compares and sorts a string column, also in a unique
-  // index: utf8mb4_general_ci ignores case. The default is utf8mb4_bin. SQLite
-  // ignores the option.
+  // index: utf8mb4_general_ci ignores case. The default is utf8mb4_bin. SQLite and
+  // PostgreSQL ignore the option. For PostgreSQL, sql_type can be "citext", from the
+  // extension of that name.
   string collation = 15;
   // update_func names a function, registered like that of default_func, whose
   // result every update writes unless it sets the column. Like auto_time, an

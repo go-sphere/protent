@@ -88,7 +88,7 @@ func TestNewColumnDefault(t *testing.T) {
 			}
 		})
 	}
-	if mysqlServer == "" {
+	if !onMySQL {
 		return
 	}
 	// The first value of an ENUM is not an unset one.

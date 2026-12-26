@@ -25,8 +25,12 @@ import (
 //	rows, err := protent.QueryAs[shopv1.CategorySales](ctx, client, selector)
 //
 // The client is a generated one, also that of a transaction. The query is a
-// *sql.Selector, a GroupBy of the client whose aggregates are named with As, or sql.Expr(query, args...) for one
+// *sql.Selector, a GroupBy of the client whose aggregates are named with As, or one
 // written by hand. A selector made without a dialect gets that of the client.
+//
+// sql.Expr(query, args...) takes a statement with the placeholders of the database:
+// ? for MySQL and SQLite, $1 for PostgreSQL. sql.ExprFunc writes one for any of them,
+// with Arg in place of each value.
 //
 // A column goes to the field with its name, in the form a table stores it:
 // enum_string and the column name of the options apply, ignore does not. NULL
@@ -43,8 +47,15 @@ func QueryAs[T any, PT interface {
 		}
 	}()
 	drv := client.Driver()
-	if s, ok := query.(*sql.Selector); ok && s.Dialect() == "" {
-		s.SetDialect(drv.Dialect())
+	if b, ok := query.(interface {
+		Dialect() string
+		SetDialect(name string)
+		SetTotal(n int)
+	}); ok {
+		if b.Dialect() == "" {
+			b.SetDialect(drv.Dialect())
+		}
+		b.SetTotal(0) // a query can be used again, and PostgreSQL numbers its arguments
 	}
 	text, args := query.Query()
 	if q, ok := query.(interface{ Err() error }); ok && q.Err() != nil {

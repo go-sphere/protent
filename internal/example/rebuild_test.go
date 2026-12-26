@@ -32,7 +32,7 @@ func family(on schema.ReferenceOption, name string) []*schema.Table {
 // on, that deletes or clears the rows that refer to it, and they can only be turned
 // off on the connection of the transaction, before it starts.
 func TestRebuildKeepsReferences(t *testing.T) {
-	if mysqlServer != "" {
+	if !onSQLite {
 		t.Skip("only SQLite rebuilds tables")
 	}
 	pass := func(ctx context.Context, _ string, _ []any, next func(context.Context) error) error { return next(ctx) }
@@ -105,7 +105,7 @@ type foreignDriver struct{ dialect.Driver }
 // TestRebuildWithForeignDriver: without access to the pool, the connection cannot be
 // chosen, and a rebuild that would delete rows has to fail.
 func TestRebuildWithForeignDriver(t *testing.T) {
-	if mysqlServer != "" {
+	if !onSQLite {
 		t.Skip("only SQLite rebuilds tables")
 	}
 	ctx := t.Context()
@@ -130,7 +130,7 @@ func TestRebuildWithForeignDriver(t *testing.T) {
 
 // TestMigrateLeavesForeignKeysOn looks at every connection of the pool.
 func TestMigrateLeavesForeignKeysOn(t *testing.T) {
-	if mysqlServer != "" {
+	if !onSQLite {
 		t.Skip("only SQLite turns foreign keys off")
 	}
 	ctx := t.Context()

@@ -20,9 +20,9 @@ import (
 // Tx is a transaction that can be used as a driver, so a client can run on it.
 // Starting a transaction on it fails with ErrTxStarted, and Close does nothing.
 //
-// Some errors, such as a deadlock on MySQL, make the database roll back the
-// whole transaction. From then on every statement and Commit fail: the database
-// would run and keep them outside of the transaction.
+// Some errors, such as a deadlock on MySQL or any error on PostgreSQL, make the
+// database roll back the whole transaction. From then on every statement and Commit
+// fail: MySQL would run and keep them outside of the transaction.
 type Tx struct {
 	tx      dialect.Tx
 	dialect string
@@ -100,7 +100,11 @@ func runTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context,
 // endsTx reports whether the error made the database roll back the whole
 // transaction. The module knows no driver, so it reads the text.
 func endsTx(name string, err error) bool {
-	if name == dialect.SQLite {
+	switch name {
+	case dialect.Postgres:
+		// After any error it refuses further statements, and COMMIT rolls back.
+		return err != nil
+	case dialect.SQLite:
 		// An interrupted write ends the transaction. An interrupted read does not,
 		// but the error does not tell them apart.
 		return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
@@ -115,6 +119,10 @@ func endsTx(name string, err error) bool {
 // after a deadlock, a row that is newer than the snapshot, a lock wait timeout,
 // or on a busy SQLite database.
 func isConflict(err error) bool {
+	switch sqlState(err) {
+	case "40001", "40P01", "55P03": // serialization failure, deadlock, lock timeout
+		return true
+	}
 	return contains(err, "Error 1213 (", "Error 1020 (", "Error 1205 (", "database is locked")
 }
 
