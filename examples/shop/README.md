@@ -44,6 +44,8 @@ PostgreSQL has `DB='-driver pgx -dsn postgres://user:password@host:5432/shop'`.
 | A partial update from a `FieldMask`, with a list of what users may change | `UpdateUser` |
 | Clearing sensitive fields, also inside of JSON | `TestAccount`, `TestOrder` |
 | Keeping a sensitive field inside of JSON when a cleared message comes back | `UpdateUser` |
+| Columns that accept NULL (`optional`): unique, a value apart from zero, a reference | `User.phone`, `Product.rating`, `UserCoupon.order_id` |
+| Finding rows with NULL (`OrderIdIsNil`) and setting it again (`ClearOrderId`) | `PlaceOrder`, `Cancel` |
 | Search with optional conditions, relations and a sort order from the request | `ListProducts` |
 | Sorting and filtering by a name from the request, safely | `orderBy`, `hasAttribute` |
 | Relations of many rows with one query: `LoadCategoryId` and `LoadSkuByProductId`, and `LoadProductTagByProductId` with `LoadTagId` for many-to-many | `loadProducts` |
