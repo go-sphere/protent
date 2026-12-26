@@ -103,6 +103,12 @@ plugins:
 - `comments=true` writes the first paragraph of the proto comments to the tables and
   columns of MySQL, MariaDB and PostgreSQL. A changed comment is then a change for
   `Migrate`. SQLite has no comments.
+- `dialect=sqlite3`, `dialect=postgres` or `dialect=mysql`, which includes MariaDB, names
+  a database the client is for. Write one line for each. Without the parameter the tables
+  must fit all of them, and with it, a client that is not for MySQL has none of the limits
+  that MySQL sets on indexes, on `size` and on the text of a `default`. `Migrate` can then
+  fail on MySQL. PostgreSQL still refuses an indexed value of more than about 2700 bytes,
+  but only when a row has one.
 
 An invalid table fails the generation. The errors name the file, the line and
 the field, and all of them are reported at once. Go names that two fields or
@@ -360,6 +366,11 @@ with these changes:
 - On MySQL and MariaDB, an `ENUM` column becomes `varchar(255)` and a
   `timestamp` column becomes `datetime(6)`.
 
+On SQLite, the first `Migrate` writes nearly every table again, because ent gives a default
+only to the columns that ask for one. The service starts after that, and the disk needs
+room for a copy of the tables. A database of 170 MB with 1.1 million rows took 7 seconds on
+a laptop. Later starts change nothing.
+
 Make a backup first: the version of the service that uses ent may not be able to run on
 this database again. In a JSON column, protent writes an `int64` as a string, which
 `encoding/json` does not read into an `int64` of Go. The other direction works: protent
@@ -434,6 +445,9 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 - `UpdateNewValues` changes the columns that were set on the builder and those with
   `AUTO_TIME_UPDATE` or `update_func`, but never the primary key, an `immutable` column or one with
   `AUTO_TIME_CREATE`. This also holds for each row of `CreateBulk(...).OnConflictColumns(...)`.
+- An upsert with setters, as in `OnConflictColumns("key").SetValue(v)`, also changes the
+  `AUTO_TIME_UPDATE` and `update_func` columns of the existing row. In ent, `updated_at`
+  stays as it is unless the upsert sets it.
 - An upsert does not return the row or its ID. Query it by the unique column.
 - `Asc`, `Desc` and the aggregates are in package `protent`, not in the generated
   one: `protent.Desc(admin.FieldCreatedAt)`. As in ent, a column the table does
@@ -444,7 +458,8 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
   For the same, set `required`, also next to `default`: a create without the field gets
   the default, and setting the zero value fails.
 - There are no hooks and no privacy layer. `protent.WrapDriver` runs code around
-  every statement. Rules for values, other than `required` and `size`, belong in
+  every statement. A test that made writes fail with a hook can return an error there, or
+  create a trigger with `client.ExecContext`. Rules for values, other than `required` and `size`, belong in
   the validation of the request, such as `buf.validate`.
 - There are no methods that panic (`SaveX`), and no `Tx` or client in a context.
 - `OnCommit` and `OnRollback` take a `func()` that runs afterwards. They cannot

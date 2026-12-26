@@ -33,8 +33,13 @@
   NULL into a pointer to it. It failed before. A string still gets the stored text.
 - `required` and `default` can be used together. A create without the field gets the
   default, and setting the zero value fails, as with an enum of ent.
+- The plugin parameter `dialect` names a database the client is for. Without `mysql` among
+  them, the limits of MySQL on indexes, on `size` and on the text of a `default` do not
+  apply. Before, they stopped a project that only uses SQLite. Nothing changes without the
+  parameter.
 - The README says why a service that uses ent may not run again on a database that protent
-  has written to.
+  has written to, that the first `Migrate` on a SQLite database of ent rebuilds its tables,
+  and how an upsert differs from one of ent.
 
 ### Since v0.1.0-rc.1
 

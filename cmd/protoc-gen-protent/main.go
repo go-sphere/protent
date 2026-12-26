@@ -6,6 +6,10 @@
 //	import_path=<path>             import path of the generated package (required)
 //	func.<name>=<path>;<Ident>     a function for default_func, such as
 //	                               func.snowflake=example.com/id;Next
+//	comments=true                  write the proto comments to the database
+//	dialect=<name>                 a database the client is for: mysql, postgres
+//	                               or sqlite3. Repeat it for several. The default
+//	                               is all of them
 //
 // All tables go into one package, so buf must run the plugin once for all
 // files, with strategy: all.

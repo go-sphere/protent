@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,16 @@ type Config struct {
 	Funcs map[string]protogen.GoIdent
 	// Comments writes the proto comments of tables and columns to the database.
 	Comments bool
+	// Dialects are the databases the client is for, or empty for all of them.
+	Dialects []string
+}
+
+// dialects are the names of the supported databases.
+var dialects = []string{"mysql", "postgres", "sqlite3"}
+
+// mysql reports whether the tables must fit the limits of MySQL.
+func (c *Config) mysql() bool {
+	return len(c.Dialects) == 0 || slices.Contains(c.Dialects, "mysql")
 }
 
 var funcName = regexp.MustCompile("^[a-z][a-z0-9_]*$")
@@ -43,6 +54,13 @@ func (c *Config) Set(name, value string) error {
 			return fmt.Errorf("parameter comments=%s: want true or false", value)
 		}
 		c.Comments = on
+		return nil
+	}
+	if name == "dialect" {
+		if !slices.Contains(dialects, value) {
+			return fmt.Errorf("parameter dialect=%s: want mysql, which includes MariaDB, postgres or sqlite3; repeat the parameter for several", value)
+		}
+		c.Dialects = append(c.Dialects, value)
 		return nil
 	}
 	fn, ok := strings.CutPrefix(name, "func.")

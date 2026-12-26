@@ -1,6 +1,7 @@
 package plugin_test
 
 import (
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -323,6 +324,68 @@ message Item {
 	}
 }
 
+// TestDialects: the limits of MySQL hold unless the client is not for MySQL.
+func TestDialects(t *testing.T) {
+	var fields, numbers strings.Builder
+	for i := range 17 {
+		fmt.Fprintf(&fields, "%q,", "n"+strconv.Itoa(i))
+		fmt.Fprintf(&numbers, "int32 n%d = %d;\n", i, 20+i)
+	}
+	files := compileFile(t, []byte(`syntax = "proto3";
+package test;
+import "sphere/protent/protent.proto";
+option go_package = "example.com/test";
+message Item {
+  option (sphere.protent.table) = {indexes: [
+    {fields: ["peer", "phone"]},
+    {fields: ["raw"]},
+    {fields: [`+strings.TrimSuffix(fields.String(), ",")+`]}
+  ]};
+  int64 id = 1;
+  string url = 2 [(sphere.protent.column) = {text: true, unique: true}];
+  string path = 3 [(sphere.protent.column) = {size: 1000, unique: true}];
+  string peer = 4 [(sphere.protent.column) = {size: 512}];
+  string phone = 5 [(sphere.protent.column) = {size: 512}];
+  bytes raw = 6;
+  string body = 7 [(sphere.protent.column) = {size: 20000}];
+  string line = 8 [(sphere.protent.column) = {default: "\\n"}];
+  `+numbers.String()+`
+}
+`))
+	limits := []string{
+		"the index on item, peer, phone has 4096 bytes",
+		"text column raw",
+		"has 17 fields",
+		"text column url",
+		"column path with more than 768 characters",
+		"more than the 16381 characters",
+		"cannot keep the default",
+	}
+	for params, limited := range map[string]bool{
+		"":                                 true,
+		"dialect=mysql":                    true,
+		"dialect=sqlite3,dialect=mysql":    true,
+		"dialect=sqlite3":                  false,
+		"dialect=sqlite3,dialect=postgres": false,
+	} {
+		out, msg := generate(t, files, "test.proto", append([]string{"import_path=example.com/db"}, strings.Split(params, ",")...)...)
+		if !limited {
+			if msg != "" || len(out) == 0 {
+				t.Errorf("%q: %d files, error %q", params, len(out), msg)
+			}
+			continue
+		}
+		if n := strings.Count(msg, "\n") + 1; n != len(limits) {
+			t.Errorf("%q: %d errors, want %d:\n%s", params, n, len(limits), msg)
+		}
+		for _, text := range limits {
+			if !strings.Contains(msg, text) {
+				t.Errorf("%q: no error with %q in\n%s", params, text, msg)
+			}
+		}
+	}
+}
+
 func TestParameters(t *testing.T) {
 	files := compileFile(t, []byte(`syntax = "proto3";
 package test;
@@ -337,6 +400,7 @@ message Plain { int64 id = 1; }
 		"import_path=example.com/my-db": "valid package name",
 		"unknown=1":                     "unknown parameter",
 		"comments=yes":                  "want true or false",
+		"dialect=sqlite":                "want mysql",
 		"func.id=example.com/id":        "want import/path;Ident",
 		"func.id=example.com/id;next":   "exported",
 		"func.Id=example.com/id;Next":   "must match",

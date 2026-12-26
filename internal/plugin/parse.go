@@ -40,6 +40,8 @@ const (
 	// maxTableComment and maxColumnComment are limits of MySQL, in characters.
 	maxTableComment  = 2048
 	maxColumnComment = 1024
+	// withoutMySQL ends the errors that a project without MySQL can turn off.
+	withoutMySQL = "; without MySQL, set the plugin parameter dialect"
 )
 
 var identifier = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]*$")
@@ -361,8 +363,8 @@ func (p *parser) checkOptions(c *column) {
 	if o.GetText() && o.GetSize() != 0 {
 		p.failf(d, "text and size exclude each other")
 	}
-	if c.IsString() && o.GetSize() > maxVarchar && o.GetSqlType()["mysql"] == "" {
-		p.failf(d, "size is more than the %d characters a MySQL varchar can hold: use text", maxVarchar)
+	if p.cfg.mysql() && c.IsString() && o.GetSize() > maxVarchar && o.GetSqlType()["mysql"] == "" {
+		p.failf(d, "size is more than the %d characters a MySQL varchar can hold: use text%s", maxVarchar, withoutMySQL)
 	}
 	switch {
 	case c.IsKey():
@@ -398,7 +400,7 @@ func (p *parser) checkOptions(c *column) {
 		p.failf(d, "update_func cannot be combined with immutable or auto_time")
 	}
 	for _, name := range slices.Sorted(maps.Keys(o.GetSqlType())) {
-		if name != "mysql" && name != "postgres" && name != "sqlite3" {
+		if !slices.Contains(dialects, name) {
 			p.failf(d, "sql_type has the unknown dialect %q: use mysql, which includes MariaDB, postgres or sqlite3", name)
 		} else if o.GetSqlType()[name] == "" {
 			p.failf(d, "sql_type of %s is empty", name)
@@ -430,14 +432,14 @@ func (p *parser) checkForeignKey(c *column) {
 // checkIndexable rejects columns that MySQL cannot index without a prefix
 // length. An own sql_type is trusted.
 func (p *parser) checkIndexable(c *column, d protoreflect.Descriptor, what string) {
-	if c.Opts.GetSqlType()["mysql"] != "" {
+	if !p.cfg.mysql() || c.Opts.GetSqlType()["mysql"] != "" {
 		return
 	}
 	switch {
 	case c.IsJSON() || c.Kind == kindBytes || c.Opts.GetText():
-		p.failf(d, "%s needs an index, and MySQL cannot index the JSON, bytes or text column %s", what, c.Name)
+		p.failf(d, "%s needs an index, and MySQL cannot index the JSON, bytes or text column %s%s", what, c.Name, withoutMySQL)
 	case c.Opts.GetSize() > maxIndexed && c.IsString():
-		p.failf(d, "%s needs an index, and MySQL cannot index the column %s with more than %d characters", what, c.Name, maxIndexed)
+		p.failf(d, "%s needs an index, and MySQL cannot index the column %s with more than %d characters%s", what, c.Name, maxIndexed, withoutMySQL)
 	}
 }
 
@@ -530,13 +532,16 @@ func (p *parser) parseDefault(c *column) {
 // differently, or change again in every migration: ent does not escape it for
 // them, and they do not report it as it was written.
 func (p *parser) checkText(c *column, text string) {
+	if !p.cfg.mysql() {
+		return
+	}
 	quoted := len(text) > 1 && text[0] == text[len(text)-1] && (text[0] == '\'' || text[0] == '"')
 	lost := func(r rune) bool {
 		// The default of a text column is an expression, with fewer escapes.
 		return r == '\\' || r == '\n' || r == '\r' || r > 0xFFFF || c.Opts.GetText() && (r == '\'' || unicode.IsControl(r))
 	}
 	if quoted || strings.ContainsFunc(text, lost) {
-		p.failf(c.Field.Desc, "MySQL cannot keep the default %q: it has a backslash, a line break or an emoji, is in quotes, or has a single quote or a control character in a text column; use default_func", text)
+		p.failf(c.Field.Desc, "MySQL cannot keep the default %q: it has a backslash, a line break or an emoji, is in quotes, or has a single quote or a control character in a text column; use default_func%s", text, withoutMySQL)
 	}
 }
 
@@ -611,11 +616,11 @@ func (p *parser) parseIndex(t *table, opts *protentpb.Index) {
 			p.failf(d, "desc or prefix has %q, which is not in the fields of the index", name)
 		}
 	}
-	if n := len(idx.Columns); n > maxKeyColumns {
-		p.failf(d, "the index on %s has %d fields, and MySQL allows %d", strings.Join(parts, ", "), n, maxKeyColumns)
+	if n := len(idx.Columns); p.cfg.mysql() && n > maxKeyColumns {
+		p.failf(d, "the index on %s has %d fields, and MySQL allows %d%s", strings.Join(parts, ", "), n, maxKeyColumns, withoutMySQL)
 	}
-	if n := keyBytes(idx); n > maxKeyBytes {
-		p.failf(d, "the index on %s has %d bytes, and MySQL allows %d: set a smaller size, or index fewer fields", strings.Join(parts, ", "), n, maxKeyBytes)
+	if n := keyBytes(idx); p.cfg.mysql() && n > maxKeyBytes {
+		p.failf(d, "the index on %s has %d bytes, and MySQL allows %d: set a smaller size, or index fewer fields%s", strings.Join(parts, ", "), n, maxKeyBytes, withoutMySQL)
 	}
 	idx.Name = cmp.Or(opts.GetName(), strings.Join(parts, "_"))
 	p.checkIdent(d, "index", idx.Name)
