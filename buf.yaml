@@ -4,7 +4,7 @@ modules:
   - path: proto
     name: buf.build/go-sphere/protent
   # Tables of the contract tests. The module has no name, so it is never published.
-  - path: internal/example/proto
+  - path: internal/integration/proto
   # The example project, which has a buf.gen.yaml of its own.
   - path: examples/shop/proto
 lint:

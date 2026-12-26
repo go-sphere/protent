@@ -6,7 +6,7 @@ Makefile linguist-detectable=false
 
 # Written by "make generate".
 *.pb.go linguist-generated=true
-/internal/example/db/** linguist-generated=true
-/internal/example/entdb/** linguist-generated=true
-/internal/example/entdb/schema/** linguist-generated=false
+/internal/integration/db/** linguist-generated=true
+/internal/integration/entdb/** linguist-generated=true
+/internal/integration/entdb/schema/** linguist-generated=false
 /examples/shop/internal/db/** linguist-generated=true

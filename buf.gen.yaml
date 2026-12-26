@@ -2,7 +2,7 @@ version: v2
 clean: false
 inputs:
   - directory: proto
-  - directory: internal/example/proto
+  - directory: internal/integration/proto
 managed:
   enabled: true
 plugins:
@@ -10,9 +10,9 @@ plugins:
     out: .
     opt: module=github.com/go-sphere/protent
   - local: ["go", "run", "./cmd/protoc-gen-protent"]
-    out: internal/example/db
+    out: internal/integration/db
     strategy: all
     opt:
-      - import_path=github.com/go-sphere/protent/internal/example/db
-      - func.nextid=github.com/go-sphere/protent/internal/example/nextid;Next
-      - func.trace_id=github.com/go-sphere/protent/internal/example/nextid;Trace
+      - import_path=github.com/go-sphere/protent/internal/integration/db
+      - func.nextid=github.com/go-sphere/protent/internal/integration/nextid;Next
+      - func.trace_id=github.com/go-sphere/protent/internal/integration/nextid;Trace

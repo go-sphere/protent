@@ -457,7 +457,7 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 | `.` | What services use next to the generated client: options, aggregates, sorting by name, `InTx`, `QueryAs`, errors, `WrapDriver`, `RedactDeep` |
 | `runtime` | What only the generated client calls: builders, transactions, migration. It imports the root package, never the reverse |
 | `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh` with the fixes in `scripts/ent.patch`; do not edit |
-| `internal/example` | Example tables, the client generated from them, and the contract tests. A module of its own, because it needs database drivers and ent |
+| `internal/integration` | Tests of the generated client against real databases, with their tables. A module of its own, because it needs database drivers and ent |
 | `examples/shop` | An example project, also a module of its own |
 
 ## Development
@@ -469,7 +469,7 @@ make generate        # Go code of the protos and the examples; publishes nothing
 make sync-ent ENT_VERSION=latest  # move ent/ to another version of ent
 ```
 
-The tests of the generator compare its output with `internal/example/db`, and
+The tests of the generator compare its output with `internal/integration/db`, and
 need `buf`; the versions of the other plugins come from `go.mod`. CI runs
 `make generate` and fails if a file changes. After a change to the generator, run
 `make generate` and review the diff there.
@@ -480,13 +480,13 @@ the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
 `make check` also fails if `ent/` was edited by hand: a fix goes into
 `scripts/ent.patch`, and out of it once ent has it.
 
-`go test -run '^$' -bench . ./...` in `internal/example` compares the client with that of
+`go test -run '^$' -bench . ./...` in `internal/integration` compares the client with that of
 ent. On SQLite, reading, bulk inserts and loading of relations take 7 to 20 percent less
 time, and the update of a single row 9 percent more: it checks that the predicates only
 add conditions.
 
 `TestUpgrade` migrates the databases of earlier releases, which are in
-`internal/example/testdata/schema`. Before a release, set `Version` in
+`internal/integration/testdata/schema`. Before a release, set `Version` in
 `internal/plugin/config.go`, run `make generate`, and add its database there with
 `PROTENT_SAVE_SCHEMA=vX.Y.Z make test test-databases`. Never change those of a
 release.

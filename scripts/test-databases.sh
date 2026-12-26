@@ -50,7 +50,7 @@ for image in mysql:8.4 mysql:8.0 mariadb:11.4 postgres:17; do
 	esac
 
 	echo "== $image"
-	for dir in internal/example examples/shop; do
+	for dir in internal/integration examples/shop; do
 		env GOWORK=off "$variable" \
 			go -C "$dir" test -count=1 "$@" ./... | grep -v 'no test files' || failed=1
 	done

@@ -71,9 +71,9 @@ func generate(t *testing.T, files []*descriptorpb.FileDescriptorProto, prefix st
 // check the behaviour. "make generate" updates them.
 func TestExamples(t *testing.T) {
 	t.Run("contract tests", func(t *testing.T) {
-		testExample(t, "internal/example", "db",
-			"func.nextid="+module+"internal/example/nextid;Next",
-			"func.trace_id="+module+"internal/example/nextid;Trace")
+		testExample(t, "internal/integration", "db",
+			"func.nextid="+module+"internal/integration/nextid;Next",
+			"func.trace_id="+module+"internal/integration/nextid;Trace")
 	})
 	t.Run("shop", func(t *testing.T) {
 		testExample(t, "examples/shop", "internal/db",
