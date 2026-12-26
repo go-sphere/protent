@@ -55,8 +55,9 @@ var bookingTable = runtime.NewTable(booking.Table, func(m *other.Booking) *int64
 	},
 	&runtime.Column[other.Booking]{
 		Name:     booking.FieldOpen,
-		Codec:    runtime.Scalar(func(m *other.Booking) *bool { return &m.Open }),
-		OnCreate: func(m *other.Booking, _ time.Time) { m.Open = true },
+		Codec:    runtime.Optional(func(m *other.Booking) **bool { return &m.Open }),
+		Required: true,
+		OnCreate: func(m *other.Booking, _ time.Time) { m.Open = new(bool(true)) },
 	},
 	&runtime.Column[other.Booking]{
 		Name:     booking.FieldTerms,
@@ -276,7 +277,7 @@ func (s bookingSetters[B]) SetCountry(v string) B {
 
 // SetOpen sets open.
 func (s bookingSetters[B]) SetOpen(v bool) B {
-	s.mu.Set(booking.FieldOpen, func(m *other.Booking) { m.Open = v })
+	s.mu.Set(booking.FieldOpen, func(m *other.Booking) { m.Open = new(v) })
 	return s.b
 }
 

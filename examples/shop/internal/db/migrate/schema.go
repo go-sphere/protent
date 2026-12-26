@@ -110,7 +110,7 @@ var skuColumns = []*schema.Column{
 	{Name: "weight", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,3)", "postgres": "numeric(10,3)", "sqlite3": "real"}, Default: 0.1, Comment: "weight is in kilograms."},
 	{Name: "spec_hash", Type: field.TypeInt64, Default: 0, Comment: "spec_hash finds the variant with given specs, and is 0 without any. It is signed, because SQLite has no integers from 2^63 on."},
 	{Name: "version", Type: field.TypeInt64, Default: 1, Comment: "version counts the changes, for optimistic locks."},
-	{Name: "enabled", Type: field.TypeBool, Default: true},
+	{Name: "enabled", Type: field.TypeBool, Default: true, Comment: "enabled is optional, so that a message can say false in spite of the default."},
 	{Name: "updated_at", Type: field.TypeInt64, Default: 0},
 }
 

@@ -41,7 +41,7 @@ message Keys {
   int64 id = 1 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE}];
   optional int64 a = 2 [(sphere.protent.column) = {on_delete: ON_DELETE_CASCADE}]; // want "on_delete needs references"
   int64 b = 3 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_RESTRICT}]; // want "must be optional or required"
-  int64 c = 4 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_SET_NULL, required: true}]; // want "needs an optional field"
+  int64 c = 4 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_SET_NULL, required: true}]; // want "optional and not required"
   optional int64 d = 5 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_SET_NULL}];
   optional int64 e = 6;
   optional int64 f = 7 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_SET_NULL}]; // want "an index that starts with f"
@@ -50,5 +50,6 @@ message Keys {
   optional string i = 10 [(sphere.protent.column) = {references: "references.Code", on_delete: ON_DELETE_CASCADE, collation: "utf8mb4_general_ci"}];
   optional int64 j = 11 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE, unique: true}];
   optional int64 k = 12 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE, unique: true, sql_type: {key: "mysql" value: "bigint unsigned"}}]; // want "the sql_type and the collation"
+  optional int64 l = 14 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_SET_NULL, unique: true, required: true}]; // want "optional and not required"
   optional int64 a2345678901234567890123456789012345678901234567890123456789 = 13 [(sphere.protent.column) = {references: "references.User", on_delete: ON_DELETE_CASCADE}]; // want "longer than 63"
 }

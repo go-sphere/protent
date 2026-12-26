@@ -83,7 +83,7 @@ func TestNewColumnDefault(t *testing.T) {
 			}
 			mustNotMigrate(t, client)
 			m := must[*other.Booking](t)(client.Booking.Get(ctx, 1))
-			if m.Note != "none" || m.Size != "s" || m.Status != dbpb.Status_STATUS_CLOSED || !m.Open || m.Terms != "standard" || m.Paid {
+			if m.Note != "none" || m.Size != "s" || m.Status != dbpb.Status_STATUS_CLOSED || !m.GetOpen() || m.Terms != "standard" || m.Paid {
 				t.Errorf("got %v", m)
 			}
 		})
@@ -104,6 +104,63 @@ func TestNewColumnDefault(t *testing.T) {
 	if err := runtime.Migrate(ctx, drv, []*schema.Table{next}); err == nil {
 		t.Error("the row silently became paid")
 	}
+}
+
+// TestRequiredColumnOfOldRows: there is no value for the rows that have none, and the
+// migration does not make one up.
+func TestRequiredColumnOfOldRows(t *testing.T) {
+	ctx := t.Context()
+	id := &schema.Column{Name: "id", Type: field.TypeInt64, Increment: true}
+	table := func(columns ...*schema.Column) []*schema.Table {
+		return []*schema.Table{{Name: "jobs", PrimaryKey: []*schema.Column{id}, Columns: append([]*schema.Column{id}, columns...)}}
+	}
+	nullable := table(&schema.Column{Name: "n", Type: field.TypeInt64, Nullable: true})
+	required := table(&schema.Column{Name: "n", Type: field.TypeInt64})
+	for name, old := range map[string][]*schema.Table{"new column": table(), "column with NULL": nullable} {
+		t.Run(name, func(t *testing.T) {
+			drv := openEmpty(t)
+			migrate := func(tables []*schema.Table) error { return runtime.Migrate(ctx, drv, tables) }
+			if err := migrate(old); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := drv.ExecContext(ctx, "INSERT INTO jobs (id) VALUES (1)"); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := migrate(required); err == nil {
+					t.Fatal("no error for a row without a value")
+				}
+			}
+			// The way out: make the column nullable, fill it, and require it.
+			if err := migrate(nullable); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := drv.ExecContext(ctx, "UPDATE jobs SET n = 5"); err != nil {
+				t.Fatal(err)
+			}
+			if err := migrate(required); err != nil {
+				t.Fatal(err)
+			}
+			var n int
+			if err := drv.DB().QueryRowContext(ctx, "SELECT n FROM jobs").Scan(&n); err != nil || n != 5 {
+				t.Errorf("n = %d, %v", n, err)
+			}
+			if _, err := drv.ExecContext(ctx, "INSERT INTO jobs (id, n) VALUES (2, NULL)"); err == nil {
+				t.Error("the column accepts NULL")
+			}
+		})
+	}
+	t.Run("new column of an empty table", func(t *testing.T) {
+		drv := openEmpty(t)
+		for _, tables := range [][]*schema.Table{table(), required} {
+			if err := runtime.Migrate(ctx, drv, tables); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := drv.ExecContext(ctx, "INSERT INTO jobs (id) VALUES (1)"); err == nil {
+			t.Error("the column accepts a row without a value")
+		}
+	})
 }
 
 // runScript runs the statements of WriteMigration.

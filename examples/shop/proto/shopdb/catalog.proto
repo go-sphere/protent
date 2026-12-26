@@ -217,7 +217,11 @@ message Sku {
   sfixed64 spec_hash = 9;
   // version counts the changes, for optimistic locks.
   int64 version = 10 [(sphere.protent.column) = {default: "1"}];
-  bool enabled = 11 [(sphere.protent.column) = {default: "true"}];
+  // enabled is optional, so that a message can say false in spite of the default.
+  optional bool enabled = 11 [(sphere.protent.column) = {
+    default: "true"
+    required: true
+  }];
   int64 updated_at = 12 [(sphere.protent.column) = {
     auto_time: AUTO_TIME_UPDATE
     time_unit: TIME_UNIT_MILLI

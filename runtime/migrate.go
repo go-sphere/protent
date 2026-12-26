@@ -20,7 +20,9 @@ import (
 // ones that differ. It drops foreign keys that are not in tables, but no table, column
 // or index unless schema.WithDropColumn or schema.WithDropIndex is given.
 //
-// A column that no longer accepts NULL gets its default where it was NULL. Migrate fails,
+// A column that no longer accepts NULL gets its default where it was NULL. Without a default,
+// which a required optional, Timestamp or message field has only if it says so, Migrate fails
+// if there is a NULL, and also if such a column is new in a table with rows. It fails too,
 // and changes nothing, if a column gets a type that its values do not fit: numbers in an
 // enum that is now stored as strings, for example.
 //
@@ -50,7 +52,7 @@ func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, op
 func createFilled(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
 	f := nullFiller{dialect: drv.Dialect(), tables: tables}
 	hooks := []schema.MigrateOption{schema.WithDiffHook(f.fill), schema.WithApplyHook(f.applyHook)}
-	if err := create(ctx, drv, tables, append(hooks, opts...)); err != nil || len(f.updates) == 0 {
+	if err := create(ctx, drv, tables, append(hooks, opts...)); err != nil || !f.held {
 		return err
 	}
 	hooks = []schema.MigrateOption{schema.WithDiffHook(f.finish)}
@@ -131,6 +133,7 @@ func fitsMySQL(c *schema.Column) bool {
 type nullFiller struct {
 	dialect string
 	tables  []*schema.Table
+	held    bool // a NOT NULL is left for the second migration
 	updates []*migrate.Change
 }
 
@@ -151,7 +154,10 @@ func (f *nullFiller) fill(next schema.Differ) schema.Differ {
 				if s == nil {
 					continue
 				}
-				t.Changes[i] = s.first
+				t.Changes[i], f.held = s.first, true
+				if s.value == nil {
+					continue
+				}
 				query, args := sql.Dialect(f.dialect).Update(t.T.Name).Set(s.column, s.value).Where(sql.IsNull(s.column)).Query()
 				f.updates = append(f.updates, &migrate.Change{Cmd: query, Args: args, Comment: fmt.Sprintf("fill %q.%q", t.T.Name, s.column)})
 			}
@@ -190,7 +196,7 @@ func (f *nullFiller) finish(next schema.Differ) schema.Differ {
 }
 
 // twoSteps is a change that makes a column NOT NULL. Between the steps, the value
-// replaces NULL.
+// replaces NULL. Without a value, the second step fails if there are rows.
 type twoSteps struct {
 	first, second atlas.Change
 	column        string
@@ -205,17 +211,18 @@ func (f *nullFiller) split(table string, change atlas.Change) *twoSteps {
 		out.Type = &typ
 		return &out
 	}
+	mysql := f.dialect == dialect.MySQL
 	switch c := change.(type) {
 	case *atlas.ModifyColumn:
 		value := f.defaultOf(table, c.To.Name)
-		if !c.From.Type.Null || c.To.Type.Null || value == nil {
+		if !c.From.Type.Null || c.To.Type.Null || value == nil && !mysql {
 			return nil
 		}
 		first := &atlas.ModifyColumn{From: c.From, To: nullable(c.To), Change: c.Change, Extra: c.Extra}
 		return &twoSteps{first: first, second: c, column: c.To.Name, value: value}
 	case *atlas.AddColumn:
 		value := f.defaultOf(table, c.C.Name)
-		if c.C.Type.Null || c.C.Default != nil || value == nil || f.dialect == dialect.MySQL && !missed(c.C, value) {
+		if c.C.Type.Null || c.C.Default != nil || mysql && !missed(c.C, value) || !mysql && value == nil {
 			return nil
 		}
 		if _, decimal := c.C.Type.Type.(*atlas.DecimalType); decimal && value == "" {
@@ -230,10 +237,11 @@ func (f *nullFiller) split(table string, change atlas.Change) *twoSteps {
 
 // missed reports whether the existing rows need the default of a new column that has
 // none in the database. MySQL gives them the zero value of the type, which is as good
-// as an unset field, except for the first value of an ENUM.
+// as an unset field, except for the first value of an ENUM and for a required column that
+// has no default: there, the zero value would be made up.
 func missed(c *atlas.Column, value any) bool {
 	switch value {
-	case nil, false, 0, "[]", "{}":
+	case false, 0, "[]", "{}":
 		return false
 	case "":
 		_, enum := c.Type.Type.(*atlas.EnumType)

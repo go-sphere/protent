@@ -65,7 +65,8 @@ message Booking {
       value: "char(2)"
     }
   }];
-  bool open = 9 [(sphere.protent.column) = {
+  optional bool open = 9 [(sphere.protent.column) = {
+    required: true
     default: "true"
     sql_type: {
       key: "mysql"
@@ -75,6 +76,23 @@ message Booking {
   string terms = 10 [(sphere.protent.column) = {
     default: "standard"
     text: true
+  }];
+}
+
+// Shift has required fields that can be unset, whose columns do not accept NULL.
+message Shift {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+  google.protobuf.Timestamp starts_at = 2 [(sphere.protent.column) = {required: true}];
+  optional int64 minutes = 3 [(sphere.protent.column) = {required: true}];
+  optional string note = 4 [(sphere.protent.column) = {required: true}];
+  optional dbpb.Status status = 5 [(sphere.protent.column) = {required: true}];
+  optional bytes token = 6 [(sphere.protent.column) = {required: true}];
+  dbpb.Profile owner = 7 [(sphere.protent.column) = {required: true}];
+  optional bool paid = 8 [(sphere.protent.column) = {
+    default: "true"
+    required: true
   }];
 }
 
@@ -133,7 +151,10 @@ message SMSOutbox {
   }];
   optional int64 retries = 6 [(sphere.protent.column) = {default: "3"}];
   uint64 quota = 7 [(sphere.protent.column) = {default: "9000000000000000000"}];
-  bool enabled = 8 [(sphere.protent.column) = {default: "true"}];
+  optional bool enabled = 8 [(sphere.protent.column) = {
+    default: "true"
+    required: true
+  }];
   string quote = 9 [(sphere.protent.column) = {default: "it's \"x\""}];
   float ratio = 10 [(sphere.protent.column) = {default: "0.1"}];
   int64 admin_id = 11 [(sphere.protent.column) = {references: "dbpb.Admin"}];

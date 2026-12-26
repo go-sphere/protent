@@ -41,6 +41,7 @@ type Client struct {
 	Ctx          *CtxClient
 	Alert        *AlertClient
 	Booking      *BookingClient
+	Shift        *ShiftClient
 	Conn         *ConnClient
 	SMSOutbox    *SMSOutboxClient
 	Ticket       *TicketClient
@@ -64,6 +65,7 @@ func NewClient(drv dialect.Driver) *Client {
 		Ctx:          ctxClientOf(drv),
 		Alert:        alertClientOf(drv),
 		Booking:      bookingClientOf(drv),
+		Shift:        shiftClientOf(drv),
 		Conn:         connClientOf(drv),
 		SMSOutbox:    sMSOutboxClientOf(drv),
 		Ticket:       ticketClientOf(drv),

@@ -122,7 +122,7 @@ func TestMissed(t *testing.T) {
 		{&atlas.IntegerType{T: "int"}, 0, false},
 		{&atlas.IntegerType{T: "int"}, 5, true},
 		{&atlas.BoolType{T: "bool"}, false, false},
-		{&atlas.StringType{T: "text"}, nil, false},
+		{&atlas.IntegerType{T: "int"}, nil, true},
 	} {
 		if got := missed(atlas.NewColumn("c").SetType(tt.typ), tt.value); got != tt.want {
 			t.Errorf("missed(%T, %#v) = %t", tt.typ, tt.value, got)

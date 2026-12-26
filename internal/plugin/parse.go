@@ -422,8 +422,8 @@ func (p *parser) checkForeignKey(c *column) {
 	switch {
 	case o.GetReferences() == "":
 		p.failf(d, "on_delete needs references")
-	case o.GetOnDelete() == protentpb.OnDelete_ON_DELETE_SET_NULL && !c.Optional:
-		p.failf(d, "ON_DELETE_SET_NULL needs an optional field")
+	case o.GetOnDelete() == protentpb.OnDelete_ON_DELETE_SET_NULL && !c.Nullable():
+		p.failf(d, "ON_DELETE_SET_NULL needs a field that is optional and not required")
 	case !c.Optional && !o.GetRequired() && !c.IsKey():
 		p.failf(d, "a column with on_delete must be optional or required: an unset field is stored as zero, and there is no such row")
 	}
@@ -499,6 +499,9 @@ func (p *parser) parseDefault(c *column) {
 		var v bool
 		v, err = strconv.ParseBool(raw)
 		c.Literal = strconv.FormatBool(v)
+		if v && !c.Optional {
+			p.failf(d, "a message cannot say false for a bool with the default true, because it would look unset: make the field optional, and also required if the column should not accept NULL")
+		}
 	case c.IsFloat():
 		var v float64
 		bits := 64

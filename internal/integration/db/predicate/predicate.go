@@ -45,6 +45,9 @@ type Alert func(*sql.Selector)
 // Booking is a condition on bookings.
 type Booking func(*sql.Selector)
 
+// Shift is a condition on shifts.
+type Shift func(*sql.Selector)
+
 // Conn is a condition on conns.
 type Conn func(*sql.Selector)
 

@@ -58,8 +58,9 @@ var sMSOutboxTable = runtime.NewTable(smsoutbox.Table, func(m *other.SMSOutbox) 
 	},
 	&runtime.Column[other.SMSOutbox]{
 		Name:     smsoutbox.FieldEnabled,
-		Codec:    runtime.Scalar(func(m *other.SMSOutbox) *bool { return &m.Enabled }),
-		OnCreate: func(m *other.SMSOutbox, _ time.Time) { m.Enabled = true },
+		Codec:    runtime.Optional(func(m *other.SMSOutbox) **bool { return &m.Enabled }),
+		Required: true,
+		OnCreate: func(m *other.SMSOutbox, _ time.Time) { m.Enabled = new(bool(true)) },
 	},
 	&runtime.Column[other.SMSOutbox]{
 		Name:     smsoutbox.FieldQuote,
@@ -356,7 +357,7 @@ func (s sMSOutboxSetters[B]) SetQuota(v uint64) B {
 
 // SetEnabled sets enabled.
 func (s sMSOutboxSetters[B]) SetEnabled(v bool) B {
-	s.mu.Set(smsoutbox.FieldEnabled, func(m *other.SMSOutbox) { m.Enabled = v })
+	s.mu.Set(smsoutbox.FieldEnabled, func(m *other.SMSOutbox) { m.Enabled = new(v) })
 	return s.b
 }
 

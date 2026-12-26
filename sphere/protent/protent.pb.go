@@ -433,7 +433,9 @@ type Column struct {
 	Sensitive bool `protobuf:"varint,5,opt,name=sensitive,proto3" json:"sensitive,omitempty"`
 	// required rejects a zero value after defaults are applied: with default, a
 	// create without the field gets that value, and setting zero fails. In an
-	// optional field zero is a value, and only an unset one is rejected.
+	// optional, Timestamp or message field zero is a value: only an unset one is
+	// rejected, and the column does not accept NULL. Migrate fails if there are rows
+	// without a value, unless the column has a default.
 	Required bool `protobuf:"varint,6,opt,name=required,proto3" json:"required,omitempty"`
 	// size is the maximum length: characters for a string, bytes for bytes. It
 	// also selects the column type. The default is 255 characters for a string,
@@ -441,7 +443,9 @@ type Column struct {
 	Size uint32 `protobuf:"varint,7,opt,name=size,proto3" json:"size,omitempty"`
 	// text stores a string in a long text column.
 	Text bool `protobuf:"varint,8,opt,name=text,proto3" json:"text,omitempty"`
-	// default is a literal, parsed by the type of the column.
+	// default is a literal, parsed by the type of the column. A create gets it for a
+	// field that is unset or, if the field is not optional, zero in SetX(message). A
+	// bool with the default true must be optional, or a message could not say false.
 	Default string `protobuf:"bytes,9,opt,name=default,proto3" json:"default,omitempty"`
 	// default_func names a function registered with the plugin parameter
 	// func.<name>.

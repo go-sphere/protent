@@ -369,13 +369,17 @@ func (c *converter) column(t *table, col *column) *field {
 	auto := c.autoTime(at, f.Type, in, key, col.Immutable)
 	// A list or a message has no optional, and a value that every create sets needs none.
 	set := !col.Nillable && (zero || auto != nil)
-	optional := col.Nullable && !json && col.Type != "time" && !set
+	// A message cannot say false for a bool with the default true otherwise.
+	alwaysSet := col.Type == "bool" && value == "true" && !col.Nullable
+	optional := col.Nullable && !json && col.Type != "time" && !set || alwaysSet
 	if optional {
 		f.Type = "optional " + f.Type
 	}
 
 	missing := !col.Nullable && !col.HasDefault // ent rejects a create without the field
 	switch {
+	case alwaysSet:
+		add("required: true")
 	case json || key && col.Type != "string" || col.Type == "bool":
 	case optional:
 		if in.RejectsZero {

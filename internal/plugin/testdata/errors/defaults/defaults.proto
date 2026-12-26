@@ -43,5 +43,8 @@ message Item {
   string w = 24 [(sphere.protent.column) = {default: "it's", text: true}]; // want "a single quote or a control character"
   string x = 25 [(sphere.protent.column) = {default: "a\tb", text: true}]; // want "a single quote or a control character"
   string y = 26 [(sphere.protent.column) = {default: "it's ☕\t"}];
+  bool z = 27 [(sphere.protent.column) = {default: "true"}]; // want "cannot say false"
+  bool z1 = 28 [(sphere.protent.column) = {default: "false"}];
+  optional bool z2 = 29 [(sphere.protent.column) = {default: "true", required: true}];
   int64 u = 22 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE, immutable: true}]; // want "immutable"
 }

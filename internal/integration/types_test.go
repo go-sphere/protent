@@ -18,6 +18,7 @@ import (
 	"github.com/go-sphere/protent/internal/integration/db/admin"
 	"github.com/go-sphere/protent/internal/integration/db/booking"
 	"github.com/go-sphere/protent/internal/integration/db/sample"
+	"github.com/go-sphere/protent/internal/integration/db/shift"
 	"github.com/go-sphere/protent/internal/integration/db/smsoutbox"
 	"github.com/go-sphere/protent/internal/integration/dbpb"
 	"github.com/go-sphere/protent/internal/integration/names"
@@ -273,7 +274,7 @@ func TestDefaults(t *testing.T) {
 	got := must[*other.SMSOutbox](t)(client.SMSOutbox.Create().SetPhone("+1").Save(ctx))
 	want := &other.SMSOutbox{
 		Id: 1, Phone: "+1", Channel: other.SMSOutbox_CHANNEL_SMS, Status: dbpb.Status_STATUS_PAID, Price: 1.5,
-		Retries: new(int64(3)), Quota: 9000000000000000000, Enabled: true, Quote: `it's "x"`, Ratio: 0.1,
+		Retries: new(int64(3)), Quota: 9000000000000000000, Enabled: new(true), Quote: `it's "x"`, Ratio: 0.1,
 		SentAt: got.SentAt, SeenAt: got.SeenAt, Trace: "trace",
 	}
 	if got.SentAt == nil || got.GetSeenAt() < time.Now().Add(-time.Minute).UnixMilli() {
@@ -292,13 +293,57 @@ func TestDefaults(t *testing.T) {
 	equal(t, "Only", row, want)
 }
 
+// TestRequiredUnset: a required field that can be unset takes every value, also zero, and
+// its column takes no NULL.
+func TestRequiredUnset(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	in := &other.Shift{
+		StartsAt: timestamppb.New(time.Unix(0, 0)), Minutes: new(int64(0)), Note: new(""), Status: new(dbpb.Status_STATUS_UNSPECIFIED),
+		Token: []byte{}, Owner: &dbpb.Profile{}, Paid: new(false),
+	}
+	saved := must[*other.Shift](t)(client.Shift.Create().SetShift(in).Save(ctx))
+	want := proto.CloneOf(in)
+	want.Id = saved.Id
+	equal(t, "Get", must[*other.Shift](t)(client.Shift.Get(ctx, saved.Id)), want)
+
+	for column, unset := range map[string]func(*other.Shift){
+		shift.FieldStartsAt: func(m *other.Shift) { m.StartsAt = nil },
+		shift.FieldMinutes:  func(m *other.Shift) { m.Minutes = nil },
+		shift.FieldNote:     func(m *other.Shift) { m.Note = nil },
+		shift.FieldStatus:   func(m *other.Shift) { m.Status = nil },
+		shift.FieldToken:    func(m *other.Shift) { m.Token = nil },
+		shift.FieldOwner:    func(m *other.Shift) { m.Owner = nil },
+		shift.FieldPaid:     func(m *other.Shift) { m.Paid = nil },
+	} {
+		m := proto.CloneOf(in)
+		unset(m)
+		created, err := client.Shift.Create().SetShift(m).Save(ctx)
+		if column == shift.FieldPaid {
+			if err != nil || !created.GetPaid() {
+				t.Errorf("create without paid: %v, %v, want the default", created, err)
+			}
+		} else if ve, ok := errors.AsType[*protent.ValidationError](err); !ok || ve.Column != column {
+			t.Errorf("create without %s: %v", column, err)
+		}
+		err = client.Shift.UpdateOneID(saved.Id).SetShift(m).Exec(ctx)
+		if ve, ok := errors.AsType[*protent.ValidationError](err); !ok || ve.Column != column {
+			t.Errorf("update without %s: %v", column, err)
+		}
+		if _, err := client.ExecContext(ctx, "UPDATE shifts SET "+column+" = NULL"); err == nil {
+			t.Errorf("%s accepts NULL", column)
+		}
+	}
+	equal(t, "Get", must[*other.Shift](t)(client.Shift.Get(ctx, saved.Id)), want)
+}
+
 // TestOwnTypes: TestMigrateTwice covers the tables of columns with an own type.
 func TestOwnTypes(t *testing.T) {
 	client := open(t)
 	ctx := t.Context()
 	want := must[*other.Booking](t)(client.Booking.Create().SetAmount("1.50").SetStatus(dbpb.Status_STATUS_PAID).
 		SetPaid(true).SetHash([]byte("hash")).Save(ctx))
-	if want.Note != "none" || want.Size != "s" || !want.Open {
+	if want.Note != "none" || want.Size != "s" || !want.GetOpen() {
 		t.Errorf("defaults: %v", want)
 	}
 	equal(t, "Get", must[*other.Booking](t)(client.Booking.Get(ctx, want.Id)), want)
@@ -316,7 +361,7 @@ func TestLessCommonColumns(t *testing.T) {
 	root := must[*dbpb.Admin](t)(client.Admin.Create().SetUsername("root").SetPassword("p").Save(ctx))
 	in := &other.SMSOutbox{
 		Phone: "+1", Channel: other.SMSOutbox_CHANNEL_VOICE, Status: dbpb.Status_STATUS_CLOSED, Price: 12.25,
-		Retries: new(int64(0)), Quota: 1, Enabled: true, Quote: "q", Ratio: 0.7, AdminId: root.Id,
+		Retries: new(int64(0)), Quota: 1, Enabled: new(false), Quote: "q", Ratio: 0.7, AdminId: root.Id,
 		Attempts: []*timestamppb.Timestamp{timestamppb.New(time.Unix(1, 5)), {}},
 		Parts:    [][]byte{{0, 1}, {}},
 		Channels: []other.SMSOutbox_Channel{other.SMSOutbox_CHANNEL_SMS, 9},

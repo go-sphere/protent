@@ -131,8 +131,29 @@ Every field is a column:
 | Member of a `oneof` | None: it needs `ignore` |
 
 A string column holds 255 characters unless `size` or `text` says otherwise, and a
-longer value is rejected before it reaches the database. With `required` a zero
-value is rejected as well, or an unset one if the field is `optional`.
+longer value is rejected before it reaches the database.
+
+A message cannot tell an unset field from a zero one, unless the field is `optional` or a
+message. This decides what a column accepts:
+
+| Field | Unset | Zero | Column |
+|---|---|---|---|
+| `int64 n` | Stored as 0 | Stored | `NOT NULL DEFAULT 0` |
+| `int64 n`, `required` | Rejected | Rejected | `NOT NULL DEFAULT 0` |
+| `optional int64 n` | Stored as NULL | Stored | Accepts NULL |
+| `optional int64 n`, `required` | Rejected | Stored | `NOT NULL` |
+
+A `Timestamp` or another message is like `optional`. With `default`, a create without the
+field gets the default instead of what the table says. In `SetX(message)`, zero counts as
+unset for a field that is not `optional`: with the default 3, a message with 0 is stored
+as 3, but `SetN(0)` as 0. A `bool` with the default `true` must therefore be `optional`.
+Add `required` to keep NULL out of its column.
+
+If a field becomes `required`, or a new one is, and the table has rows without a value,
+`Migrate` fails unless the field has a `default`: release it without `required` first,
+fill it, then add the option. An older version of the service, which does not know the
+column, cannot insert rows after that.
+
 `proto/sphere/protent/protent.proto` documents every option.
 
 ## Indexes, checks and collations
@@ -361,7 +382,8 @@ UPDATE orders SET status = CASE status WHEN '1' THEN 'pending' WHEN '2' THEN 'pa
 with these changes:
 
 - NULL in a column that no longer accepts it becomes the default, usually the zero
-  value. Columns of `optional`, `Timestamp` and message fields keep it.
+  value. Columns of `optional`, `Timestamp` and message fields keep it, or make `Migrate`
+  fail if the field is `required` and has no `default`.
 - Foreign keys are dropped, except where a column has `on_delete`. Their indexes stay.
 - On MySQL and MariaDB, an `ENUM` column becomes `varchar(255)` and a
   `timestamp` column becomes `datetime(6)`.

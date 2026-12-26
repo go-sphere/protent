@@ -556,8 +556,9 @@ type Sku struct {
 	// has no integers from 2^63 on.
 	SpecHash int64 `protobuf:"fixed64,9,opt,name=spec_hash,json=specHash,proto3" json:"spec_hash,omitempty"`
 	// version counts the changes, for optimistic locks.
-	Version       int64 `protobuf:"varint,10,opt,name=version,proto3" json:"version,omitempty"`
-	Enabled       bool  `protobuf:"varint,11,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Version int64 `protobuf:"varint,10,opt,name=version,proto3" json:"version,omitempty"`
+	// enabled is optional, so that a message can say false in spite of the default.
+	Enabled       *bool `protobuf:"varint,11,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
 	UpdatedAt     int64 `protobuf:"varint,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -664,8 +665,8 @@ func (x *Sku) GetVersion() int64 {
 }
 
 func (x *Sku) GetEnabled() bool {
-	if x != nil {
-		return x.Enabled
+	if x != nil && x.Enabled != nil {
+		return *x.Enabled
 	}
 	return false
 }
@@ -856,7 +857,7 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\n" +
 	"product_id\n" +
 	"\x06tag_id\x10\x01\x12\b\n" +
-	"\x06tag_id\"\x94\x05\n" +
+	"\x06tag_id\"\xa7\x05\n" +
 	"\x03Sku\x12\x1f\n" +
 	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x127\n" +
 	"\n" +
@@ -873,8 +874,8 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\asqlite3\x12\x04realR\x06weight\x12\x1b\n" +
 	"\tspec_hash\x18\t \x01(\x10R\bspecHash\x12#\n" +
 	"\aversion\x18\n" +
-	" \x01(\x03B\t\x92\xa3\xa6\x89\x04\x03J\x011R\aversion\x12&\n" +
-	"\aenabled\x18\v \x01(\bB\f\x92\xa3\xa6\x89\x04\x06J\x04trueR\aenabled\x12)\n" +
+	" \x01(\x03B\t\x92\xa3\xa6\x89\x04\x03J\x011R\aversion\x12-\n" +
+	"\aenabled\x18\v \x01(\bB\x0e\x92\xa3\xa6\x89\x04\b0\x01J\x04trueH\x00R\aenabled\x88\x01\x01\x12)\n" +
 	"\n" +
 	"updated_at\x18\f \x01(\x03B\n" +
 	"\x92\xa3\xa6\x89\x04\x04X\x02`\x02R\tupdatedAt\x1a8\n" +
@@ -888,7 +889,9 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\x05price\x1a\x12\n" +
 	"\x05price\x12\tprice > 0\x1a\x13\n" +
 	"\x05stock\x12\n" +
-	"stock >= 0\"\x83\x04\n" +
+	"stock >= 0B\n" +
+	"\n" +
+	"\b_enabled\"\x83\x04\n" +
 	"\x06Review\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12@\n" +
 	"\rorder_item_id\x18\x02 \x01(\x03B\x1c\x92\xa3\xa6\x89\x04\x16\x18\x01 \x01j\x10shopdb.OrderItemR\vorderItemId\x127\n" +
@@ -971,6 +974,7 @@ func file_shopdb_catalog_proto_init() {
 		return
 	}
 	file_shopdb_catalog_proto_msgTypes[2].OneofWrappers = []any{}
+	file_shopdb_catalog_proto_msgTypes[5].OneofWrappers = []any{}
 	file_shopdb_catalog_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

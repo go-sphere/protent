@@ -32,8 +32,9 @@ import (
 
 // SaveProduct creates or updates a product with its SKUs and tags. The SKUs are
 // matched by code and the tags by name: those that are missing are created. A zero
-// field of a SKU, such as enabled, is one that the form did not fill in: a new SKU
-// gets the default and an existing one keeps its value. EditSku can set it to zero.
+// field of a SKU is one that the form did not fill in: a new SKU gets the default and an
+// existing one keeps its value. EditSku can set it to zero. enabled is optional, so here
+// it can be set to false as well.
 func (s *Service) SaveProduct(ctx context.Context, p *shopdb.Product) (*shopdb.Product, error) {
 	tagIDs, err := s.tagIDs(ctx, p.Tags)
 	if err != nil {

@@ -37,6 +37,16 @@
   them, the limits of MySQL on indexes, on `size` and on the text of a `default` do not
   apply. Before, they stopped a project that only uses SQLite. Nothing changes without the
   parameter.
+- The column of a `required` field that is `optional`, a `Timestamp` or a message is now
+  `NOT NULL`. Before, only the client rejected an unset value. `Migrate` changes existing
+  columns, and fails if there is a NULL and the field has no `default`: fill those rows
+  first. The fields have no `ClearX`, `XIsNil` and `XNotNil` any more. Such a field
+  can be zero, but not left out.
+- The generator rejects `default: "true"` on a `bool` that is not `optional`. A create with
+  `SetX(message)` stored `true` for a message that said `false`. Before:
+  `bool enabled = 1 [(sphere.protent.column) = {default: "true"}]`. After:
+  `optional bool enabled = 1 [(sphere.protent.column) = {default: "true", required: true}]`,
+  which has the same column.
 - `cmd/ent2protent` writes an ent schema package as messages with the options of protent, and
   lists what has to be done by hand. See "Converting a schema of ent" in the README.
 - The README says why a service that uses ent may not run again on a database that protent

@@ -175,15 +175,21 @@ message User {
   int64 age = 10;
   int32 level = 11 [(sphere.protent.column) = {default: "3"}];
   int64 points = 12;
-  int64 seen_at = 13 [(sphere.protent.column) = {default_func: "now"}];
-  int64 polled_at = 14 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
-  UserRole role = 15 [(sphere.protent.column) = {
+  optional bool active = 13 [(sphere.protent.column) = {
+    required: true
+    default: "true"
+  }];
+  bool banned = 14;
+  optional bool notify = 15 [(sphere.protent.column) = {default: "true"}];
+  int64 seen_at = 16 [(sphere.protent.column) = {default_func: "now"}];
+  int64 polled_at = 17 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  UserRole role = 18 [(sphere.protent.column) = {
     required: true
     default: "USER_ROLE_READ_ONLY"
   }];
-  UserPlan plan = 16 [(sphere.protent.column) = {required: true}];
-  uint64 quota = 17 [(sphere.protent.column) = {default: "9223372036854775808"}];
-  optional string bio = 18 [(sphere.protent.column) = {text: true}];
+  UserPlan plan = 19 [(sphere.protent.column) = {required: true}];
+  uint64 quota = 20 [(sphere.protent.column) = {default: "9223372036854775808"}];
+  optional string bio = 21 [(sphere.protent.column) = {text: true}];
 }
 
 // Tag is stored as JSON.

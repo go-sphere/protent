@@ -32,7 +32,8 @@ const (
 	// has no integers from 2^63 on.
 	FieldSpecHash = "spec_hash"
 	// version counts the changes, for optimistic locks.
-	FieldVersion   = "version"
+	FieldVersion = "version"
+	// enabled is optional, so that a message can say false in spite of the default.
 	FieldEnabled   = "enabled"
 	FieldUpdatedAt = "updated_at"
 )

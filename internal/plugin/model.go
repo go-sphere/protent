@@ -63,9 +63,13 @@ type column struct {
 // IsKey reports whether the column is the primary key.
 func (c *column) IsKey() bool { return c.Field.Desc.Name() == "id" }
 
-func (c *column) Nullable() bool {
+// CanBeUnset reports whether the message tells an unset field from a zero one.
+func (c *column) CanBeUnset() bool {
 	return c.Optional || c.Kind == kindTimestamp || c.Kind == kindMessage
 }
+
+// Nullable reports whether the column accepts NULL, which is an unset field.
+func (c *column) Nullable() bool { return c.CanBeUnset() && !c.Opts.GetRequired() }
 
 func (c *column) IsJSON() bool {
 	return c.Kind == kindMessage || c.Kind == kindList || c.Kind == kindMap

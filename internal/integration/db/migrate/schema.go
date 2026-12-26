@@ -118,6 +118,17 @@ var bookingColumns = []*schema.Column{
 	{Name: "terms", Type: field.TypeString, Size: 2147483647, Default: "standard"},
 }
 
+var shiftColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "starts_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}},
+	{Name: "minutes", Type: field.TypeInt64},
+	{Name: "note", Type: field.TypeString},
+	{Name: "status", Type: field.TypeString, Enums: []string{"", "paid", "closed"}},
+	{Name: "token", Type: field.TypeBytes},
+	{Name: "owner", Type: field.TypeJSON},
+	{Name: "paid", Type: field.TypeBool, Default: true},
+}
+
 var connColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
 }
@@ -234,6 +245,11 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "bookings",
 		Columns:    bookingColumns,
 		PrimaryKey: bookingColumns[:1],
+	},
+	{
+		Name:       "shifts",
+		Columns:    shiftColumns,
+		PrimaryKey: shiftColumns[:1],
 	},
 	{
 		Name:       "conns",

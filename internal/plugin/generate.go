@@ -581,8 +581,8 @@ func (f *goFile) dbColumn(c *column) string {
 	switch {
 	case c.DBLiteral != "":
 		add("Default", c.DBLiteral)
-	case !c.Nullable() && !c.IsKey():
-		add("Default", zero)
+	case !c.CanBeUnset() && !c.IsKey():
+		add("Default", zero) // of a required column that can be unset, zero would be made up
 	}
 	if c.Kind == kindEnumString {
 		var texts []string

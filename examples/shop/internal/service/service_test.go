@@ -316,10 +316,18 @@ func TestSaveProduct(t *testing.T) {
 		t.Errorf("min_price after the raise = %d", n)
 	}
 	saved = must[*shopdb.Sku](t)(s.db.Sku.Get(ctx, v.Id))
-	saved.Enabled = false
+	saved.Enabled = new(false)
 	must[*shopdb.Sku](t)(s.EditSku(ctx, saved))
 	if n := minPrice(); n != 5100 {
 		t.Errorf("min_price without the disabled SKU = %d", n)
+	}
+	// A new SKU is for sale unless the form says no.
+	old.Skus = []*shopdb.Sku{{Code: "on", Price: 9000}, {Code: "off", Price: 9000, Enabled: new(false)}}
+	must[*shopdb.Product](t)(s.SaveProduct(ctx, old))
+	for code, want := range map[string]bool{"on": true, "off": false} {
+		if v := must[*shopdb.Sku](t)(s.db.Sku.Query().Where(sku.CodeEQ(code)).Only(ctx)); v.GetEnabled() != want {
+			t.Errorf("SKU %s: enabled = %v", code, v.Enabled)
+		}
 	}
 	for _, delivered := range []map[string]int32{{"mug": 5, "nope": 1}, {"mug ": 5}} {
 		if err := s.ImportStock(ctx, delivered); !errors.Is(err, service.ErrUnknownSku) || s.stock(t, s.cup) != 10 {

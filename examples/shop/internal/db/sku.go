@@ -67,8 +67,9 @@ var skuTable = runtime.NewTable(sku.Table, func(m *shopdb.Sku) *int64 { return &
 	},
 	&runtime.Column[shopdb.Sku]{
 		Name:     sku.FieldEnabled,
-		Codec:    runtime.Scalar(func(m *shopdb.Sku) *bool { return &m.Enabled }),
-		OnCreate: func(m *shopdb.Sku, _ time.Time) { m.Enabled = true },
+		Codec:    runtime.Optional(func(m *shopdb.Sku) **bool { return &m.Enabled }),
+		Required: true,
+		OnCreate: func(m *shopdb.Sku, _ time.Time) { m.Enabled = new(bool(true)) },
 	},
 	&runtime.Column[shopdb.Sku]{
 		Name:     sku.FieldUpdatedAt,
@@ -344,7 +345,7 @@ func (s skuSetters[B]) SetVersion(v int64) B {
 
 // SetEnabled sets enabled.
 func (s skuSetters[B]) SetEnabled(v bool) B {
-	s.mu.Set(sku.FieldEnabled, func(m *shopdb.Sku) { m.Enabled = v })
+	s.mu.Set(sku.FieldEnabled, func(m *shopdb.Sku) { m.Enabled = new(v) })
 	return s.b
 }
 
