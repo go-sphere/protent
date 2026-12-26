@@ -66,8 +66,9 @@ func (mu *Mutation[M]) fail(err error) {
 
 // SetMessage copies the fields of msg, which is neither changed nor kept.
 //
-// The primary key and auto_time fields are never copied, and immutable fields and
-// those with update_func only when creating. A zero sensitive field counts as unset, because a
+// The primary key is only copied when creating, and only if it is a string without
+// default_func: nothing else could fill it. auto_time fields are never copied, and
+// immutable fields and those with update_func only when creating. A zero sensitive field counts as unset, because a
 // redacted message is often sent back. Any other zero field counts as unset
 // when creating, so that its default applies, and is written when updating.
 func (mu *Mutation[M]) SetMessage(msg *M, opts ...protent.SetOption) {
@@ -81,8 +82,9 @@ func (mu *Mutation[M]) SetMessage(msg *M, opts ...protent.SetOption) {
 		return
 	}
 	src := any(proto.Clone(any(msg).(proto.Message))).(*M)
-	for _, c := range mu.columns.list[1:] {
-		if c.AutoTime ||
+	for i, c := range mu.columns.list {
+		if i == 0 && (!mu.create || !mu.columns.givenKey) ||
+			c.AutoTime ||
 			(c.Immutable || c.OnUpdate != nil) && !mu.create ||
 			o.Limited && !slices.Contains(o.Only, c.Name) ||
 			slices.Contains(o.Except, c.Name) {

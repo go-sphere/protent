@@ -59,8 +59,8 @@ rows, err := protent.QueryAs[shopv1.CategorySales](ctx, client, sql.Expr(`
 	GROUP BY c.name`))
 ```
 
-[examples/shop](examples/shop) is a project with 18 tables, which shows every
-option, common services, and reports with joins.
+[examples/shop](examples/shop) is a project with 25 tables, an HTTP API and jobs in the
+background. It shows every option, common services, and reports with joins.
 
 ## Generating the client
 
@@ -214,7 +214,8 @@ a message:
 
 | Field | `Create` | `Update` |
 |---|---|---|
-| `id`, `auto_time` | never | never |
+| `auto_time` | never | never |
+| `id` | only a string without `default_func`, which nothing else could fill | never |
 | `immutable`, `update_func` | yes | never |
 | `sensitive` and zero | no: its default applies | no: a redacted message can be sent back |
 | any other zero field | no: its default applies | **yes**: the column is overwritten |

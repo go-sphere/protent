@@ -160,6 +160,19 @@ func TestSetMessage(t *testing.T) {
 			t.Errorf("got %v", got)
 		}
 	})
+	t.Run("a string key without default_func", func(t *testing.T) {
+		m := must[*dbpb.Setting](t)(client.Setting.Create().SetSetting(&dbpb.Setting{Id: "k", Value: []byte("v")}).Save(ctx))
+		if m.Id != "k" {
+			t.Errorf("created %v", m)
+		}
+		m = must[*dbpb.Setting](t)(client.Setting.UpdateOneID("k").SetSetting(&dbpb.Setting{Id: "other", Value: []byte("w")}).Save(ctx))
+		if m.Id != "k" || string(m.Value) != "w" {
+			t.Errorf("updated %v", m)
+		}
+		if err := client.Setting.Create().SetSetting(&dbpb.Setting{Id: "x"}, protent.Except(setting.FieldId)).Exec(ctx); !protent.IsValidationError(err) {
+			t.Errorf("without the key: %v", err)
+		}
+	})
 	t.Run("the later call wins", func(t *testing.T) {
 		b := client.Sample.Create().SetLang("x").SetSample(&dbpb.Sample{Code: "c1", Note: "n"}).SetNote("n2")
 		m := must[*dbpb.Sample](t)(b.Save(ctx))

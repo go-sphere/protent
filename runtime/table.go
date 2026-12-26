@@ -58,6 +58,8 @@ type columns[M any] struct {
 	byName map[string]*Column[M]
 	names  []string
 	quoted []string // the names for a select list, with the table
+	// givenKey is true if only the caller can fill the primary key.
+	givenKey bool
 }
 
 // quote returns the names for a select list.
@@ -91,6 +93,8 @@ func NewTable[M any, K Key](name string, id func(*M) *K, list ...*Column[M]) *Ta
 		t.names = append(t.names, c.Name)
 	}
 	t.quoted = t.quote(t.names...)
+	_, text := any(id(new(M))).(*string)
+	t.givenKey = text && t.key().OnCreate == nil
 	return t
 }
 
