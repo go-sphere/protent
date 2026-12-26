@@ -470,6 +470,7 @@ make sync-ent ENT_VERSION=latest  # move ent/ to another version of ent
 make test-ent        # the tests of ent on the copy in ent/
 ```
 
+Tests that need no database are next to the code; the others are in `internal/integration`.
 The tests of the generator compare its output with `internal/integration/db`, and
 need `buf`; the versions of the other plugins come from `go.mod`. CI runs
 `make generate` and fails if a file changes. After a change to the generator, run
