@@ -115,7 +115,11 @@ message SMSOutbox {
     required: true
   }];
   Channel channel = 3 [(sphere.protent.column) = {default: "CHANNEL_SMS"}];
-  dbpb.Status status = 4 [(sphere.protent.column) = {default: "STATUS_PAID"}];
+  // status is never the zero value: a create without it gets the default.
+  dbpb.Status status = 4 [(sphere.protent.column) = {
+    default: "STATUS_PAID"
+    required: true
+  }];
   double price = 5 [(sphere.protent.column) = {
     default: "1.5"
     sql_type: {

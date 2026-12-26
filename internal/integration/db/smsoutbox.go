@@ -38,6 +38,7 @@ var sMSOutboxTable = runtime.NewTable(smsoutbox.Table, func(m *other.SMSOutbox) 
 	&runtime.Column[other.SMSOutbox]{
 		Name:     smsoutbox.FieldStatus,
 		Codec:    runtime.EnumString(enums.Status, func(m *other.SMSOutbox) *dbpb.Status { return &m.Status }),
+		Required: true,
 		OnCreate: func(m *other.SMSOutbox, _ time.Time) { m.Status = dbpb.Status_STATUS_PAID },
 	},
 	&runtime.Column[other.SMSOutbox]{

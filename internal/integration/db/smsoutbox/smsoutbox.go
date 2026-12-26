@@ -23,8 +23,9 @@ const Table = "sms_outboxes"
 const (
 	FieldId = "sms_id"
 	// phone is in E.164 form.
-	FieldPhone    = "phone_number"
-	FieldChannel  = "channel"
+	FieldPhone   = "phone_number"
+	FieldChannel = "channel"
+	// status is never the zero value: a create without it gets the default.
 	FieldStatus   = "status"
 	FieldPrice    = "price"
 	FieldRetries  = "retries"

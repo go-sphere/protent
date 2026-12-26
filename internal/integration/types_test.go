@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -241,6 +242,28 @@ func TestEnumString(t *testing.T) {
 	values = nil
 	if err := client.Sample.Query().GroupBy(sample.FieldStatus).Scan(ctx, &values); err == nil || !strings.Contains(err.Error(), "refunded") {
 		t.Errorf("scanning an unknown string: %v, %v", values, err)
+	}
+}
+
+func TestRequiredWithDefault(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	left := must[*other.SMSOutbox](t)(client.SMSOutbox.Create().SetPhone("+1").Save(ctx))
+	zero := must[*other.SMSOutbox](t)(client.SMSOutbox.Create().SetSMSOutbox(&other.SMSOutbox{Phone: "+2"}).Save(ctx))
+	if left.Status != dbpb.Status_STATUS_PAID || zero.Status != dbpb.Status_STATUS_PAID {
+		t.Errorf("left out: %v, zero in the message: %v, want the default", left.Status, zero.Status)
+	}
+	for name, err := range map[string]error{
+		"create":         client.SMSOutbox.Create().SetPhone("+3").SetStatus(0).Exec(ctx),
+		"update":         client.SMSOutbox.UpdateOneID(left.Id).SetStatus(0).Exec(ctx),
+		"update message": client.SMSOutbox.UpdateOneID(left.Id).SetSMSOutbox(&other.SMSOutbox{Phone: "+1"}).Exec(ctx),
+	} {
+		if ve, ok := errors.AsType[*protent.ValidationError](err); !ok || ve.Column != smsoutbox.FieldStatus {
+			t.Errorf("%s with the zero value: %v, want a ValidationError on status", name, err)
+		}
+	}
+	if got := must[*other.SMSOutbox](t)(client.SMSOutbox.Get(ctx, left.Id)); got.Status != dbpb.Status_STATUS_PAID {
+		t.Errorf("status = %v after rejected updates", got.Status)
 	}
 }
 

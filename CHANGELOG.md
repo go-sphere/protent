@@ -31,6 +31,8 @@
 
 - A `GroupBy` on a column of `enum_string` can be scanned into the enum, also one that is
   NULL into a pointer to it. It failed before. A string still gets the stored text.
+- `required` and `default` can be used together. A create without the field gets the
+  default, and setting the zero value fails, as with an enum of ent.
 
 ### Since v0.1.0-rc.1
 

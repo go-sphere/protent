@@ -29,7 +29,6 @@ message Item {
   bytes g = 8 [(sphere.protent.column) = {default: "x"}]; // want "only for scalars and enums"
   google.protobuf.Timestamp h = 9 [(sphere.protent.column) = {default: "now"}]; // want "only for scalars and enums"
   string i = 10 [(sphere.protent.column) = {default: "abcd", size: 3}]; // want "longer than the 3 characters"
-  string j = 11 [(sphere.protent.column) = {default: "x", required: true}]; // want "required and default"
   int64 k = 12 [(sphere.protent.column) = {default: "1", auto_time: AUTO_TIME_CREATE}]; // want "exclude each other"
   int64 l = 13 [(sphere.protent.column) = {default_func: "unknown"}]; // want "add the plugin parameter func.unknown="
   string m = 14 [(sphere.protent.column) = {default_func: "known"}]; // want "already returns the type of defaults.Item.id"

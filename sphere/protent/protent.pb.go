@@ -431,8 +431,9 @@ type Column struct {
 	Immutable bool `protobuf:"varint,4,opt,name=immutable,proto3" json:"immutable,omitempty"`
 	// sensitive columns are cleared by Redact and RedactDeep.
 	Sensitive bool `protobuf:"varint,5,opt,name=sensitive,proto3" json:"sensitive,omitempty"`
-	// required rejects a zero value after defaults are applied. In an optional
-	// field zero is a value, and only an unset one is rejected.
+	// required rejects a zero value after defaults are applied: with default, a
+	// create without the field gets that value, and setting zero fails. In an
+	// optional field zero is a value, and only an unset one is rejected.
 	Required bool `protobuf:"varint,6,opt,name=required,proto3" json:"required,omitempty"`
 	// size is the maximum length: characters for a string, bytes for bytes. It
 	// also selects the column type. The default is 255 characters for a string,

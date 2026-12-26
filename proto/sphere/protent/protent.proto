@@ -106,8 +106,9 @@ message Column {
   bool immutable = 4;
   // sensitive columns are cleared by Redact and RedactDeep.
   bool sensitive = 5;
-  // required rejects a zero value after defaults are applied. In an optional
-  // field zero is a value, and only an unset one is rejected.
+  // required rejects a zero value after defaults are applied: with default, a
+  // create without the field gets that value, and setting zero fails. In an
+  // optional field zero is a value, and only an unset one is rejected.
   bool required = 6;
   // size is the maximum length: characters for a string, bytes for bytes. It
   // also selects the column type. The default is 255 characters for a string,

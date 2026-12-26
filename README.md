@@ -434,6 +434,10 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
   one: `protent.Desc(admin.FieldCreatedAt)`. As in ent, a column the table does
   not have is an error, so `Asc` and `Desc` can take a name from a request.
   `sql.OrderByField` does not check it.
+- The zero value of an enum is a value like any other: with `enum_string` it is stored as
+  its string, or as an empty one if it has none. An enum of ent accepts only its values.
+  For the same, set `required`, also next to `default`: a create without the field gets
+  the default, and setting the zero value fails.
 - There are no hooks and no privacy layer. `protent.WrapDriver` runs code around
   every statement. Rules for values, other than `required` and `size`, belong in
   the validation of the request, such as `buf.validate`.

@@ -378,9 +378,6 @@ func (p *parser) checkOptions(c *column) {
 	if o.GetRequired() && c.Kind == kindScalar && c.GoKind() == "bool" && !c.Optional {
 		p.failf(d, "required on a bool would reject false: remove it, or make the field optional")
 	}
-	if o.GetRequired() && o.GetDefault() != "" {
-		p.failf(d, "required and default exclude each other")
-	}
 	if auto := o.GetAutoTime(); auto != 0 && c.Kind != kindTimestamp && (c.Kind != kindScalar || c.GoKind() != "int64") {
 		p.failf(d, "auto_time is only for int64 and google.protobuf.Timestamp")
 	}

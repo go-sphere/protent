@@ -247,14 +247,15 @@ type SMSOutbox struct {
 	// phone is in E.164 form.
 	Phone   string            `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
 	Channel SMSOutbox_Channel `protobuf:"varint,3,opt,name=channel,proto3,enum=other.SMSOutbox_Channel" json:"channel,omitempty"`
-	Status  dbpb.Status       `protobuf:"varint,4,opt,name=status,proto3,enum=dbpb.Status" json:"status,omitempty"`
-	Price   float64           `protobuf:"fixed64,5,opt,name=price,proto3" json:"price,omitempty"`
-	Retries *int64            `protobuf:"varint,6,opt,name=retries,proto3,oneof" json:"retries,omitempty"`
-	Quota   uint64            `protobuf:"varint,7,opt,name=quota,proto3" json:"quota,omitempty"`
-	Enabled bool              `protobuf:"varint,8,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Quote   string            `protobuf:"bytes,9,opt,name=quote,proto3" json:"quote,omitempty"`
-	Ratio   float32           `protobuf:"fixed32,10,opt,name=ratio,proto3" json:"ratio,omitempty"`
-	AdminId int64             `protobuf:"varint,11,opt,name=admin_id,json=adminId,proto3" json:"admin_id,omitempty"`
+	// status is never the zero value: a create without it gets the default.
+	Status  dbpb.Status `protobuf:"varint,4,opt,name=status,proto3,enum=dbpb.Status" json:"status,omitempty"`
+	Price   float64     `protobuf:"fixed64,5,opt,name=price,proto3" json:"price,omitempty"`
+	Retries *int64      `protobuf:"varint,6,opt,name=retries,proto3,oneof" json:"retries,omitempty"`
+	Quota   uint64      `protobuf:"varint,7,opt,name=quota,proto3" json:"quota,omitempty"`
+	Enabled bool        `protobuf:"varint,8,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Quote   string      `protobuf:"bytes,9,opt,name=quote,proto3" json:"quote,omitempty"`
+	Ratio   float32     `protobuf:"fixed32,10,opt,name=ratio,proto3" json:"ratio,omitempty"`
+	AdminId int64       `protobuf:"varint,11,opt,name=admin_id,json=adminId,proto3" json:"admin_id,omitempty"`
 	// Types that are valid to be assigned to Body:
 	//
 	//	*SMSOutbox_Text
@@ -528,14 +529,14 @@ const file_other_other_proto_rawDesc = "" +
 	"\x05terms\x18\n" +
 	" \x01(\tB\x12\x92\xa3\xa6\x89\x04\f@\x01J\bstandardR\x05terms:\x06¢\xa6\x89\x04\x00\"\x1e\n" +
 	"\x04Conn\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id:\x06¢\xa6\x89\x04\x00\"\xd7\v\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id:\x06¢\xa6\x89\x04\x00\"\xd9\v\n" +
 	"\tSMSOutbox\x12\x1e\n" +
 	"\x02id\x18\x01 \x01(\rB\x0e\x92\xa3\xa6\x89\x04\b\n" +
 	"\x06sms_idR\x02id\x12.\n" +
 	"\x05phone\x18\x02 \x01(\tB\x18\x92\xa3\xa6\x89\x04\x12\n" +
 	"\fphone_number0\x018\x14R\x05phone\x12G\n" +
-	"\achannel\x18\x03 \x01(\x0e2\x18.other.SMSOutbox.ChannelB\x13\x92\xa3\xa6\x89\x04\rJ\vCHANNEL_SMSR\achannel\x129\n" +
-	"\x06status\x18\x04 \x01(\x0e2\f.dbpb.StatusB\x13\x92\xa3\xa6\x89\x04\rJ\vSTATUS_PAIDR\x06status\x12T\n" +
+	"\achannel\x18\x03 \x01(\x0e2\x18.other.SMSOutbox.ChannelB\x13\x92\xa3\xa6\x89\x04\rJ\vCHANNEL_SMSR\achannel\x12;\n" +
+	"\x06status\x18\x04 \x01(\x0e2\f.dbpb.StatusB\x15\x92\xa3\xa6\x89\x04\x0f0\x01J\vSTATUS_PAIDR\x06status\x12T\n" +
 	"\x05price\x18\x05 \x01(\x01B>\x92\xa3\xa6\x89\x048J\x031.5r\x16\n" +
 	"\x05mysql\x12\rdecimal(10,2)r\x19\n" +
 	"\bpostgres\x12\rnumeric(10,2)R\x05price\x12(\n" +
