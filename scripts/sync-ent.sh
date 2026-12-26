@@ -67,7 +67,10 @@ while read -r import; do
 	done
 done <"$work/deps"
 gofmt -w "$out"
-patch -s -p1 -d "$out" <scripts/ent.patch
+# -F0: a hunk whose context has changed fails, rather than land in a wrong place.
+patch -s -F0 -p1 -d "$out" <scripts/ent.patch
+# patch keeps a backup of a file whose lines have moved.
+find "$out" -name '*.orig' -delete
 
 if [ "$check" -eq 1 ]; then
 	if ! diff -r "$out" ent; then
