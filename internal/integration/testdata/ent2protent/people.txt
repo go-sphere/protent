@@ -20,7 +20,7 @@ To check by hand:
   - Pet.mother_id is a UUID, and a string in protent
   - Pet.mother_id has a new index: protent asks for one on every foreign key
   - Pet.user_pets has a new index: protent asks for one on every foreign key
-  - User has validators that protent does not have, so check these fields before a write: code (Match), age (Min)
+  - User has validators that protent does not have, so check these fields before a write: code (Match), alias (MinLen, noSpace, a function without a name), age (Min)
   - User.phone rejects the zero value in ent; in protent, zero is a value of an optional field
   - User.polled_at gets the time on creation only, as in ent, and an upsert with UpdateNewValues does not write it: for the time of the last change, use AUTO_TIME_UPDATE
   - the table user_groups is left out: it is the join table of a many-to-many edge. Migrate leaves it alone; read and write it with ExecContext and QueryContext, or give it a key named id

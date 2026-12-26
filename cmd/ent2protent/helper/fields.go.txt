@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"slices"
@@ -134,7 +135,7 @@ func describeFunc(fn any) *function {
 
 func (i *info) addValidator(fn any) {
 	v := reflect.ValueOf(fn)
-	name := runtime.FuncForPC(v.Pointer()).Name()
+	name, builtin := validatorName(v)
 	if v.Kind() != reflect.Func || v.Type().NumIn() != 1 || v.Type().NumOut() != 1 {
 		i.Validators = append(i.Validators, name)
 		return
@@ -146,24 +147,30 @@ func (i *info) addValidator(fn any) {
 	in := v.Type().In(0)
 	zero := rejects(reflect.Zero(in))
 	i.RejectsZero = i.RejectsZero || zero
-	builtin := strings.HasPrefix(name, "entgo.io/ent/schema/field.")
 	switch {
-	case builtin && strings.Contains(name, ".MaxLen"):
+	case builtin && name == "MaxLen":
 		return
-	case builtin && strings.Contains(name, ".MinLen"):
+	case builtin && name == "MinLen":
 		// NotEmpty is MinLen(1), and so is what accepts one byte.
 		if one := reflect.MakeSlice(reflect.TypeFor[[]byte](), 1, 1); !zero || !rejects(one.Convert(in)) {
 			return
 		}
 	}
-	if builtin {
-		name = name[strings.LastIndex(name, ").")+2:] // field.(*stringBuilder).Match.func1
-	} else {
-		name = name[strings.LastIndex(name, "/")+1:]
-		_, name, _ = strings.Cut(name, ".")
-	}
-	name, _, _ = strings.Cut(name, ".func")
 	i.Validators = append(i.Validators, name)
+}
+
+// validatorName returns the function that made a validator, and whether it is one of ent.
+// The name of a closure does not say that: it starts with the function that the compiler
+// put it into, which is Fields if it inlines the others.
+func validatorName(v reflect.Value) (name string, builtin bool) {
+	f := runtime.FuncForPC(v.Pointer())
+	file, _ := f.FileLine(v.Pointer())
+	name, _, _ = strings.Cut(f.Name()[strings.LastIndex(f.Name(), "/")+1:], ".func")
+	name = name[strings.LastIndex(name, ".")+1:]
+	if name == "Fields" {
+		name = "a function without a name"
+	}
+	return name, strings.HasSuffix(filepath.ToSlash(filepath.Dir(file)), "/schema/field")
 }
 
 var (

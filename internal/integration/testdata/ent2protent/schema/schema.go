@@ -8,6 +8,7 @@ import (
 	"errors"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"entgo.io/ent"
@@ -26,6 +27,15 @@ func Now() int64 { return time.Now().UnixMilli() }
 
 // Token is registered by its name.
 func Token() string { return strconv.FormatInt(time.Now().UnixNano(), 36) }
+
+func noSpace(name string) func(string) error {
+	return func(s string) error {
+		if strings.Contains(s, " ") {
+			return errors.New(name + " has a space")
+		}
+		return nil
+	}
+}
 
 // Times has the times of a row in milliseconds.
 type Times struct{ mixin.Schema }
@@ -58,6 +68,7 @@ func (User) Fields() []ent.Field {
 		field.String("code").Match(regexp.MustCompile("^[a-z]+$")).StorageKey("user_code"),
 		field.String("token").DefaultFunc(Token).Sensitive(),
 		field.String("invite").DefaultFunc(func() string { return "i" + Token() }),
+		field.String("alias").MinLen(2).Validate(noSpace("alias")).Validate(func(s string) error { return nil }),
 		field.Int("age").NonNegative(),
 		field.Int8("level").Default(3),
 		field.Int("points").Optional().Default(0),

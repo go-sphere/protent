@@ -172,24 +172,25 @@ message User {
     default_func: "token"
   }];
   string invite = 9 [(sphere.protent.column) = {default_func: "user_invite"}];
-  int64 age = 10;
-  int32 level = 11 [(sphere.protent.column) = {default: "3"}];
-  int64 points = 12;
-  optional bool active = 13 [(sphere.protent.column) = {
+  string alias = 10 [(sphere.protent.column) = {required: true}];
+  int64 age = 11;
+  int32 level = 12 [(sphere.protent.column) = {default: "3"}];
+  int64 points = 13;
+  optional bool active = 14 [(sphere.protent.column) = {
     required: true
     default: "true"
   }];
-  bool banned = 14;
-  optional bool notify = 15 [(sphere.protent.column) = {default: "true"}];
-  int64 seen_at = 16 [(sphere.protent.column) = {default_func: "now"}];
-  int64 polled_at = 17 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
-  UserRole role = 18 [(sphere.protent.column) = {
+  bool banned = 15;
+  optional bool notify = 16 [(sphere.protent.column) = {default: "true"}];
+  int64 seen_at = 17 [(sphere.protent.column) = {default_func: "now"}];
+  int64 polled_at = 18 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  UserRole role = 19 [(sphere.protent.column) = {
     required: true
     default: "USER_ROLE_READ_ONLY"
   }];
-  UserPlan plan = 19 [(sphere.protent.column) = {required: true}];
-  uint64 quota = 20 [(sphere.protent.column) = {default: "9223372036854775808"}];
-  optional string bio = 21 [(sphere.protent.column) = {text: true}];
+  UserPlan plan = 20 [(sphere.protent.column) = {required: true}];
+  uint64 quota = 21 [(sphere.protent.column) = {default: "9223372036854775808"}];
+  optional string bio = 22 [(sphere.protent.column) = {text: true}];
 }
 
 // Tag is stored as JSON.
