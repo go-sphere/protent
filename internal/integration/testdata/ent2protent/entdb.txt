@@ -1,0 +1,9 @@
+Parameters of protoc-gen-protent, besides import_path:
+
+  - dialect=sqlite3
+
+To check by hand:
+
+  - Admin.updated_at gets the time on creation only, as in ent, and an upsert with UpdateNewValues does not write it: for the time of the last change, use AUTO_TIME_UPDATE
+  - Sample.parent_id has a new index: protent asks for one on every foreign key
+  - on_delete makes the foreign keys that ent makes; if the project migrates with WithForeignKeys(false), remove every on_delete

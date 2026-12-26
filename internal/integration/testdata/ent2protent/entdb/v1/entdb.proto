@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package entdb.v1;
+
+import "dbpb/db.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "example.com/entdb";
+
+message Admin {
+  option (sphere.protent.table) = {name: "admins"};
+
+  int64 id = 1;
+  string username = 2 [(sphere.protent.column) = {
+    unique: true
+    required: true
+    text: true
+  }];
+  string nickname = 3 [(sphere.protent.column) = {text: true}];
+  optional string avatar = 4 [(sphere.protent.column) = {text: true}];
+  string password = 5 [(sphere.protent.column) = {
+    sensitive: true
+    text: true
+  }];
+  repeated string roles = 6;
+  int64 created_at = 7 [(sphere.protent.column) = {
+    immutable: true
+    auto_time: AUTO_TIME_CREATE
+  }];
+  int64 updated_at = 8 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+}
+
+// SampleStatus is the type of Sample.status.
+enum SampleStatus {
+  SAMPLE_STATUS_UNSPECIFIED = 0;
+  SAMPLE_STATUS_PAID = 1 [(sphere.protent.enum_string) = "paid"];
+  SAMPLE_STATUS_CLOSED = 2 [(sphere.protent.enum_string) = "closed"];
+}
+
+// SampleOptStatus is the type of Sample.opt_status.
+enum SampleOptStatus {
+  SAMPLE_OPT_STATUS_UNSPECIFIED = 0;
+  SAMPLE_OPT_STATUS_PAID = 1 [(sphere.protent.enum_string) = "paid"];
+  SAMPLE_OPT_STATUS_CLOSED = 2 [(sphere.protent.enum_string) = "closed"];
+}
+
+message Sample {
+  option (sphere.protent.table) = {
+    name: "samples"
+    indexes: [
+      {
+        fields: [
+          "kind",
+          "i64"
+        ]
+      },
+      {
+        fields: ["parent_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  string code = 2 [(sphere.protent.column) = {
+    unique: true
+    size: 32
+  }];
+  optional string note = 3 [(sphere.protent.column) = {text: true}];
+  string lang = 4 [(sphere.protent.column) = {
+    text: true
+    default: "en"
+  }];
+  int32 i32 = 5;
+  int64 i64 = 6;
+  uint32 u32 = 7;
+  uint64 u64 = 8;
+  float f32 = 9;
+  double f64 = 10;
+  bool flag = 11;
+  optional bytes blob = 12;
+  int32 kind = 13;
+  optional SampleStatus status = 14;
+  optional string opt_str = 15 [(sphere.protent.column) = {text: true}];
+  optional int64 opt_i64 = 16;
+  optional bool opt_flag = 17;
+  optional SampleOptStatus opt_status = 18;
+  google.protobuf.Timestamp at = 19;
+  dbpb.Profile profile = 20;
+  google.protobuf.Struct extra = 21;
+  repeated string tags = 22;
+  repeated int64 nums = 23;
+  map<string, int64> counts = 24;
+  optional int64 parent_id = 25 [(sphere.protent.column) = {
+    references: "entdb.v1.Sample"
+    on_delete: ON_DELETE_SET_NULL
+  }];
+  google.protobuf.Timestamp created_at = 26 [(sphere.protent.column) = {
+    immutable: true
+    auto_time: AUTO_TIME_CREATE
+  }];
+}

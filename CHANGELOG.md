@@ -37,6 +37,8 @@
   them, the limits of MySQL on indexes, on `size` and on the text of a `default` do not
   apply. Before, they stopped a project that only uses SQLite. Nothing changes without the
   parameter.
+- `cmd/ent2protent` writes an ent schema package as messages with the options of protent, and
+  lists what has to be done by hand. See "Converting a schema of ent" in the README.
 - The README says why a service that uses ent may not run again on a database that protent
   has written to, that the first `Migrate` on a SQLite database of ent rebuilds its tables,
   and how an upsert differs from one of ent.

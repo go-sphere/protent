@@ -1,0 +1,222 @@
+// Command graph writes the tables of an ent schema package as JSON. It runs in the
+// module of the project, with the version of ent the project uses.
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"os"
+	"slices"
+	"strings"
+
+	"entgo.io/ent/dialect/sql/schema"
+	"entgo.io/ent/entc"
+	"entgo.io/ent/entc/gen"
+	"entgo.io/ent/schema/field"
+)
+
+type table struct {
+	Name, Message, Comment string
+	Problem                string // why it cannot be a table of protent
+	Columns                []*column
+	Indexes                []index
+	Checks                 []check
+	Notes                  []string
+}
+
+type column struct {
+	Name, Field, Type string
+	GoType            string // a type of the project, or "" for the one of ent
+	Comment           string
+	Nullable          bool
+	Nillable          bool
+	Unique            bool
+	Immutable         bool
+	Sensitive         bool
+	HasDefault        bool
+	Default           any // nil for a function
+	Enums             []string
+	SchemaType        map[string]string
+	Collation         string
+	References        string
+	OnDelete          string
+	Number            int
+	DefaultExpr       bool
+}
+
+type index struct {
+	Name    string
+	Columns []string
+	Unique  bool
+	Desc    []string
+	Prefix  map[string]uint
+	Where   string
+	Ignored bool // it has options that protent does not know
+}
+
+type check struct{ Name, Expr string }
+
+func main() {
+	log.SetFlags(0)
+	graph, err := entc.LoadGraph(os.Args[1], &gen.Config{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	tables, err := graph.Tables()
+	if err != nil {
+		log.Fatal(err)
+	}
+	nodes := make(map[string]*gen.Type)
+	var names []string
+	for _, n := range graph.Nodes {
+		names = append(names, n.Name)
+		if !n.IsView() {
+			nodes[n.Table()] = n
+		}
+	}
+	var out struct {
+		Package string
+		Schemas []string
+		Tables  []*table
+		Views   []string
+	}
+	out.Package, out.Schemas = graph.Schema, names
+	for _, n := range graph.Nodes {
+		if n.IsView() {
+			out.Views = append(out.Views, n.Name)
+		}
+	}
+	for _, t := range tables {
+		out.Tables = append(out.Tables, convert(t, nodes))
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(os.Args[2], b, 0o600); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func convert(t *schema.Table, nodes map[string]*gen.Type) *table {
+	n := nodes[t.Name]
+	if n == nil {
+		return &table{Name: t.Name, Problem: "it is the join table of a many-to-many edge"}
+	}
+	out := &table{Name: t.Name, Message: n.Name}
+	if a, ok := n.Annotations["Comment"].(map[string]any); ok {
+		out.Comment, _ = a["Text"].(string)
+	}
+	if len(t.PrimaryKey) != 1 {
+		out.Problem = "its primary key has several columns"
+		return out
+	}
+	if n.NumHooks() > 0 || n.NumInterceptors() > 0 || n.NumPolicy() > 0 {
+		out.Notes = append(out.Notes, "has hooks, interceptors or a privacy policy, which protent does not have")
+	}
+	if a := t.Annotation; a != nil {
+		if a.Check != "" {
+			out.Checks = append(out.Checks, check{"check", a.Check})
+		}
+		for name, expr := range a.Checks {
+			out.Checks = append(out.Checks, check{name, expr})
+		}
+		slices.SortFunc(out.Checks, func(a, b check) int { return strings.Compare(a.Name, b.Name) })
+		if a.Schema != "" {
+			out.Notes = append(out.Notes, "is in the database schema "+a.Schema+", and protent has only the one of the connection")
+		}
+		if a.Charset != "" || a.Collation != "" || a.Options != "" {
+			out.Notes = append(out.Notes, "has a charset, a collation or options, which protent does not set for a table")
+		}
+	}
+	fields := make(map[string]*gen.Field)
+	for _, f := range append([]*gen.Field{n.ID}, n.Fields...) {
+		fields[f.StorageKey()] = f
+	}
+	for _, c := range t.Columns {
+		col := &column{
+			Name: c.Name, Field: c.Name, Type: typeName(c.Type), Nullable: c.Nullable, Unique: c.Unique,
+			SchemaType: c.SchemaType, Collation: c.Collation, Enums: c.Enums,
+		}
+		if f := fields[c.Name]; f != nil {
+			col.Field, col.Comment = f.Name, f.Comment()
+			col.Type = typeName(f.Type.Type)
+			col.Nillable, col.Immutable, col.Sensitive = f.Nillable, f.Immutable, f.Sensitive()
+			col.HasDefault = f.Default
+			if f.Default && !f.DefaultFunc() {
+				col.Default = f.DefaultValue()
+			}
+			if f.IsEnum() {
+				col.Enums = f.EnumValues()
+			}
+			if f.IsJSON() || f.HasGoType() || f.IsOther() {
+				col.GoType = f.Type.String()
+			}
+			if a, ok := f.Annotations["ProtoField"].(map[string]any); ok {
+				number, _ := a["Number"].(float64)
+				col.Number = int(number)
+			}
+			if a := f.EntSQL(); a != nil {
+				col.DefaultExpr = a.Default != "" || a.DefaultExpr != "" || len(a.DefaultExprs) > 0
+			}
+		}
+		if c == t.PrimaryKey[0] {
+			col.Unique, col.Nullable = false, false
+		}
+		out.Columns = append(out.Columns, col)
+	}
+	// Tables puts the columns of edges last, also those that have a field.
+	position := func(c *column) int {
+		if i := slices.IndexFunc(n.Fields, func(f *gen.Field) bool { return f.Name == c.Field }); i >= 0 {
+			return i
+		}
+		if c.Field == n.ID.Name {
+			return -1
+		}
+		return len(n.Fields)
+	}
+	slices.SortStableFunc(out.Columns, func(a, b *column) int { return position(a) - position(b) })
+	for _, fk := range t.ForeignKeys {
+		for _, c := range out.Columns {
+			if ref := nodes[fk.RefTable.Name]; len(fk.Columns) == 1 && fk.Columns[0].Name == c.Name && ref != nil {
+				c.References, c.OnDelete = ref.Name, string(fk.OnDelete)
+			}
+		}
+	}
+	for _, i := range t.Indexes {
+		idx := index{Name: i.Name, Unique: i.Unique}
+		for _, c := range i.Columns {
+			idx.Columns = append(idx.Columns, c.Name)
+		}
+		if a := i.Annotation; a != nil {
+			idx.Where, idx.Prefix = a.Where, a.PrefixColumns
+			if a.Prefix != 0 {
+				idx.Prefix = map[string]uint{idx.Columns[0]: a.Prefix}
+			}
+			for _, c := range idx.Columns {
+				if a.Desc || a.DescColumns[c] {
+					idx.Desc = append(idx.Desc, c)
+				}
+			}
+			idx.Ignored = a.Type != "" || len(a.Types) > 0 || a.OpClass != "" || len(a.OpClassColumns) > 0 || len(a.IncludeColumns) > 0
+		}
+		out.Indexes = append(out.Indexes, idx)
+	}
+	return out
+}
+
+func typeName(t field.Type) string {
+	switch t {
+	case field.TypeJSON:
+		return "json"
+	case field.TypeUUID:
+		return "uuid"
+	case field.TypeBytes:
+		return "bytes"
+	case field.TypeEnum:
+		return "enum"
+	case field.TypeTime:
+		return "time"
+	}
+	return t.String()
+}

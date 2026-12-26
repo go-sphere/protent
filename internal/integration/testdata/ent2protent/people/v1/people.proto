@@ -1,0 +1,200 @@
+syntax = "proto3";
+
+package people.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "example.com/people";
+
+message Group {
+  option (sphere.protent.table) = {name: "groups"};
+
+  int64 id = 1;
+}
+
+message Pet {
+  option (sphere.protent.table) = {
+    name: "pets"
+    indexes: [
+      {
+        fields: ["mother_id"]
+      },
+      {
+        fields: ["user_pets"]
+      }
+    ]
+  };
+
+  string id = 1 [(sphere.protent.column) = {
+    default_func: "new"
+    sql_type: {
+      key: "mysql"
+      value: "char(36)"
+    }
+    sql_type: {
+      key: "postgres"
+      value: "uuid"
+    }
+    sql_type: {
+      key: "sqlite3"
+      value: "uuid"
+    }
+  }];
+  google.protobuf.Timestamp create_time = 2 [(sphere.protent.column) = {
+    immutable: true
+    auto_time: AUTO_TIME_CREATE
+  }];
+  google.protobuf.Timestamp update_time = 3 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
+  string price = 4 [(sphere.protent.column) = {
+    required: true
+    sql_type: {
+      key: "mysql"
+      value: "decimal(10,2)"
+    }
+    sql_type: {
+      key: "postgres"
+      value: "numeric(10,2)"
+    }
+    sql_type: {
+      key: "sqlite3"
+      value: "real"
+    }
+  }];
+  google.protobuf.Timestamp born = 5 [(sphere.protent.column) = {required: true}];
+  google.protobuf.Timestamp fed_at = 6 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  optional bytes photo = 7 [(sphere.protent.column) = {size: 1048576}];
+  bytes chip = 8;
+  Tag tag = 9;
+  map<string, google.protobuf.Value> tags = 10;
+  google.protobuf.Value raw = 11;
+  repeated int64 sizes = 12;
+  optional string mother_id = 13 [(sphere.protent.column) = {
+    references: "people.v1.Pet"
+    on_delete: ON_DELETE_SET_NULL
+    sql_type: {
+      key: "mysql"
+      value: "char(36)"
+    }
+    sql_type: {
+      key: "postgres"
+      value: "uuid"
+    }
+    sql_type: {
+      key: "sqlite3"
+      value: "uuid"
+    }
+  }];
+  int64 user_pets = 14 [(sphere.protent.column) = {
+    required: true
+    references: "people.v1.User"
+    on_delete: ON_DELETE_CASCADE
+  }];
+}
+
+// UserRole is the type of User.role.
+enum UserRole {
+  USER_ROLE_UNSPECIFIED = 0;
+  USER_ROLE_ADMIN = 1 [(sphere.protent.enum_string) = "admin"];
+  USER_ROLE_READ_ONLY = 2 [(sphere.protent.enum_string) = "read-only"];
+}
+
+// UserPlan is the type of User.plan.
+enum UserPlan {
+  USER_PLAN_UNSPECIFIED = 0;
+  USER_PLAN_FREE = 1 [(sphere.protent.enum_string) = "FREE"];
+  USER_PLAN_PAID = 2 [(sphere.protent.enum_string) = "PAID"];
+}
+
+// User is a person who can log in.
+//
+// It has the edges.
+message User {
+  option (sphere.protent.table) = {
+    name: "people"
+    indexes: [
+      {
+        fields: [
+          "role",
+          "seen_at"
+        ]
+        desc: ["seen_at"]
+      },
+      {
+        fields: ["name"]
+        name: "by_name"
+        prefix: {
+          key: "name"
+          value: 8
+        }
+      },
+      {
+        fields: ["phone"]
+        unique: true
+        where: "phone IS NOT NULL"
+      }
+    ]
+    checks: [
+      {
+        name: "age"
+        expr: "age >= 0"
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 created_at = 2 [(sphere.protent.column) = {
+    immutable: true
+    auto_time: AUTO_TIME_CREATE
+    time_unit: TIME_UNIT_MILLI
+  }];
+  int64 updated_at = 3 [(sphere.protent.column) = {
+    auto_time: AUTO_TIME_UPDATE
+    time_unit: TIME_UNIT_MILLI
+  }];
+  // The name others see.
+  string name = 4 [(sphere.protent.column) = {
+    required: true
+    size: 40
+  }];
+  string email = 5 [(sphere.protent.column) = {
+    unique: true
+    collation: "utf8mb4_general_ci"
+  }];
+  optional string phone = 6;
+  string code = 7 [(sphere.protent.column) = {
+    name: "user_code"
+    required: true
+  }];
+  string token = 8 [(sphere.protent.column) = {
+    sensitive: true
+    default_func: "token"
+  }];
+  string invite = 9 [(sphere.protent.column) = {default_func: "user_invite"}];
+  int64 age = 10;
+  int32 level = 11 [(sphere.protent.column) = {default: "3"}];
+  int64 points = 12;
+  int64 seen_at = 13 [(sphere.protent.column) = {default_func: "now"}];
+  int64 polled_at = 14 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+  UserRole role = 15 [(sphere.protent.column) = {
+    required: true
+    default: "USER_ROLE_READ_ONLY"
+  }];
+  UserPlan plan = 16 [(sphere.protent.column) = {required: true}];
+  uint64 quota = 17 [(sphere.protent.column) = {default: "9223372036854775808"}];
+  optional string bio = 18 [(sphere.protent.column) = {text: true}];
+}
+
+// Tag is stored as JSON.
+message Tag {
+  string short_text = 1;
+  google.protobuf.Timestamp at = 2;
+  optional int64 count = 3;
+  map<string, string> x_labels = 4 [json_name = "x-labels"];
+  Tag parent = 5;
+  google.protobuf.Value any = 6;
+  repeated google.protobuf.Value matrix = 7;
+  string name = 8 [json_name = "Name"];
+  int64 id = 9 [json_name = "ID"];
+}

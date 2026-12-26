@@ -1,0 +1,35 @@
+Parameters of protoc-gen-protent, besides import_path:
+
+  - dialect=mysql
+  - dialect=postgres
+  - dialect=sqlite3
+  - func.new=TODO;New
+  - func.now=github.com/go-sphere/protent/internal/integration/testdata/ent2protent/schema;Now
+  - func.token=github.com/go-sphere/protent/internal/integration/testdata/ent2protent/schema;Token
+  - func.user_invite=TODO;UserInvite
+
+To check by hand:
+
+  - the table friendships is left out: its primary key has several columns. Migrate leaves it alone; read and write it with ExecContext and QueryContext, or give it a key named id
+  - Pet has hooks, interceptors or a privacy policy, which protent does not have
+  - Pet.id is a UUID, and a string in protent
+  - Pet.price has the Go type schema.Price in ent, and string in protent
+  - Pet.fed_at gets the time on creation only, as in ent, and an upsert with UpdateNewValues does not write it: for the time of the last change, use AUTO_TIME_UPDATE
+  - Pet.tags has the Go type []schema.Tag, which has no message: google.protobuf.Value keeps any JSON
+  - Pet.sizes has a default that protent cannot have as a literal: use default_func
+  - Pet.mother_id is a UUID, and a string in protent
+  - Pet.mother_id has a new index: protent asks for one on every foreign key
+  - Pet.user_pets has a new index: protent asks for one on every foreign key
+  - User has validators that protent does not have, so check these fields before a write: code (Match), age (Min)
+  - User.phone rejects the zero value in ent; in protent, zero is a value of an optional field
+  - User.polled_at gets the time on creation only, as in ent, and an upsert with UpdateNewValues does not write it: for the time of the last change, use AUTO_TIME_UPDATE
+  - the table user_groups is left out: it is the join table of a many-to-many edge. Migrate leaves it alone; read and write it with ExecContext and QueryContext, or give it a key named id
+  - the view Adult is left out: read it with QueryAs
+  - Tag is the JSON of schema.Tag: protent writes the names of the proto fields, and an int64 as a string, so other readers of the column may need a change
+  - Tag.matrix has the Go type []int, which has no message: google.protobuf.Value keeps any JSON
+  - the parameter func.new stands for github.com/google/uuid.New, which is not an exported function that returns string: write one without parameters for Pet.id
+  - the parameter func.now names a function of the schema package: move it to a package that stays without ent. It is for User.seen_at
+  - the parameter func.token names a function of the schema package: move it to a package that stays without ent. It is for User.token
+  - the parameter func.user_invite stands for github.com/go-sphere/protent/internal/integration/testdata/ent2protent/schema.User.Fields.func1, which is not an exported function that returns string: write one without parameters for User.invite
+  - a string without MaxLen has at most 255 characters, as ent has it on MySQL; on the other databases ent had no limit, so set size or text where values are longer
+  - on_delete makes the foreign keys that ent makes; if the project migrates with WithForeignKeys(false), remove every on_delete

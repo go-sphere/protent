@@ -99,6 +99,7 @@ endif
 generate:
 	buf generate
 	cd internal/integration && $(GO) tool ent generate ./entdb/schema
+	cd internal/integration && $(GO) test -run TestEnt2Protent . -update
 	cd examples/shop && buf generate
 	buf format -w
 	buf lint

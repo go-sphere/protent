@@ -1,0 +1,315 @@
+// Command fields writes what only the running schema knows: what its functions return,
+// what its validators reject, and the Go types of its JSON fields.
+package main
+
+import (
+	"cmp"
+	"encoding"
+	"encoding/json"
+	"log"
+	"os"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+	"unsafe"
+
+	"entgo.io/ent"
+	"entgo.io/ent/schema/field"
+
+	schema {{printf "%q" .Package}}
+)
+
+type info struct {
+	Size          int
+	Default       *function
+	UpdateDefault *function
+	RejectsZero   bool
+	Validators    []string // those that are not converted
+	JSON          *jsonType
+}
+
+type function struct {
+	Name string // the full name, also of a closure
+	Type string // the type of the result
+	Now  string // the unit if it returns the current time: time, second or milli
+	Zero bool   // it returns an empty list, map or bytes, which has no literal in ent
+}
+
+// jsonType is a type of proto. Message is a key of messages, and Import is the file of
+// a message that exists already.
+type jsonType struct {
+	Label, Key, Type, Message, Import string
+	Inexact                           string // the Go type, if Type only holds its JSON
+}
+
+type message struct {
+	Name, GoType string
+	Fields       []jsonField
+}
+
+type jsonField struct {
+	Key  string
+	Type *jsonType
+}
+
+var messages = make(map[string]*message)
+
+func main() {
+	log.SetFlags(0)
+	out := struct {
+		Fields   map[string]map[string]*info
+		Messages map[string]*message
+	}{make(map[string]map[string]*info), messages}
+{{- range .Schemas}}
+	out.Fields[{{printf "%q" .}}] = describe(schema.{{.}}{})
+{{- end}}
+	b, err := json.Marshal(out)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(os.Args[1], b, 0o600); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func describe(s ent.Interface) map[string]*info {
+	var fields []ent.Field
+	for _, m := range s.Mixin() {
+		fields = append(fields, m.Fields()...)
+	}
+	out := make(map[string]*info)
+	for _, f := range append(fields, s.Fields()...) {
+		d := f.Descriptor()
+		i := &info{Size: d.Size, Default: describeFunc(d.Default), UpdateDefault: describeFunc(d.UpdateDefault)}
+		for _, v := range d.Validators {
+			i.addValidator(v)
+		}
+		if d.Info.Type == field.TypeJSON {
+			i.JSON = &jsonType{Type: "google.protobuf.Value", Inexact: d.Info.Ident}
+			if t := goType(d.Info); t != nil {
+				i.JSON = typeOf(t, d.Name)
+			}
+		}
+		out[d.Name] = i
+	}
+	return out
+}
+
+// goType returns the type of a JSON field, which ent does not export.
+func goType(i *field.TypeInfo) reflect.Type {
+	if i.RType == nil {
+		return nil
+	}
+	v := reflect.ValueOf(i.RType).Elem().FieldByName("rtype")
+	if !v.IsValid() || v.Type() != reflect.TypeFor[reflect.Type]() {
+		return nil
+	}
+	return *(*reflect.Type)(unsafe.Pointer(v.UnsafeAddr()))
+}
+
+func describeFunc(fn any) *function {
+	v := reflect.ValueOf(fn)
+	if v.Kind() != reflect.Func || v.Type().NumIn() != 0 || v.Type().NumOut() != 1 {
+		return nil
+	}
+	f := &function{Name: runtime.FuncForPC(v.Pointer()).Name(), Type: v.Type().Out(0).String()}
+	defer func() { _ = recover() }() // a function that needs a running service
+	near := func(got, now int64) bool { return got-now < 5 && now-got < 5 }
+	switch r := v.Call(nil)[0]; {
+	case r.Kind() == reflect.Slice || r.Kind() == reflect.Map:
+		f.Zero = r.Len() == 0
+	case r.Type() == reflect.TypeFor[time.Time]():
+		if near(r.Interface().(time.Time).Unix(), time.Now().Unix()) {
+			f.Now = "time"
+		}
+	case r.CanInt() && near(r.Int(), time.Now().Unix()):
+		f.Now = "second"
+	case r.CanInt() && near(r.Int()/1000, time.Now().Unix()):
+		f.Now = "milli"
+	}
+	return f
+}
+
+func (i *info) addValidator(fn any) {
+	v := reflect.ValueOf(fn)
+	name := runtime.FuncForPC(v.Pointer()).Name()
+	if v.Kind() != reflect.Func || v.Type().NumIn() != 1 || v.Type().NumOut() != 1 {
+		i.Validators = append(i.Validators, name)
+		return
+	}
+	rejects := func(arg reflect.Value) (rejected bool) {
+		defer func() { _ = recover() }()
+		return !v.Call([]reflect.Value{arg})[0].IsNil()
+	}
+	in := v.Type().In(0)
+	zero := rejects(reflect.Zero(in))
+	i.RejectsZero = i.RejectsZero || zero
+	builtin := strings.HasPrefix(name, "entgo.io/ent/schema/field.")
+	switch {
+	case builtin && strings.Contains(name, ".MaxLen"):
+		return
+	case builtin && strings.Contains(name, ".MinLen"):
+		// NotEmpty is MinLen(1), and so is what accepts one byte.
+		if one := reflect.MakeSlice(reflect.TypeFor[[]byte](), 1, 1); !zero || !rejects(one.Convert(in)) {
+			return
+		}
+	}
+	if builtin {
+		name = name[strings.LastIndex(name, ").")+2:] // field.(*stringBuilder).Match.func1
+	} else {
+		name = name[strings.LastIndex(name, "/")+1:]
+		_, name, _ = strings.Cut(name, ".")
+	}
+	name, _, _ = strings.Cut(name, ".func")
+	i.Validators = append(i.Validators, name)
+}
+
+var (
+	marshaler     = reflect.TypeFor[json.Marshaler]()
+	textMarshaler = reflect.TypeFor[encoding.TextMarshaler]()
+)
+
+// typeOf returns the type of proto whose JSON is that of t. name is for a type that has
+// none itself.
+func typeOf(t reflect.Type, name string) *jsonType {
+	optional := false
+	for t.Kind() == reflect.Pointer {
+		t, optional = t.Elem(), true
+	}
+	implements := func(i reflect.Type) bool { return t.Implements(i) || reflect.PointerTo(t).Implements(i) }
+	value := func() *jsonType { return &jsonType{Type: "google.protobuf.Value", Inexact: t.String()} }
+	scalar := func(s string) *jsonType {
+		if optional {
+			return &jsonType{Label: "optional", Type: s}
+		}
+		return &jsonType{Type: s}
+	}
+	switch {
+	case t == reflect.TypeFor[time.Time]():
+		return &jsonType{Type: "google.protobuf.Timestamp"}
+	case t == reflect.TypeFor[json.RawMessage](), t.Kind() == reflect.Interface:
+		return &jsonType{Type: "google.protobuf.Value"}
+	case implements(marshaler):
+		return value()
+	case implements(textMarshaler):
+		return scalar("string")
+	}
+	switch t.Kind() {
+	case reflect.Bool:
+		return scalar("bool")
+	case reflect.String:
+		return scalar("string")
+	case reflect.Int8, reflect.Int16, reflect.Int32:
+		return scalar("int32")
+	case reflect.Int, reflect.Int64:
+		return scalar("int64")
+	case reflect.Uint8, reflect.Uint16, reflect.Uint32:
+		return scalar("uint32")
+	case reflect.Uint, reflect.Uint64:
+		return scalar("uint64")
+	case reflect.Float32:
+		return scalar("float")
+	case reflect.Float64:
+		return scalar("double")
+	case reflect.Slice, reflect.Array:
+		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+			return scalar("bytes")
+		}
+		e := element(t.Elem(), name)
+		e.Label = "repeated"
+		return e
+	case reflect.Map:
+		e := element(t.Elem(), name)
+		switch t.Key().Kind() {
+		case reflect.String:
+			if t.Elem().Kind() == reflect.Interface {
+				return &jsonType{Type: "google.protobuf.Struct"}
+			}
+			e.Key = "string"
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			e.Key = "int64"
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			e.Key = "uint64"
+		default:
+			return value()
+		}
+		return e
+	case reflect.Struct:
+		if m := protoMessage(t); m != nil {
+			return m
+		}
+		return &jsonType{Message: addMessage(t, name)}
+	}
+	return value()
+}
+
+// protoMessage returns the type of a struct that protoc-gen-go generated, or nil. The
+// project may not have the module protobuf, so it is not imported.
+func protoMessage(t reflect.Type) *jsonType {
+	m := reflect.New(t).MethodByName("ProtoReflect")
+	if !m.IsValid() {
+		return nil
+	}
+	call := func(v reflect.Value, method string) reflect.Value { return v.MethodByName(method).Call(nil)[0] }
+	d := call(m.Call(nil)[0], "Descriptor")
+	return &jsonType{Type: call(d, "FullName").String(), Import: call(call(d, "ParentFile"), "Path").String()}
+}
+
+// element returns the type of an element, which cannot be a list or a map in proto.
+func element(t reflect.Type, name string) *jsonType {
+	e := typeOf(t, name)
+	if e.Label == "repeated" || e.Key != "" {
+		return &jsonType{Type: "google.protobuf.Value", Inexact: t.String()}
+	}
+	e.Label = ""
+	return e
+}
+
+func addMessage(t reflect.Type, name string) string {
+	key := t.PkgPath() + "." + t.Name()
+	if t.Name() == "" {
+		key = t.String()
+	}
+	if messages[key] != nil {
+		return key
+	}
+	m := &message{Name: t.Name(), GoType: t.String()}
+	if m.Name == "" {
+		m.Name = name
+	}
+	messages[key] = m // before the fields, which can have the same type
+	m.addFields(t)
+	return key
+}
+
+func (m *message) addFields(t reflect.Type) {
+	var embedded []reflect.Type
+	for i := range t.NumField() {
+		f := t.Field(i)
+		key, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Tag.Get("json") == "-" {
+			continue
+		}
+		if e := f.Type; f.Anonymous && key == "" {
+			if e.Kind() == reflect.Pointer {
+				e = e.Elem()
+			}
+			if e.Kind() == reflect.Struct {
+				embedded = append(embedded, e)
+				continue
+			}
+		}
+		if key = cmp.Or(key, f.Name); f.IsExported() && !m.has(key) {
+			m.Fields = append(m.Fields, jsonField{key, typeOf(f.Type, m.Name+f.Name)})
+		}
+	}
+	for _, e := range embedded {
+		m.addFields(e)
+	}
+}
+
+func (m *message) has(key string) bool {
+	return slices.ContainsFunc(m.Fields, func(f jsonField) bool { return f.Key == key })
+}

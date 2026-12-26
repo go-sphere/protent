@@ -427,6 +427,35 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 - Transactions do not nest: starting one on `tx` returns `protent.ErrTxStarted`.
   Pass `tx` on instead.
 
+## Converting a schema of ent
+
+`ent2protent` writes the tables of an ent schema package as messages. Run it in the
+module of the project, which needs both ent and protent in its `go.mod`:
+
+```sh
+go run github.com/go-sphere/protent/cmd/ent2protent -schema ./internal/ent/schema \
+  -package shop.v1 -dialect mysql -o proto/shop/v1/shop.proto
+```
+
+It keeps the names of tables, columns and indexes, so that `Migrate` takes over the
+database, and field numbers from `entproto`. It loads the schema with the ent version of the
+project and changes no other file. Mixins, defaults, the edges that have a column, comments
+and the structs of JSON fields are converted. `-dialect` matters for strings: ent has no
+limit for one without `MaxLen` except on MySQL, so without `mysql` it becomes `text`.
+
+The command prints the parameters for `buf.gen.yaml`, and what is left to do by hand:
+
+- Functions of `DefaultFunc` that are not exported, or return another type than the field.
+- Validators other than `NotEmpty` and `MaxLen`, and hooks.
+- Tables without a key of one column, such as the join table of a many-to-many edge, and
+  views. They are left out, and `Migrate` leaves them alone.
+
+Read the file before you use it. A nullable column becomes `optional`, which keeps NULL; if
+the service does not need it, a plain field is easier to use. Each enum field gets an enum
+of its own, also where two have the same values. A create that leaves out a field without a
+default is an error in ent, and writes the zero value in protent unless the field is
+`required`. Then look at the statements of `WriteMigration` on a copy of the database.
+
 ## Differences from ent
 
 - Names follow `protoc-gen-go`: `FieldUid` and `.Id`, not `FieldUID` and `.ID`.
@@ -478,6 +507,7 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 | `proto/sphere/protent` | The options |
 | `sphere/protent` | Their Go code, package `protentpb` |
 | `cmd/protoc-gen-protent`, `internal/plugin` | The generator |
+| `cmd/ent2protent` | Converts a schema of ent |
 | `.` | What services use next to the generated client: options, aggregates, sorting by name, `InTx`, `QueryAs`, errors, `WrapDriver`, `RedactDeep` |
 | `runtime` | What only the generated client calls: builders, transactions, migration. It imports the root package, never the reverse |
 | `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh` with the fixes in `scripts/ent.patch`; do not edit |
