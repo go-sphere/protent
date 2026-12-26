@@ -58,8 +58,8 @@ func TestUpgrade(t *testing.T) {
 	}
 }
 
-// onlyAdditions reports every change but new tables, new columns, and indexes
-// with a new column: the messages of this module may get more of them.
+// onlyAdditions reports every change but new tables, new columns, indexes with a new
+// column, and new defaults of MySQL: the messages of this module may get more of them.
 func onlyAdditions(t *testing.T) schema.MigrateOption {
 	return schema.WithDiffHook(func(next schema.Differ) schema.Differ {
 		return schema.DiffFunc(func(current, desired *atlas.Schema) ([]atlas.Change, error) {
@@ -78,6 +78,11 @@ func onlyAdditions(t *testing.T) schema.MigrateOption {
 						switch change := change.(type) {
 						case *atlas.AddColumn:
 							continue
+						case *atlas.ModifyColumn:
+							// Before v0.1.0-rc.2, a long column of MySQL had no default.
+							if onMySQL && change.Change == atlas.ChangeDefault && change.From.Default == nil {
+								continue
+							}
 						case *atlas.AddIndex:
 							if slices.ContainsFunc(change.I.Parts, func(p *atlas.IndexPart) bool { return slices.Contains(added, p.C) }) {
 								continue

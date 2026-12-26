@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	stdsql "database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"ariga.io/atlas/sql/postgres"
 	atlas "ariga.io/atlas/sql/schema"
 
+	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
@@ -26,6 +28,33 @@ func sqlState(err error) string {
 	}
 	return ""
 }
+
+// migratePostgres runs the migration in one transaction, which holds a lock that other
+// migrations of the database wait for.
+func migratePostgres(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
+	opts = append([]schema.MigrateOption{schema.WithDiffHook(keepsConditions)}, opts...)
+	if _, ok := drv.(*schema.WriteDriver); ok {
+		return createFilled(ctx, drv, tables, opts) // it changes nothing
+	}
+	return WithTx(ctx, drv, func(ctx context.Context, drv dialect.Driver) error {
+		tx := migrationTx{drv.(*Tx).tx}
+		// The number is the text "protent". The lock ends with the transaction.
+		if err := tx.Exec(ctx, fmt.Sprintf("SELECT pg_advisory_xact_lock(%d)", 0x70726f74656e74), []any{}, nil); err != nil {
+			return fmt.Errorf("protent: migrate: wait for another migration: %w", err)
+		}
+		return createFilled(ctx, tx, tables, opts)
+	}, protent.Isolation(stdsql.LevelReadCommitted)) // to see what the other one did
+}
+
+// migrationTx is a driver whose statements and transactions are part of one transaction.
+// The migration of ent needs the rows of the driver, and not those of Tx.
+type migrationTx struct{ dialect.ExecQuerier }
+
+func (t migrationTx) Tx(context.Context) (dialect.Tx, error) { return dialect.NopTx(t), nil }
+
+func (migrationTx) Close() error { return nil }
+
+func (migrationTx) Dialect() string { return dialect.Postgres }
 
 // insertReturning inserts rows whose keys the database generates. PostgreSQL has no
 // LastInsertId.

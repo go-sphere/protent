@@ -319,9 +319,18 @@ What is different on PostgreSQL:
 `WriteMigration` writes the statements that `Migrate` would run, and runs none. Run
 those of SQLite on one connection: they turn foreign keys off and on again.
 
-`Migrate` cannot run in a transaction. On SQLite it uses one connection of the pool. If
-the driver hides its pool, it refuses to rebuild a table that rows of another one may
-refer to.
+`Migrate` cannot run in a transaction. On PostgreSQL it is one transaction of its own: if
+it fails, nothing has changed. On the others it uses one connection of the pool. If the
+driver hides its pool, there is no lock on MySQL, and SQLite refuses to rebuild a table
+that rows of another one may refer to.
+
+Several instances of a service can call `Migrate` when they start. One waits for the
+other until its context ends, and on SQLite it starts again. During a rollout, the old
+version can still insert rows: a new column has a default in the database, also a JSON,
+text or blob column on MySQL from 8.0.13 on. The same holds for a column whose field was
+removed, because `Migrate` keeps it. The exceptions are a column with a `sql_type` that
+does not accept the default, and one that ent or a release before v0.1.0-rc.2 created
+and that was removed before `Migrate` gave it a default: drop that one.
 
 `Migrate` also takes over a database that ent created. Rows keep their values,
 with these changes:

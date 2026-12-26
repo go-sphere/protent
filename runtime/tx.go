@@ -63,14 +63,22 @@ func WithTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context
 		if !isConflict(err) {
 			return err
 		}
-		// A random pause, so that the same transactions do not meet again.
-		select {
-		case <-ctx.Done():
+		if !pause(ctx, n) {
 			return err
-		case <-time.After(rand.N(10 * time.Millisecond << min(n, 6))):
 		}
 	}
 	return runTx(ctx, drv, fn, &o.SQL)
+}
+
+// pause waits before attempt n+1, for a random time so that the same transactions do
+// not meet again. It reports false if ctx ends first.
+func pause(ctx context.Context, n int) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(rand.N(10 * time.Millisecond << min(n, 6))):
+		return true
+	}
 }
 
 func runTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context, drv dialect.Driver) error, opts *stdsql.TxOptions) error {

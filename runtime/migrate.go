@@ -25,6 +25,10 @@ import (
 // SQLite rebuilds a table to change a column, and MySQL does not undo the
 // statements before a failed one: make a backup first. In a transaction, Migrate
 // fails with ErrTxStarted.
+//
+// Several instances of a service can call it at the same time. On MySQL and PostgreSQL
+// one waits for the other until ctx ends, on SQLite it starts again. On MySQL this needs
+// a driver of sql.OpenDB, also inside of protent.WrapDriver.
 func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts ...schema.MigrateOption) error {
 	if txOf(drv) != nil {
 		return fmt.Errorf("protent: migrate: %w", protent.ErrTxStarted)
@@ -33,23 +37,11 @@ func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, op
 	case dialect.MySQL:
 		return migrateMySQL(ctx, drv, tables, opts)
 	case dialect.Postgres:
-		return createFilled(ctx, drv, tables, append([]schema.MigrateOption{schema.WithDiffHook(keepsConditions)}, opts...))
+		return migratePostgres(ctx, drv, tables, opts)
 	case dialect.SQLite:
 		return migrateSQLite(ctx, drv, tables, opts)
 	}
 	return create(ctx, drv, tables, opts)
-}
-
-func migrateMySQL(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
-	for _, t := range tables {
-		for _, idx := range t.Indexes {
-			// The migration would leave the condition out, and make all rows unique.
-			if idx.Unique && idx.Annotation != nil && idx.Annotation.Where != "" {
-				return fmt.Errorf("protent: migrate: MySQL has no unique index with a condition: %s of %s", idx.Name, t.Name)
-			}
-		}
-	}
-	return createFilled(ctx, drv, tables, opts)
 }
 
 // createFilled is create for the databases that refuse NOT NULL while there are NULLs.

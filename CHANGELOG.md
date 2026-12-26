@@ -35,6 +35,13 @@
   CASCADE`, and cleared the references of `SET NULL`. This affected databases with foreign
   keys, such as those of ent. All of it now runs on one connection.
 - `Migrate` returns `ErrTxStarted` in a transaction. It panicked there.
+- Fixed: `Migrate` failed in all instances of a service but one if they started at the same
+  time. Now one waits for the other, and on SQLite it starts again. On PostgreSQL the whole
+  migration is one transaction.
+- Fixed: on MySQL, an `INSERT` failed with error 1364 if it came from a version of the
+  service that did not know a `repeated`, `map`, `text` or `bytes` column, because the
+  column had no default in the database. From MySQL 8.0.13 on it has one. The first
+  `Migrate` adds it to existing columns, also to those of ent.
 - Indexes have `desc`, `prefix` and `where`, tables have `checks`, and string columns
   have a `collation`. The README says what each database makes of them.
 - `update_func` names a function that gives a column a new value on every update.
