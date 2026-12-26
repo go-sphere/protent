@@ -5,9 +5,11 @@ import (
 	stdsql "database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"ariga.io/atlas/sql/migrate"
+	atlas "ariga.io/atlas/sql/schema"
 
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
@@ -15,8 +17,9 @@ import (
 )
 
 func migrateSQLite(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
-	if _, ok := drv.(*schema.WriteDriver); ok {
-		return create(ctx, drv, tables, opts) // it changes nothing
+	if _, ok := drv.(*schema.WriteDriver); ok { // it changes nothing
+		hooks := []schema.MigrateOption{schema.WithDiffHook(keepsColumns), schema.WithApplyHook(keepsTheRest)}
+		return create(ctx, drv, tables, append(hooks, opts...))
 	}
 	// Foreign keys can only be turned off outside of a transaction, so none can span the
 	// migration and keep others away. It starts again if another one was faster.
@@ -42,15 +45,15 @@ func migrateSQLiteOnce(ctx context.Context, drv dialect.Driver, tables []*schema
 	}
 	if conn != nil {
 		defer func() { err = errors.Join(err, conn.Close()) }()
-		var on bool
-		if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&on); err != nil {
-			return fmt.Errorf("protent: migrate: %w", err)
-		}
-		if on {
+		// The migration does not set them back if it fails or ctx is cancelled.
+		for _, pragma := range []string{"PRAGMA foreign_keys", "PRAGMA legacy_alter_table"} {
+			var value int
+			if err := conn.QueryRowContext(ctx, pragma).Scan(&value); err != nil {
+				return fmt.Errorf("protent: migrate: %w", err)
+			}
 			defer func() {
-				// The migration does not turn them on again if ctx was cancelled.
-				_, onErr := conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA foreign_keys = on")
-				err = errors.Join(err, onErr)
+				_, setErr := conn.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf("%s = %d", pragma, value))
+				err = errors.Join(err, setErr)
 			}()
 		}
 	}
@@ -58,7 +61,10 @@ func migrateSQLiteOnce(ctx context.Context, drv dialect.Driver, tables []*schema
 	if err != nil {
 		return fmt.Errorf("protent: migrate: %w", err)
 	}
-	hooks := []schema.MigrateOption{schema.WithApplyHook(sameSchema(version), keepsReferences)}
+	hooks := []schema.MigrateOption{
+		schema.WithDiffHook(keepsColumns),
+		schema.WithApplyHook(sameSchema(version), keepsReferences, keepsTheRest),
+	}
 	err = create(ctx, drv, tables, append(hooks, opts...))
 	if err != nil && !errors.Is(err, errSchemaChanged) {
 		// It reads the tables with several queries, and may have seen half of a change.
@@ -170,4 +176,116 @@ func keepsReferences(next schema.Applier) schema.Applier {
 		}
 		return next.Apply(ctx, conn, plan)
 	})
+}
+
+// keepsColumns adds the columns and indexes that only the database has to the tables that
+// change. A table that SQLite rebuilds has what is in its definition, even if the changes
+// do not say that the others are dropped.
+func keepsColumns(next schema.Differ) schema.Differ {
+	return schema.DiffFunc(func(current, desired *atlas.Schema) ([]atlas.Change, error) {
+		changes, err := next.Diff(current, desired)
+		if err != nil {
+			return nil, err
+		}
+		for _, change := range changes {
+			m, ok := change.(*atlas.ModifyTable)
+			if !ok {
+				continue
+			}
+			old, ok := current.Table(m.T.Name)
+			if !ok {
+				continue
+			}
+			dropped := make(map[string]bool)
+			for _, change := range m.Changes {
+				switch c := change.(type) {
+				case *atlas.DropColumn:
+					dropped[c.C.Name] = true
+				case *atlas.DropIndex:
+					dropped[c.I.Name] = true
+				}
+			}
+			for _, c := range old.Columns {
+				if _, ok := m.T.Column(c.Name); !ok && !dropped[c.Name] {
+					m.T.Columns = append(m.T.Columns, c)
+				}
+			}
+			for _, i := range old.Indexes {
+				gone := func(p *atlas.IndexPart) bool { return p.C != nil && dropped[p.C.Name] }
+				if _, ok := m.T.Index(i.Name); !ok && !dropped[i.Name] && !slices.ContainsFunc(i.Parts, gone) {
+					m.T.Indexes = append(m.T.Indexes, i)
+				}
+			}
+		}
+		return changes, nil
+	})
+}
+
+// keepsTheRest completes the plan for a table that SQLite rebuilds, which is to copy it,
+// drop it and rename the copy. That loses the triggers of the table and the highest key it
+// ever had, and fails if a view or a trigger of another table mentions it.
+func keepsTheRest(next schema.Applier) schema.Applier {
+	return schema.ApplyFunc(func(ctx context.Context, conn dialect.ExecQuerier, plan *migrate.Plan) error {
+		var changes, triggers []*migrate.Change
+		rebuilds := false
+		for _, c := range plan.Changes {
+			t, ok := c.Source.(*atlas.ModifyTable)
+			if !ok || !strings.HasPrefix(c.Cmd, "DROP TABLE") {
+				changes = append(changes, c)
+				continue
+			}
+			rebuilds = true
+			stmts, err := queryStrings(ctx, conn, "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY rowid", t.T.Name)
+			if err != nil {
+				return err
+			}
+			for _, stmt := range stmts {
+				triggers = append(triggers, &migrate.Change{Cmd: stmt, Comment: fmt.Sprintf("create a trigger of %q again", t.T.Name)})
+			}
+			counters, err := queryStrings(ctx, conn, "SELECT name FROM sqlite_master WHERE name = 'sqlite_sequence'")
+			if err != nil {
+				return err
+			}
+			if len(counters) > 0 {
+				comment := fmt.Sprintf("keep the highest key of %q", t.T.Name)
+				changes = append(changes,
+					&migrate.Change{
+						Cmd:     "DELETE FROM sqlite_sequence WHERE name = ? AND EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = ?)",
+						Args:    []any{"new_" + t.T.Name, t.T.Name},
+						Comment: comment,
+					},
+					&migrate.Change{
+						Cmd:     "UPDATE sqlite_sequence SET name = ? WHERE name = ?",
+						Args:    []any{"new_" + t.T.Name, t.T.Name},
+						Comment: comment,
+					})
+			}
+			changes = append(changes, c)
+		}
+		if !rebuilds {
+			return next.Apply(ctx, conn, plan)
+		}
+		legacy, err := scanNumber[int](ctx, conn, "", "PRAGMA legacy_alter_table", []any{})
+		if err != nil {
+			return err
+		}
+		if legacy == 0 {
+			// Without it, renaming the copy fails if a view or trigger mentions the table.
+			changes = slices.Insert(changes, 0, &migrate.Change{Cmd: "PRAGMA legacy_alter_table = on"})
+			changes = append(changes, &migrate.Change{Cmd: "PRAGMA legacy_alter_table = off"})
+		}
+		plan.Changes = append(changes, triggers...)
+		return next.Apply(ctx, conn, plan)
+	})
+}
+
+func queryStrings(ctx context.Context, conn dialect.ExecQuerier, query string, args ...any) ([]string, error) {
+	var rows sql.Rows
+	if err := conn.Query(ctx, query, args, &rows); err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck // ScanSlice reports a failed read
+	var out []string
+	err := sql.ScanSlice(rows, &out)
+	return out, err
 }

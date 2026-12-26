@@ -42,6 +42,10 @@
   service that did not know a `repeated`, `map`, `text` or `bytes` column, because the
   column had no default in the database. From MySQL 8.0.13 on it has one. The first
   `Migrate` adds it to existing columns, also to those of ent.
+- Fixed: on SQLite, `Migrate` dropped the columns and indexes that no field has any more,
+  with their values, whenever it had to rebuild the table for another change. It also dropped
+  the triggers of the table, forgot the highest ID, so that the one of a deleted row could be
+  used again, and failed if a view mentioned the table. All of these stay now.
 - Indexes have `desc`, `prefix` and `where`, tables have `checks`, and string columns
   have a `collation`. The README says what each database makes of them.
 - `update_func` names a function that gives a column a new value on every update.

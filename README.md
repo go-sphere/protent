@@ -289,7 +289,9 @@ PostgreSQL 17, with these drivers.
   PostgreSQL has no unsigned types either, and SQLite does not check the range of any:
   `AddX` can move such a column out of the range of its field, and then the row cannot be
   read. MySQL rejects the update.
-- SQLite ignores case only for ASCII letters, in `EqualFold` and `ContainsFold`.
+- SQLite ignores case only for ASCII letters, in `EqualFold` and `ContainsFold`. It also
+  ignores it in `Contains`, `HasPrefix` and `HasSuffix`, which are `LIKE`, unless the
+  connection has `_pragma=case_sensitive_like(1)`.
 - One statement can have 65535 arguments on MySQL and PostgreSQL, and 32766 on SQLite.
   Split a larger `CreateBulk` or `In`.
 
@@ -331,6 +333,10 @@ text or blob column on MySQL from 8.0.13 on. The same holds for a column whose f
 removed, because `Migrate` keeps it. The exceptions are a column with a `sql_type` that
 does not accept the default, and one that ent or a release before v0.1.0-rc.2 created
 and that was removed before `Migrate` gave it a default: drop that one.
+
+To change a column, SQLite writes the table again. What only the database has stays:
+columns whose field was removed, indexes, triggers, views, and the highest ID, so that no
+ID of a deleted row is used twice.
 
 `Migrate` also takes over a database that ent created. Rows keep their values,
 with these changes:
