@@ -25,6 +25,8 @@ const (
 	FieldSpecs    = "specs"
 	FieldPrice    = "price"
 	FieldQuantity = "quantity"
+	// refunded is how many of quantity the user got the money back for.
+	FieldRefunded = "refunded"
 )
 
 // And matches the rows that match all predicates.
@@ -360,6 +362,43 @@ func ByQuantity(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldQuantity, opts...).ToFunc()
 }
 
+func RefundedEQ(v uint32) predicate.OrderItem {
+	return sql.FieldEQ(FieldRefunded, v)
+}
+
+func RefundedNEQ(v uint32) predicate.OrderItem {
+	return sql.FieldNEQ(FieldRefunded, v)
+}
+
+func RefundedGT(v uint32) predicate.OrderItem {
+	return sql.FieldGT(FieldRefunded, v)
+}
+
+func RefundedGTE(v uint32) predicate.OrderItem {
+	return sql.FieldGTE(FieldRefunded, v)
+}
+
+func RefundedLT(v uint32) predicate.OrderItem {
+	return sql.FieldLT(FieldRefunded, v)
+}
+
+func RefundedLTE(v uint32) predicate.OrderItem {
+	return sql.FieldLTE(FieldRefunded, v)
+}
+
+func RefundedIn(vs ...uint32) predicate.OrderItem {
+	return sql.FieldIn(FieldRefunded, vs...)
+}
+
+func RefundedNotIn(vs ...uint32) predicate.OrderItem {
+	return sql.FieldNotIn(FieldRefunded, vs...)
+}
+
+// ByRefunded sorts by refunded.
+func ByRefunded(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldRefunded, opts...).ToFunc()
+}
+
 var refReviewByOrderItemId = runtime.Reference{Table: "reviews", Key: "id", Column: "order_item_id", RefTable: Table, RefKey: FieldId}
 
 // HasReviewByOrderItemId matches the rows that the order_item_id of a Review points to.
@@ -371,4 +410,17 @@ func HasReviewByOrderItemId() predicate.OrderItem {
 // all predicates points to.
 func HasReviewByOrderItemIdWith(ps ...predicate.Review) predicate.OrderItem {
 	return runtime.HasReferencing(refReviewByOrderItemId, ps...)
+}
+
+var refRefundItemByOrderItemId = runtime.Reference{Table: "refund_items", Key: "id", Column: "order_item_id", RefTable: Table, RefKey: FieldId}
+
+// HasRefundItemByOrderItemId matches the rows that the order_item_id of a RefundItem points to.
+func HasRefundItemByOrderItemId() predicate.OrderItem {
+	return runtime.HasReferencing[predicate.RefundItem](refRefundItemByOrderItemId)
+}
+
+// HasRefundItemByOrderItemIdWith matches the rows that the order_item_id of a RefundItem matching
+// all predicates points to.
+func HasRefundItemByOrderItemIdWith(ps ...predicate.RefundItem) predicate.OrderItem {
+	return runtime.HasReferencing(refRefundItemByOrderItemId, ps...)
 }

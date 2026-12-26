@@ -15,6 +15,9 @@ enum OrderStatus {
   ORDER_STATUS_PAID = 2 [(sphere.protent.enum_string) = "paid"];
   ORDER_STATUS_COMPLETED = 3 [(sphere.protent.enum_string) = "completed"];
   ORDER_STATUS_CANCELLED = 4 [(sphere.protent.enum_string) = "cancelled"];
+  ORDER_STATUS_SHIPPED = 5 [(sphere.protent.enum_string) = "shipped"];
+  // ORDER_STATUS_REFUNDED got all of its money back.
+  ORDER_STATUS_REFUNDED = 6 [(sphere.protent.enum_string) = "refunded"];
 }
 
 message Order {
@@ -73,6 +76,7 @@ message Order {
     auto_time: AUTO_TIME_UPDATE
     time_unit: TIME_UNIT_MILLI
   }];
+  int64 refunded_amount = 15;
 
   repeated OrderItem items = 20 [(sphere.protent.column) = {ignore: true}];
 }
@@ -89,6 +93,12 @@ message OrderItem {
       },
       {
         fields: ["product_id"]
+      }
+    ]
+    checks: [
+      {
+        name: "refunded"
+        expr: "refunded <= quantity"
       }
     ]
   };
@@ -114,6 +124,8 @@ message OrderItem {
     immutable: true
     required: true
   }];
+  // refunded is how many of quantity the user got the money back for.
+  uint32 refunded = 9;
 }
 
 enum PaymentProvider {
@@ -231,6 +243,7 @@ enum StockReason {
   STOCK_REASON_IMPORT = 1;
   STOCK_REASON_ORDER = 2;
   STOCK_REASON_CANCEL = 3;
+  STOCK_REASON_REFUND = 4;
 }
 
 // StockLog has one row for each change of a stock.

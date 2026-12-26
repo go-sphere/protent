@@ -29,12 +29,13 @@ const (
 	FieldTotalAmount = "total_amount"
 	FieldCouponId    = "coupon_id"
 	// ship_to is a copy: later changes of the address do not affect the order.
-	FieldShipTo    = "ship_to"
-	FieldRemark    = "remark"
-	FieldPaidAt    = "paid_at"
-	FieldClosedAt  = "closed_at"
-	FieldCreatedAt = "created_at"
-	FieldUpdatedAt = "updated_at"
+	FieldShipTo         = "ship_to"
+	FieldRemark         = "remark"
+	FieldPaidAt         = "paid_at"
+	FieldClosedAt       = "closed_at"
+	FieldCreatedAt      = "created_at"
+	FieldUpdatedAt      = "updated_at"
+	FieldRefundedAmount = "refunded_amount"
 )
 
 // And matches the rows that match all predicates.
@@ -613,6 +614,82 @@ func UpdatedAtNotIn(vs ...int64) predicate.Order {
 // ByUpdatedAt sorts by updated_at.
 func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
+}
+
+func RefundedAmountEQ(v int64) predicate.Order {
+	return sql.FieldEQ(FieldRefundedAmount, v)
+}
+
+func RefundedAmountNEQ(v int64) predicate.Order {
+	return sql.FieldNEQ(FieldRefundedAmount, v)
+}
+
+func RefundedAmountGT(v int64) predicate.Order {
+	return sql.FieldGT(FieldRefundedAmount, v)
+}
+
+func RefundedAmountGTE(v int64) predicate.Order {
+	return sql.FieldGTE(FieldRefundedAmount, v)
+}
+
+func RefundedAmountLT(v int64) predicate.Order {
+	return sql.FieldLT(FieldRefundedAmount, v)
+}
+
+func RefundedAmountLTE(v int64) predicate.Order {
+	return sql.FieldLTE(FieldRefundedAmount, v)
+}
+
+func RefundedAmountIn(vs ...int64) predicate.Order {
+	return sql.FieldIn(FieldRefundedAmount, vs...)
+}
+
+func RefundedAmountNotIn(vs ...int64) predicate.Order {
+	return sql.FieldNotIn(FieldRefundedAmount, vs...)
+}
+
+// ByRefundedAmount sorts by refunded_amount.
+func ByRefundedAmount(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldRefundedAmount, opts...).ToFunc()
+}
+
+var refIdempotencyKeyByOrderId = runtime.Reference{Table: "idempotency_keys", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
+
+// HasIdempotencyKeyByOrderId matches the rows that the order_id of a IdempotencyKey points to.
+func HasIdempotencyKeyByOrderId() predicate.Order {
+	return runtime.HasReferencing[predicate.IdempotencyKey](refIdempotencyKeyByOrderId)
+}
+
+// HasIdempotencyKeyByOrderIdWith matches the rows that the order_id of a IdempotencyKey matching
+// all predicates points to.
+func HasIdempotencyKeyByOrderIdWith(ps ...predicate.IdempotencyKey) predicate.Order {
+	return runtime.HasReferencing(refIdempotencyKeyByOrderId, ps...)
+}
+
+var refShipmentByOrderId = runtime.Reference{Table: "shipments", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
+
+// HasShipmentByOrderId matches the rows that the order_id of a Shipment points to.
+func HasShipmentByOrderId() predicate.Order {
+	return runtime.HasReferencing[predicate.Shipment](refShipmentByOrderId)
+}
+
+// HasShipmentByOrderIdWith matches the rows that the order_id of a Shipment matching
+// all predicates points to.
+func HasShipmentByOrderIdWith(ps ...predicate.Shipment) predicate.Order {
+	return runtime.HasReferencing(refShipmentByOrderId, ps...)
+}
+
+var refRefundByOrderId = runtime.Reference{Table: "refunds", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
+
+// HasRefundByOrderId matches the rows that the order_id of a Refund points to.
+func HasRefundByOrderId() predicate.Order {
+	return runtime.HasReferencing[predicate.Refund](refRefundByOrderId)
+}
+
+// HasRefundByOrderIdWith matches the rows that the order_id of a Refund matching
+// all predicates points to.
+func HasRefundByOrderIdWith(ps ...predicate.Refund) predicate.Order {
+	return runtime.HasReferencing(refRefundByOrderId, ps...)
 }
 
 var refOrderItemByOrderId = runtime.Reference{Table: "order_items", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}

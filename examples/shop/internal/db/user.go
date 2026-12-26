@@ -189,6 +189,16 @@ func (c *UserClient) LoadAddressByUserId(ctx context.Context, ms []*shopdb.User,
 		runtime.Refs(ms, func(m *shopdb.User) *int64 { return &m.Id }), opts)
 }
 
+// LoadCartItemByUserId returns the CartItem rows whose user_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *UserClient) LoadCartItemByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *CartItemQuery)) (map[int64][]*shopdb.CartItem, error) {
+	return runtime.LoadReferencing(ctx, cartItemClientOf(c.drv).cartItemClient, "user_id",
+		func(m *shopdb.CartItem) *int64 { return &m.UserId },
+		runtime.Refs(ms, func(m *shopdb.User) *int64 { return &m.Id }), opts)
+}
+
 // LoadReviewByUserId returns the Review rows whose user_id points to one of the
 // messages, by the primary key of the message. It takes one query for every 10000 of
 // them. The options can filter, sort and select, but not limit: that would count the rows of
@@ -196,6 +206,26 @@ func (c *UserClient) LoadAddressByUserId(ctx context.Context, ms []*shopdb.User,
 func (c *UserClient) LoadReviewByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *ReviewQuery)) (map[int64][]*shopdb.Review, error) {
 	return runtime.LoadReferencing(ctx, reviewClientOf(c.drv).reviewClient, "user_id",
 		func(m *shopdb.Review) *int64 { return &m.UserId },
+		runtime.Refs(ms, func(m *shopdb.User) *int64 { return &m.Id }), opts)
+}
+
+// LoadNotificationByUserId returns the Notification rows whose user_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *UserClient) LoadNotificationByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *NotificationQuery)) (map[int64][]*shopdb.Notification, error) {
+	return runtime.LoadReferencing(ctx, notificationClientOf(c.drv).notificationClient, "user_id",
+		func(m *shopdb.Notification) *int64 { return &m.UserId },
+		runtime.Refs(ms, func(m *shopdb.User) *int64 { return &m.Id }), opts)
+}
+
+// LoadRefundByReviewerId returns the Refund rows whose reviewer_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *UserClient) LoadRefundByReviewerId(ctx context.Context, ms []*shopdb.User, opts ...func(q *RefundQuery)) (map[int64][]*shopdb.Refund, error) {
+	return runtime.LoadReferencing(ctx, refundClientOf(c.drv).refundClient, "reviewer_id",
+		func(m *shopdb.Refund) *int64 { return m.ReviewerId },
 		runtime.Refs(ms, func(m *shopdb.User) *int64 { return &m.Id }), opts)
 }
 

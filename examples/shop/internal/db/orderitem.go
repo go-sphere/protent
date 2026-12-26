@@ -57,6 +57,10 @@ var orderItemTable = runtime.NewTable(orderitem.Table, func(m *shopdb.OrderItem)
 		Immutable: true,
 		Required:  true,
 	},
+	&runtime.Column[shopdb.OrderItem]{
+		Name:  orderitem.FieldRefunded,
+		Codec: runtime.Scalar(func(m *shopdb.OrderItem) *uint32 { return &m.Refunded }),
+	},
 )
 
 type (
@@ -103,6 +107,7 @@ func (c *OrderItemClient) Update() *OrderItemUpdate {
 	update, mu := runtime.NewUpdate[shopdb.OrderItem, predicate.OrderItem](c.drv, orderItemTable)
 	b := &OrderItemUpdate{orderItemUpdate: update}
 	b.orderItemSetters = orderItemSetters[*OrderItemUpdate]{mu, b}
+	b.orderItemAdders = orderItemAdders[*OrderItemUpdate]{mu, b}
 	return b
 }
 
@@ -111,6 +116,7 @@ func (c *OrderItemClient) UpdateOneID(id int64) *OrderItemUpdateOne {
 	update, mu := runtime.NewUpdateOne[shopdb.OrderItem, predicate.OrderItem](c.drv, orderItemTable, id)
 	b := &OrderItemUpdateOne{orderItemUpdateOne: update}
 	b.orderItemSetters = orderItemSetters[*OrderItemUpdateOne]{mu, b}
+	b.orderItemAdders = orderItemAdders[*OrderItemUpdateOne]{mu, b}
 	return b
 }
 
@@ -142,6 +148,16 @@ func (c *OrderItemClient) LoadSkuId(ctx context.Context, ms ...*shopdb.OrderItem
 func (c *OrderItemClient) LoadReviewByOrderItemId(ctx context.Context, ms []*shopdb.OrderItem, opts ...func(q *ReviewQuery)) (map[int64][]*shopdb.Review, error) {
 	return runtime.LoadReferencing(ctx, reviewClientOf(c.drv).reviewClient, "order_item_id",
 		func(m *shopdb.Review) *int64 { return &m.OrderItemId },
+		runtime.Refs(ms, func(m *shopdb.OrderItem) *int64 { return &m.Id }), opts)
+}
+
+// LoadRefundItemByOrderItemId returns the RefundItem rows whose order_item_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderItemClient) LoadRefundItemByOrderItemId(ctx context.Context, ms []*shopdb.OrderItem, opts ...func(q *RefundItemQuery)) (map[int64][]*shopdb.RefundItem, error) {
+	return runtime.LoadReferencing(ctx, refundItemClientOf(c.drv).refundItemClient, "order_item_id",
+		func(m *shopdb.RefundItem) *int64 { return &m.OrderItemId },
 		runtime.Refs(ms, func(m *shopdb.OrderItem) *int64 { return &m.Id }), opts)
 }
 
@@ -219,6 +235,7 @@ func (b *OrderItemCreateBulk) OnConflictColumns(columns ...string) *OrderItemUps
 func orderItemUpsertOf(upsert *orderItemUpsert, mu *runtime.Mutation[shopdb.OrderItem]) *OrderItemUpsert {
 	u := &OrderItemUpsert{orderItemUpsert: upsert}
 	u.orderItemSetters = orderItemSetters[*OrderItemUpsert]{mu, u}
+	u.orderItemAdders = orderItemAdders[*OrderItemUpsert]{mu, u}
 	return u
 }
 
@@ -226,6 +243,7 @@ func orderItemUpsertOf(upsert *orderItemUpsert, mu *runtime.Mutation[shopdb.Orde
 type OrderItemUpsert struct {
 	*orderItemUpsert
 	orderItemSetters[*OrderItemUpsert]
+	orderItemAdders[*OrderItemUpsert]
 }
 
 // UpdateNewValues writes the columns set on the create builder of a row, and
@@ -246,6 +264,7 @@ func (u *OrderItemUpsert) Ignore() *OrderItemUpsert {
 type OrderItemUpdate struct {
 	*orderItemUpdate
 	orderItemSetters[*OrderItemUpdate]
+	orderItemAdders[*OrderItemUpdate]
 }
 
 // Where adds predicates. All of them must match.
@@ -266,6 +285,7 @@ func (b *OrderItemUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *OrderIt
 type OrderItemUpdateOne struct {
 	*orderItemUpdateOne
 	orderItemSetters[*OrderItemUpdateOne]
+	orderItemAdders[*OrderItemUpdateOne]
 }
 
 // Where adds predicates. All of them must match.
@@ -293,5 +313,23 @@ type orderItemSetters[B any] struct {
 // See runtime.Mutation.SetMessage for the fields that are left out.
 func (s orderItemSetters[B]) SetOrderItem(m *shopdb.OrderItem, opts ...protent.SetOption) B {
 	s.mu.SetMessage(m, opts...)
+	return s.b
+}
+
+// SetRefunded sets refunded.
+func (s orderItemSetters[B]) SetRefunded(v uint32) B {
+	s.mu.Set(orderitem.FieldRefunded, func(m *shopdb.OrderItem) { m.Refunded = v })
+	return s.b
+}
+
+// orderItemAdders holds the increments of the builders that update rows.
+type orderItemAdders[B any] struct {
+	mu *runtime.Mutation[shopdb.OrderItem]
+	b  B
+}
+
+// AddRefunded adds v to refunded. NULL counts as 0.
+func (s orderItemAdders[B]) AddRefunded(v int32) B {
+	s.mu.AddInt(orderitem.FieldRefunded, int64(v))
 	return s.b
 }

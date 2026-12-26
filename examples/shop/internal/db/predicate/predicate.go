@@ -18,6 +18,9 @@ type Session func(*sql.Selector)
 // Address is a condition on addresses.
 type Address func(*sql.Selector)
 
+// CartItem is a condition on cart_items.
+type CartItem func(*sql.Selector)
+
 // Category is a condition on categories.
 type Category func(*sql.Selector)
 
@@ -35,6 +38,24 @@ type Sku func(*sql.Selector)
 
 // Review is a condition on reviews.
 type Review func(*sql.Selector)
+
+// Event is a condition on events.
+type Event func(*sql.Selector)
+
+// Notification is a condition on notifications.
+type Notification func(*sql.Selector)
+
+// IdempotencyKey is a condition on idempotency_keys.
+type IdempotencyKey func(*sql.Selector)
+
+// Shipment is a condition on shipments.
+type Shipment func(*sql.Selector)
+
+// Refund is a condition on refunds.
+type Refund func(*sql.Selector)
+
+// RefundItem is a condition on refund_items.
+type RefundItem func(*sql.Selector)
 
 // Order is a condition on orders.
 type Order func(*sql.Selector)

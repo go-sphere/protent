@@ -647,6 +647,19 @@ func HasAddressByUserIdWith(ps ...predicate.Address) predicate.User {
 	return runtime.HasReferencing(refAddressByUserId, ps...)
 }
 
+var refCartItemByUserId = runtime.Reference{Table: "cart_items", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
+
+// HasCartItemByUserId matches the rows that the user_id of a CartItem points to.
+func HasCartItemByUserId() predicate.User {
+	return runtime.HasReferencing[predicate.CartItem](refCartItemByUserId)
+}
+
+// HasCartItemByUserIdWith matches the rows that the user_id of a CartItem matching
+// all predicates points to.
+func HasCartItemByUserIdWith(ps ...predicate.CartItem) predicate.User {
+	return runtime.HasReferencing(refCartItemByUserId, ps...)
+}
+
 var refReviewByUserId = runtime.Reference{Table: "reviews", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
 
 // HasReviewByUserId matches the rows that the user_id of a Review points to.
@@ -658,6 +671,32 @@ func HasReviewByUserId() predicate.User {
 // all predicates points to.
 func HasReviewByUserIdWith(ps ...predicate.Review) predicate.User {
 	return runtime.HasReferencing(refReviewByUserId, ps...)
+}
+
+var refNotificationByUserId = runtime.Reference{Table: "notifications", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
+
+// HasNotificationByUserId matches the rows that the user_id of a Notification points to.
+func HasNotificationByUserId() predicate.User {
+	return runtime.HasReferencing[predicate.Notification](refNotificationByUserId)
+}
+
+// HasNotificationByUserIdWith matches the rows that the user_id of a Notification matching
+// all predicates points to.
+func HasNotificationByUserIdWith(ps ...predicate.Notification) predicate.User {
+	return runtime.HasReferencing(refNotificationByUserId, ps...)
+}
+
+var refRefundByReviewerId = runtime.Reference{Table: "refunds", Key: "id", Column: "reviewer_id", RefTable: Table, RefKey: FieldId}
+
+// HasRefundByReviewerId matches the rows that the reviewer_id of a Refund points to.
+func HasRefundByReviewerId() predicate.User {
+	return runtime.HasReferencing[predicate.Refund](refRefundByReviewerId)
+}
+
+// HasRefundByReviewerIdWith matches the rows that the reviewer_id of a Refund matching
+// all predicates points to.
+func HasRefundByReviewerIdWith(ps ...predicate.Refund) predicate.User {
+	return runtime.HasReferencing(refRefundByReviewerId, ps...)
 }
 
 var refOrderByUserId = runtime.Reference{Table: "orders", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}

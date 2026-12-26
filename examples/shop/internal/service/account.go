@@ -135,6 +135,14 @@ func (s *Service) UpdateUser(ctx context.Context, req *shopv1.UpdateUserRequest)
 	})
 }
 
+// AddAddress stores an address of a user.
+func (s *Service) AddAddress(ctx context.Context, userID int64, a *shopdb.Address) (*shopdb.Address, error) {
+	return s.db.Address.Create().
+		SetAddress(a, protent.Except(address.FieldId, address.FieldUserId, address.FieldIsDefault)).
+		SetUserId(userID).
+		Save(ctx)
+}
+
 // SetDefaultAddress makes one address the default and the others not.
 func (s *Service) SetDefaultAddress(ctx context.Context, userID, id int64) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {

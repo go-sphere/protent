@@ -33,6 +33,9 @@ const (
 	OrderStatus_ORDER_STATUS_PAID        OrderStatus = 2
 	OrderStatus_ORDER_STATUS_COMPLETED   OrderStatus = 3
 	OrderStatus_ORDER_STATUS_CANCELLED   OrderStatus = 4
+	OrderStatus_ORDER_STATUS_SHIPPED     OrderStatus = 5
+	// ORDER_STATUS_REFUNDED got all of its money back.
+	OrderStatus_ORDER_STATUS_REFUNDED OrderStatus = 6
 )
 
 // Enum value maps for OrderStatus.
@@ -43,6 +46,8 @@ var (
 		2: "ORDER_STATUS_PAID",
 		3: "ORDER_STATUS_COMPLETED",
 		4: "ORDER_STATUS_CANCELLED",
+		5: "ORDER_STATUS_SHIPPED",
+		6: "ORDER_STATUS_REFUNDED",
 	}
 	OrderStatus_value = map[string]int32{
 		"ORDER_STATUS_UNSPECIFIED": 0,
@@ -50,6 +55,8 @@ var (
 		"ORDER_STATUS_PAID":        2,
 		"ORDER_STATUS_COMPLETED":   3,
 		"ORDER_STATUS_CANCELLED":   4,
+		"ORDER_STATUS_SHIPPED":     5,
+		"ORDER_STATUS_REFUNDED":    6,
 	}
 )
 
@@ -190,6 +197,7 @@ const (
 	StockReason_STOCK_REASON_IMPORT      StockReason = 1
 	StockReason_STOCK_REASON_ORDER       StockReason = 2
 	StockReason_STOCK_REASON_CANCEL      StockReason = 3
+	StockReason_STOCK_REASON_REFUND      StockReason = 4
 )
 
 // Enum value maps for StockReason.
@@ -199,12 +207,14 @@ var (
 		1: "STOCK_REASON_IMPORT",
 		2: "STOCK_REASON_ORDER",
 		3: "STOCK_REASON_CANCEL",
+		4: "STOCK_REASON_REFUND",
 	}
 	StockReason_value = map[string]int32{
 		"STOCK_REASON_UNSPECIFIED": 0,
 		"STOCK_REASON_IMPORT":      1,
 		"STOCK_REASON_ORDER":       2,
 		"STOCK_REASON_CANCEL":      3,
+		"STOCK_REASON_REFUND":      4,
 	}
 )
 
@@ -246,15 +256,16 @@ type Order struct {
 	TotalAmount int64                  `protobuf:"varint,7,opt,name=total_amount,json=totalAmount,proto3" json:"total_amount,omitempty"`
 	CouponId    *int64                 `protobuf:"varint,8,opt,name=coupon_id,json=couponId,proto3,oneof" json:"coupon_id,omitempty"`
 	// ship_to is a copy: later changes of the address do not affect the order.
-	ShipTo        *Address               `protobuf:"bytes,9,opt,name=ship_to,json=shipTo,proto3" json:"ship_to,omitempty"`
-	Remark        string                 `protobuf:"bytes,10,opt,name=remark,proto3" json:"remark,omitempty"`
-	PaidAt        *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`
-	ClosedAt      *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`
-	CreatedAt     int64                  `protobuf:"varint,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     int64                  `protobuf:"varint,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	Items         []*OrderItem           `protobuf:"bytes,20,rep,name=items,proto3" json:"items,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ShipTo         *Address               `protobuf:"bytes,9,opt,name=ship_to,json=shipTo,proto3" json:"ship_to,omitempty"`
+	Remark         string                 `protobuf:"bytes,10,opt,name=remark,proto3" json:"remark,omitempty"`
+	PaidAt         *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`
+	ClosedAt       *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`
+	CreatedAt      int64                  `protobuf:"varint,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt      int64                  `protobuf:"varint,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	RefundedAmount int64                  `protobuf:"varint,15,opt,name=refunded_amount,json=refundedAmount,proto3" json:"refunded_amount,omitempty"`
+	Items          []*OrderItem           `protobuf:"bytes,20,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Order) Reset() {
@@ -385,6 +396,13 @@ func (x *Order) GetUpdatedAt() int64 {
 	return 0
 }
 
+func (x *Order) GetRefundedAmount() int64 {
+	if x != nil {
+		return x.RefundedAmount
+	}
+	return 0
+}
+
 func (x *Order) GetItems() []*OrderItem {
 	if x != nil {
 		return x.Items
@@ -399,10 +417,12 @@ type OrderItem struct {
 	ProductId int64                  `protobuf:"varint,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	SkuId     int64                  `protobuf:"varint,4,opt,name=sku_id,json=skuId,proto3" json:"sku_id,omitempty"`
 	// The title, the specs and the price are those of the day of the order.
-	Title         string            `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	Specs         map[string]string `protobuf:"bytes,6,rep,name=specs,proto3" json:"specs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Price         int64             `protobuf:"varint,7,opt,name=price,proto3" json:"price,omitempty"`
-	Quantity      uint32            `protobuf:"varint,8,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	Title    string            `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Specs    map[string]string `protobuf:"bytes,6,rep,name=specs,proto3" json:"specs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Price    int64             `protobuf:"varint,7,opt,name=price,proto3" json:"price,omitempty"`
+	Quantity uint32            `protobuf:"varint,8,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	// refunded is how many of quantity the user got the money back for.
+	Refunded      uint32 `protobuf:"varint,9,opt,name=refunded,proto3" json:"refunded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -489,6 +509,13 @@ func (x *OrderItem) GetPrice() int64 {
 func (x *OrderItem) GetQuantity() uint32 {
 	if x != nil {
 		return x.Quantity
+	}
+	return 0
+}
+
+func (x *OrderItem) GetRefunded() uint32 {
+	if x != nil {
+		return x.Refunded
 	}
 	return 0
 }
@@ -906,7 +933,7 @@ var File_shopdb_order_proto protoreflect.FileDescriptor
 
 const file_shopdb_order_proto_rawDesc = "" +
 	"\n" +
-	"\x12shopdb/order.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14shopdb/account.proto\x1a\x1csphere/protent/protent.proto\"\xb5\x06\n" +
+	"\x12shopdb/order.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14shopdb/account.proto\x1a\x1csphere/protent/protent.proto\"\xde\x06\n" +
 	"\x05Order\x12\x1f\n" +
 	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x121\n" +
 	"\border_no\x18\x02 \x01(\tB\x16\x92\xa3\xa6\x89\x04\x10\x18\x01 \x018(R\border_noR\aorderNo\x123\n" +
@@ -926,7 +953,8 @@ const file_shopdb_order_proto_rawDesc = "" +
 	"\x92\xa3\xa6\x89\x04\x04X\x01`\x02R\tcreatedAt\x12)\n" +
 	"\n" +
 	"updated_at\x18\x0e \x01(\x03B\n" +
-	"\x92\xa3\xa6\x89\x04\x04X\x02`\x02R\tupdatedAt\x121\n" +
+	"\x92\xa3\xa6\x89\x04\x04X\x02`\x02R\tupdatedAt\x12'\n" +
+	"\x0frefunded_amount\x18\x0f \x01(\x03R\x0erefundedAmount\x121\n" +
 	"\x05items\x18\x14 \x03(\v2\x11.shopdb.OrderItemB\b\x92\xa3\xa6\x89\x04\x02\x10\x01R\x05items:l¢\xa6\x89\x04f\x12\x1d\n" +
 	"\auser_id\n" +
 	"\x06status\n" +
@@ -938,7 +966,7 @@ const file_shopdb_order_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x1a\rorder_pending2\x12status = 'pending'B\f\n" +
 	"\n" +
-	"_coupon_id\"\xc0\x03\n" +
+	"_coupon_id\"\xfe\x03\n" +
 	"\tOrderItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
 	"\border_id\x18\x02 \x01(\x03B\x16\x92\xa3\xa6\x89\x04\x10 \x01j\fshopdb.OrderR\aorderId\x127\n" +
@@ -950,15 +978,17 @@ const file_shopdb_order_proto_rawDesc = "" +
 	"\x05specs\x18\x06 \x03(\v2\x1c.shopdb.OrderItem.SpecsEntryB\b\x92\xa3\xa6\x89\x04\x02 \x01R\x05specs\x12\x1e\n" +
 	"\x05price\x18\a \x01(\x03B\b\x92\xa3\xa6\x89\x04\x02 \x01R\x05price\x12&\n" +
 	"\bquantity\x18\b \x01(\rB\n" +
-	"\x92\xa3\xa6\x89\x04\x04 \x010\x01R\bquantity\x1a8\n" +
+	"\x92\xa3\xa6\x89\x04\x04 \x010\x01R\bquantity\x12\x1a\n" +
+	"\brefunded\x18\t \x01(\rR\brefunded\x1a8\n" +
 	"\n" +
 	"SpecsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:*¢\xa6\x89\x04$\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:L¢\xa6\x89\x04F\x12\x14\n" +
 	"\border_id\n" +
 	"\x06sku_id\x10\x01\x12\f\n" +
 	"\n" +
-	"product_id\"N\n" +
+	"product_id\x1a \n" +
+	"\brefunded\x12\x14refunded <= quantity\"N\n" +
 	"\fPaymentEvent\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xe9\x02\n" +
@@ -1010,14 +1040,16 @@ const file_shopdb_order_proto_rawDesc = "" +
 	"\x92\xa3\xa6\x89\x04\x04X\x01`\x01R\tcreatedAt:\x10¢\xa6\x89\x04\n" +
 	"\x12\b\n" +
 	"\x06sku_idB\v\n" +
-	"\t_order_id*\xd1\x01\n" +
+	"\t_order_id*\xa5\x02\n" +
 	"\vOrderStatus\x12\x1c\n" +
 	"\x18ORDER_STATUS_UNSPECIFIED\x10\x00\x12'\n" +
 	"\x14ORDER_STATUS_PENDING\x10\x01\x1a\r⣦\x89\x04\apending\x12!\n" +
 	"\x11ORDER_STATUS_PAID\x10\x02\x1a\n" +
 	"⣦\x89\x04\x04paid\x12+\n" +
 	"\x16ORDER_STATUS_COMPLETED\x10\x03\x1a\x0f⣦\x89\x04\tcompleted\x12+\n" +
-	"\x16ORDER_STATUS_CANCELLED\x10\x04\x1a\x0f⣦\x89\x04\tcancelled*\x88\x01\n" +
+	"\x16ORDER_STATUS_CANCELLED\x10\x04\x1a\x0f⣦\x89\x04\tcancelled\x12'\n" +
+	"\x14ORDER_STATUS_SHIPPED\x10\x05\x1a\r⣦\x89\x04\ashipped\x12)\n" +
+	"\x15ORDER_STATUS_REFUNDED\x10\x06\x1a\x0e⣦\x89\x04\brefunded*\x88\x01\n" +
 	"\x0fPaymentProvider\x12 \n" +
 	"\x1cPAYMENT_PROVIDER_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PAYMENT_PROVIDER_WECHAT\x10\x01\x12\x1b\n" +
@@ -1027,12 +1059,13 @@ const file_shopdb_order_proto_rawDesc = "" +
 	"CouponKind\x12\x1b\n" +
 	"\x17COUPON_KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12COUPON_KIND_AMOUNT\x10\x01\x12\x17\n" +
-	"\x13COUPON_KIND_PERCENT\x10\x02*u\n" +
+	"\x13COUPON_KIND_PERCENT\x10\x02*\x8e\x01\n" +
 	"\vStockReason\x12\x1c\n" +
 	"\x18STOCK_REASON_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13STOCK_REASON_IMPORT\x10\x01\x12\x16\n" +
 	"\x12STOCK_REASON_ORDER\x10\x02\x12\x17\n" +
-	"\x13STOCK_REASON_CANCEL\x10\x03B7Z5github.com/go-sphere/protent/examples/shop/api/shopdbb\x06proto3"
+	"\x13STOCK_REASON_CANCEL\x10\x03\x12\x17\n" +
+	"\x13STOCK_REASON_REFUND\x10\x04B7Z5github.com/go-sphere/protent/examples/shop/api/shopdbb\x06proto3"
 
 var (
 	file_shopdb_order_proto_rawDescOnce sync.Once

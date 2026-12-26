@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package shopdb;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/examples/shop/api/shopdb";
+
+enum EventStatus {
+  EVENT_STATUS_UNSPECIFIED = 0;
+  EVENT_STATUS_PENDING = 1 [(sphere.protent.enum_string) = "pending"];
+  EVENT_STATUS_DONE = 2 [(sphere.protent.enum_string) = "done"];
+  // EVENT_STATUS_DEAD failed too often. Someone has to look at it.
+  EVENT_STATUS_DEAD = 3 [(sphere.protent.enum_string) = "dead"];
+}
+
+// Event is written in the transaction of the change it tells of, so neither exists
+// without the other. A worker delivers it afterwards, at least once.
+message Event {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "status",
+          "available_at"
+        ]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  // payload is a message of shop.v1. Its type is part of the JSON in the column.
+  google.protobuf.Any payload = 2 [(sphere.protent.column) = {immutable: true}];
+  EventStatus status = 3 [(sphere.protent.column) = {default: "EVENT_STATUS_PENDING"}];
+  uint32 attempts = 4;
+  // available_at is when a worker may take the event, again if the one before it did
+  // not finish.
+  google.protobuf.Timestamp available_at = 5;
+  // lease is the key of the worker that has the event.
+  string lease = 6 [(sphere.protent.column) = {size: 32}];
+  string last_error = 7 [(sphere.protent.column) = {text: true}];
+  google.protobuf.Timestamp created_at = 8 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+}
+
+message Notification {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "user_id",
+          "id"
+        ]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 user_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    references: "shopdb.User"
+    on_delete: ON_DELETE_CASCADE
+  }];
+  // event_id is unique, so an event that is delivered twice notifies once.
+  int64 event_id = 3 [(sphere.protent.column) = {
+    unique: true
+    immutable: true
+    required: true
+  }];
+  string text = 4 [(sphere.protent.column) = {immutable: true}];
+  google.protobuf.Timestamp read_at = 5;
+  google.protobuf.Timestamp created_at = 6 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+}
+
+// IdempotencyKey remembers the order of a request that a client may repeat.
+message IdempotencyKey {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: ["created_at"]
+      }
+    ]
+  };
+
+  // id is the user and the key the client chose.
+  string id = 1 [(sphere.protent.column) = {
+    required: true
+    size: 100
+  }];
+  bytes request_hash = 2 [(sphere.protent.column) = {
+    immutable: true
+    size: 32
+  }];
+  int64 order_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Order"
+  }];
+  google.protobuf.Timestamp created_at = 4 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+}

@@ -10,12 +10,21 @@ import (
 	runtime "github.com/go-sphere/protent/runtime"
 )
 
+// EventStatus maps shopdb.EventStatus.
+var EventStatus = runtime.NewEnum("shopdb.EventStatus", map[shopdb.EventStatus]string{
+	shopdb.EventStatus_EVENT_STATUS_PENDING: "pending",
+	shopdb.EventStatus_EVENT_STATUS_DONE:    "done",
+	shopdb.EventStatus_EVENT_STATUS_DEAD:    "dead",
+})
+
 // OrderStatus maps shopdb.OrderStatus.
 var OrderStatus = runtime.NewEnum("shopdb.OrderStatus", map[shopdb.OrderStatus]string{
 	shopdb.OrderStatus_ORDER_STATUS_PENDING:   "pending",
 	shopdb.OrderStatus_ORDER_STATUS_PAID:      "paid",
 	shopdb.OrderStatus_ORDER_STATUS_COMPLETED: "completed",
 	shopdb.OrderStatus_ORDER_STATUS_CANCELLED: "cancelled",
+	shopdb.OrderStatus_ORDER_STATUS_SHIPPED:   "shipped",
+	shopdb.OrderStatus_ORDER_STATUS_REFUNDED:  "refunded",
 })
 
 // ProductStatus maps shopdb.ProductStatus.
@@ -23,6 +32,13 @@ var ProductStatus = runtime.NewEnum("shopdb.ProductStatus", map[shopdb.ProductSt
 	shopdb.ProductStatus_PRODUCT_STATUS_DRAFT:    "draft",
 	shopdb.ProductStatus_PRODUCT_STATUS_ON_SALE:  "on_sale",
 	shopdb.ProductStatus_PRODUCT_STATUS_OFF_SALE: "off_sale",
+})
+
+// RefundStatus maps shopdb.RefundStatus.
+var RefundStatus = runtime.NewEnum("shopdb.RefundStatus", map[shopdb.RefundStatus]string{
+	shopdb.RefundStatus_REFUND_STATUS_REQUESTED: "requested",
+	shopdb.RefundStatus_REFUND_STATUS_APPROVED:  "approved",
+	shopdb.RefundStatus_REFUND_STATUS_REJECTED:  "rejected",
 })
 
 // UserStatus maps shopdb.UserStatus.

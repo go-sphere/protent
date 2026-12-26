@@ -1,14 +1,17 @@
 package service
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
@@ -16,13 +19,18 @@ import (
 	"github.com/go-sphere/protent/examples/shop/api/shopdb"
 	"github.com/go-sphere/protent/examples/shop/internal/db"
 	"github.com/go-sphere/protent/examples/shop/internal/db/address"
+	"github.com/go-sphere/protent/examples/shop/internal/db/cartitem"
 	"github.com/go-sphere/protent/examples/shop/internal/db/coupon"
 	"github.com/go-sphere/protent/examples/shop/internal/db/order"
 	"github.com/go-sphere/protent/examples/shop/internal/db/orderitem"
 	"github.com/go-sphere/protent/examples/shop/internal/db/payment"
 	"github.com/go-sphere/protent/examples/shop/internal/db/product"
+	"github.com/go-sphere/protent/examples/shop/internal/db/refund"
+	"github.com/go-sphere/protent/examples/shop/internal/db/refunditem"
+	"github.com/go-sphere/protent/examples/shop/internal/db/shipment"
 	"github.com/go-sphere/protent/examples/shop/internal/db/sku"
 	"github.com/go-sphere/protent/examples/shop/internal/db/usercoupon"
+	"github.com/go-sphere/protent/examples/shop/internal/id"
 )
 
 // ClaimCoupon gives a coupon to a user, as long as the quota lasts.
@@ -53,13 +61,46 @@ func couponError(err error) error {
 }
 
 // PlaceOrder takes the goods from the stock and creates the order, or does
-// nothing.
+// nothing. With an idempotency key, a repeated request returns the order of the first.
 func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest) (*shopdb.Order, error) {
-	if len(req.Lines) == 0 {
+	if req.IdempotencyKey == "" {
+		return s.placeOrder(ctx, req, nil)
+	}
+	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	hash := sha256.Sum256(content)
+	key := &shopdb.IdempotencyKey{Id: fmt.Sprintf("%d:%s", req.UserId, req.IdempotencyKey), RequestHash: hash[:]}
+	o, err := s.placeOrder(ctx, req, key)
+	if err == nil {
+		return o, nil
+	}
+	// The key is taken if the first request succeeded. This one may have failed before
+	// it came to that, because the cart is empty now.
+	first, ferr := s.db.IdempotencyKey.Get(ctx, key.Id)
+	switch {
+	case protent.IsNotFound(ferr):
+		return nil, err
+	case ferr != nil:
+		return nil, ferr
+	case !bytes.Equal(first.RequestHash, key.RequestHash):
+		return nil, ErrKeyReused
+	}
+	o, err = s.db.Order.Get(ctx, first.OrderId)
+	if err != nil {
+		return nil, err
+	}
+	return o, s.loadItems(ctx, o)
+}
+
+// quantitiesOf returns how many of each SKU the lines have.
+func quantitiesOf(lines []*shopv1.PlaceOrderRequest_Line) (map[int64]int64, error) {
+	if len(lines) == 0 {
 		return nil, ErrNoLines
 	}
 	quantities := make(map[int64]int64) // the sum may not fit into the type of a line
-	for _, l := range req.Lines {
+	for _, l := range lines {
 		if l.Quantity == 0 {
 			return nil, ErrNoLines
 		}
@@ -70,11 +111,53 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 			return nil, ErrOutOfStock
 		}
 	}
-	// Always in the same order, so that two orders cannot block each other. Other
-	// changes of the same rows still can, hence Retry.
-	ids := slices.Sorted(maps.Keys(quantities))
+	return quantities, nil
+}
 
+// emptyCart takes everything out of the cart. If two requests order the same cart, the
+// second one finds less than it read, and fails.
+func emptyCart(ctx context.Context, tx *db.Client, userID int64) ([]*shopv1.PlaceOrderRequest_Line, error) {
+	items, err := tx.CartItem.Query().Where(cartitem.UserIdEQ(userID)).All(ctx)
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	ids := make([]int64, len(items))
+	lines := make([]*shopv1.PlaceOrderRequest_Line, len(items))
+	for i, item := range items {
+		ids[i] = item.Id
+		lines[i] = &shopv1.PlaceOrderRequest_Line{SkuId: item.SkuId, Quantity: item.Quantity}
+	}
+	n, err := tx.CartItem.Delete().Where(cartitem.IdIn(ids...)).Exec(ctx)
+	if err == nil && n != len(items) {
+		return nil, ErrChangedElsewhere
+	}
+	return lines, err
+}
+
+func (s *Service) placeOrder(ctx context.Context, req *shopv1.PlaceOrderRequest, key *shopdb.IdempotencyKey) (*shopdb.Order, error) {
 	return protent.InTx(ctx, s.db, func(ctx context.Context, tx *db.Client) (*shopdb.Order, error) {
+		orderID := id.Next()
+		if key != nil {
+			// First, so that a request that comes at the same time waits here.
+			if err := tx.IdempotencyKey.Create().SetIdempotencyKey(key).SetOrderId(orderID).Exec(ctx); err != nil {
+				return nil, err
+			}
+		}
+		lines := req.Lines
+		if len(lines) == 0 {
+			var err error
+			if lines, err = emptyCart(ctx, tx, req.UserId); err != nil {
+				return nil, err
+			}
+		}
+		quantities, err := quantitiesOf(lines)
+		if err != nil {
+			return nil, err
+		}
+		// Always in the same order, so that two orders cannot block each other. Other
+		// changes of the same rows still can, hence Retry.
+		ids := slices.Sorted(maps.Keys(quantities))
+
 		shipTo, err := tx.Address.Query().Where(address.IdEQ(req.AddressId), address.UserIdEQ(req.UserId)).Only(ctx)
 		if err != nil {
 			return nil, err
@@ -125,7 +208,7 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 			return nil, err
 		}
 		o.TotalAmount = o.GoodsAmount - o.Discount
-		placed, err := tx.Order.Create().SetOrder(o).Save(ctx)
+		placed, err := tx.Order.Create().SetOrder(o).SetId(orderID).Save(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -142,7 +225,7 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 				return nil, couponError(err)
 			}
 		}
-		return placed, logStock(ctx, tx, placed, shopdb.StockReason_STOCK_REASON_ORDER, -1)
+		return placed, logStock(ctx, tx, placed.Id, placed.Items, shopdb.StockReason_STOCK_REASON_ORDER, -1)
 	}, protent.Retry(3))
 }
 
@@ -172,14 +255,14 @@ func useCoupon(ctx context.Context, tx *db.Client, code string, o *shopdb.Order)
 	return claim, nil
 }
 
-func logStock(ctx context.Context, tx *db.Client, o *shopdb.Order, reason shopdb.StockReason, sign int32) error {
-	logs := make([]*db.StockLogCreate, len(o.Items))
-	for i, item := range o.Items {
+func logStock(ctx context.Context, tx *db.Client, orderID int64, items []*shopdb.OrderItem, reason shopdb.StockReason, sign int32) error {
+	logs := make([]*db.StockLogCreate, len(items))
+	for i, item := range items {
 		logs[i] = tx.StockLog.Create().
 			SetSkuId(item.SkuId).
 			SetDelta(sign * int32(item.Quantity)).
 			SetReason(reason).
-			SetOrderId(o.Id)
+			SetOrderId(orderID)
 	}
 	return tx.StockLog.CreateBulk(logs...).Exec(ctx)
 }
@@ -200,10 +283,13 @@ func (s *Service) Pay(ctx context.Context, orderNo string, p *shopdb.Payment) er
 			SetStatus(shopdb.OrderStatus_ORDER_STATUS_PAID).
 			SetPaidAt(timestamppb.Now()).
 			Save(ctx)
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrOrderNotPending
 		}
-		return err
+		return publish(ctx, tx, &shopv1.OrderEvent{UserId: o.UserId, OrderNo: o.OrderNo, Status: shopdb.OrderStatus_ORDER_STATUS_PAID})
 	}, protent.Retry(3))
 	if !protent.IsConstraintError(err) {
 		return err
@@ -258,20 +344,84 @@ func (s *Service) Cancel(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		o.Items, err = tx.OrderItem.Query().Where(orderitem.OrderIdEQ(id)).Order(orderitem.BySkuId()).All(ctx)
+		o.Items, err = tx.OrderItem.Query().Where(orderitem.OrderIdEQ(id)).All(ctx)
 		if err != nil {
 			return err
 		}
-		for _, item := range o.Items {
-			if err := tx.Sku.UpdateOneID(item.SkuId).AddStock(int64(item.Quantity)).Exec(ctx); err != nil {
-				return err
-			}
+		if err := restock(ctx, tx, id, o.Items, shopdb.StockReason_STOCK_REASON_CANCEL); err != nil {
+			return err
 		}
 		if err := tx.UserCoupon.Update().Where(usercoupon.OrderIdEQ(id)).ClearOrderId().Exec(ctx); err != nil {
 			return err
 		}
-		return logStock(ctx, tx, o, shopdb.StockReason_STOCK_REASON_CANCEL, 1)
+		return publish(ctx, tx, &shopv1.OrderEvent{UserId: o.UserId, OrderNo: o.OrderNo, Status: o.Status})
 	}, protent.Retry(3))
+}
+
+// CancelOrder is Cancel for the user of the order.
+func (s *Service) CancelOrder(ctx context.Context, userID int64, orderNo string) error {
+	id, err := s.db.Order.Query().Where(order.OrderNoEQ(orderNo), order.UserIdEQ(userID)).OnlyID(ctx)
+	if err != nil {
+		return err
+	}
+	err = s.Cancel(ctx, id)
+	if protent.IsNotFound(err) {
+		return ErrOrderNotPending
+	}
+	return err
+}
+
+// restock puts goods of an order back, in the order of the SKUs as everywhere.
+func restock(ctx context.Context, tx *db.Client, orderID int64, items []*shopdb.OrderItem, reason shopdb.StockReason) error {
+	slices.SortFunc(items, func(a, b *shopdb.OrderItem) int { return cmp.Compare(a.SkuId, b.SkuId) })
+	for _, item := range items {
+		if err := tx.Sku.UpdateOneID(item.SkuId).AddStock(int64(item.Quantity)).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return logStock(ctx, tx, orderID, items, reason, 1)
+}
+
+// ListOrders returns the orders of a user, the newest first. A page starts after the
+// last order of the one before, so the database reads only what it returns, and new
+// orders do not move the pages.
+func (s *Service) ListOrders(ctx context.Context, req *shopv1.ListOrdersRequest) (*shopv1.ListOrdersResponse, error) {
+	size := int(req.PageSize)
+	if size <= 0 || size > 100 {
+		size = 20
+	}
+	q := s.db.Order.Query().
+		Where(order.UserIdEQ(req.UserId)).
+		Order(protent.Desc(order.FieldCreatedAt, order.FieldId)).
+		Limit(size + 1)
+	if req.Status != shopdb.OrderStatus_ORDER_STATUS_UNSPECIFIED {
+		q.Where(order.StatusEQ(req.Status))
+	}
+	if req.PageToken != "" {
+		var at, id int64
+		if _, err := fmt.Sscanf(req.PageToken, "%d.%d", &at, &id); err != nil {
+			return nil, ErrPageToken
+		}
+		q.Where(order.Or(order.CreatedAtLT(at), order.And(order.CreatedAtEQ(at), order.IdLT(id))))
+	}
+	orders, err := q.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res := &shopv1.ListOrdersResponse{Orders: orders}
+	if len(orders) > size {
+		last := orders[size-1]
+		res.Orders, res.NextPageToken = orders[:size], fmt.Sprintf("%d.%d", last.CreatedAt, last.Id)
+	}
+	return res, s.loadItems(ctx, res.Orders...)
+}
+
+func (s *Service) loadItems(ctx context.Context, orders ...*shopdb.Order) error {
+	items, err := s.db.Order.LoadOrderItemByOrderId(ctx, orders, func(q *db.OrderItemQuery) { q.Order(orderitem.ById()) })
+	for _, o := range orders {
+		o.Items = items[o.Id]
+	}
+	return err
 }
 
 // OrderDetail returns an order with everything around it. The caller clears
@@ -281,16 +431,26 @@ func (s *Service) OrderDetail(ctx context.Context, orderNo string) (*shopv1.Orde
 	if err != nil {
 		return nil, err
 	}
-	if o.Items, err = s.db.OrderItem.Query().Where(orderitem.OrderIdEQ(o.Id)).Order(orderitem.ById()).All(ctx); err != nil {
+	if err := s.loadItems(ctx, o); err != nil {
 		return nil, err
 	}
-	u, err := s.db.User.Get(ctx, o.UserId)
-	if err != nil {
+	detail := &shopv1.OrderDetail{Order: o}
+	if detail.User, err = s.db.User.Get(ctx, o.UserId); err != nil {
 		return nil, err
 	}
-	payments, err := s.db.Payment.Query().Where(payment.OrderIdEQ(o.Id)).Order(payment.ById()).All(ctx)
-	if err != nil {
+	if detail.Payments, err = s.db.Payment.Query().Where(payment.OrderIdEQ(o.Id)).Order(payment.ById()).All(ctx); err != nil {
 		return nil, err
 	}
-	return &shopv1.OrderDetail{Order: o, User: u, Payments: payments}, nil
+	detail.Shipment, err = s.db.Shipment.Query().Where(shipment.OrderIdEQ(o.Id)).Only(ctx)
+	if err != nil && !protent.IsNotFound(err) {
+		return nil, err
+	}
+	if detail.Refunds, err = s.db.Refund.Query().Where(refund.OrderIdEQ(o.Id)).Order(refund.ById()).All(ctx); err != nil {
+		return nil, err
+	}
+	lines, err := s.db.Refund.LoadRefundItemByRefundId(ctx, detail.Refunds, func(q *db.RefundItemQuery) { q.Order(refunditem.ById()) })
+	for _, r := range detail.Refunds {
+		r.Items = lines[r.Id]
+	}
+	return detail, err
 }

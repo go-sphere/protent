@@ -476,6 +476,19 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
+var refCartItemBySkuId = runtime.Reference{Table: "cart_items", Key: "id", Column: "sku_id", RefTable: Table, RefKey: FieldId}
+
+// HasCartItemBySkuId matches the rows that the sku_id of a CartItem points to.
+func HasCartItemBySkuId() predicate.Sku {
+	return runtime.HasReferencing[predicate.CartItem](refCartItemBySkuId)
+}
+
+// HasCartItemBySkuIdWith matches the rows that the sku_id of a CartItem matching
+// all predicates points to.
+func HasCartItemBySkuIdWith(ps ...predicate.CartItem) predicate.Sku {
+	return runtime.HasReferencing(refCartItemBySkuId, ps...)
+}
+
 var refOrderItemBySkuId = runtime.Reference{Table: "order_items", Key: "id", Column: "sku_id", RefTable: Table, RefKey: FieldId}
 
 // HasOrderItemBySkuId matches the rows that the sku_id of a OrderItem points to.

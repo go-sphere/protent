@@ -89,6 +89,10 @@ var orderTable = runtime.NewTable(order.Table, func(m *shopdb.Order) *int64 { re
 		OnCreate: func(m *shopdb.Order, now time.Time) { m.UpdatedAt = now.UnixMilli() },
 		OnUpdate: func(m *shopdb.Order, now time.Time) { m.UpdatedAt = now.UnixMilli() },
 	},
+	&runtime.Column[shopdb.Order]{
+		Name:  order.FieldRefundedAmount,
+		Codec: runtime.Scalar(func(m *shopdb.Order) *int64 { return &m.RefundedAmount }),
+	},
 )
 
 type (
@@ -160,6 +164,36 @@ func (c *OrderClient) LoadUserId(ctx context.Context, ms ...*shopdb.Order) (map[
 // nothing, has no entry.
 func (c *OrderClient) LoadCouponId(ctx context.Context, ms ...*shopdb.Order) (map[int64]*shopdb.Coupon, error) {
 	return couponClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Order) *int64 { return m.CouponId })...)
+}
+
+// LoadIdempotencyKeyByOrderId returns the IdempotencyKey rows whose order_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderClient) LoadIdempotencyKeyByOrderId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *IdempotencyKeyQuery)) (map[int64][]*shopdb.IdempotencyKey, error) {
+	return runtime.LoadReferencing(ctx, idempotencyKeyClientOf(c.drv).idempotencyKeyClient, "order_id",
+		func(m *shopdb.IdempotencyKey) *int64 { return &m.OrderId },
+		runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.Id }), opts)
+}
+
+// LoadShipmentByOrderId returns the Shipment rows whose order_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderClient) LoadShipmentByOrderId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *ShipmentQuery)) (map[int64][]*shopdb.Shipment, error) {
+	return runtime.LoadReferencing(ctx, shipmentClientOf(c.drv).shipmentClient, "order_id",
+		func(m *shopdb.Shipment) *int64 { return &m.OrderId },
+		runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.Id }), opts)
+}
+
+// LoadRefundByOrderId returns the Refund rows whose order_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderClient) LoadRefundByOrderId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *RefundQuery)) (map[int64][]*shopdb.Refund, error) {
+	return runtime.LoadReferencing(ctx, refundClientOf(c.drv).refundClient, "order_id",
+		func(m *shopdb.Refund) *int64 { return &m.OrderId },
+		runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.Id }), opts)
 }
 
 // LoadOrderItemByOrderId returns the OrderItem rows whose order_id points to one of the
@@ -411,6 +445,12 @@ func (s orderSetters[B]) SetUpdatedAt(v int64) B {
 	return s.b
 }
 
+// SetRefundedAmount sets refunded_amount.
+func (s orderSetters[B]) SetRefundedAmount(v int64) B {
+	s.mu.Set(order.FieldRefundedAmount, func(m *shopdb.Order) { m.RefundedAmount = v })
+	return s.b
+}
+
 // orderAdders holds the increments of the builders that update rows.
 type orderAdders[B any] struct {
 	mu *runtime.Mutation[shopdb.Order]
@@ -438,5 +478,11 @@ func (s orderAdders[B]) AddTotalAmount(v int64) B {
 // AddCouponId adds v to coupon_id. NULL counts as 0.
 func (s orderAdders[B]) AddCouponId(v int64) B {
 	s.mu.AddInt(order.FieldCouponId, v)
+	return s.b
+}
+
+// AddRefundedAmount adds v to refunded_amount. NULL counts as 0.
+func (s orderAdders[B]) AddRefundedAmount(v int64) B {
+	s.mu.AddInt(order.FieldRefundedAmount, v)
 	return s.b
 }

@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/examples/shop/internal/db"
@@ -29,6 +30,10 @@ var (
 	ErrOutOfStock       = errors.New("not enough stock")
 	ErrCouponInvalid    = errors.New("the coupon cannot be used")
 	ErrOrderNotPending  = errors.New("the order is not pending")
+	ErrOrderStatus      = errors.New("the order does not have the status for this")
+	ErrRefund           = errors.New("the items cannot be refunded, or the refund was reviewed already")
+	ErrKeyReused        = errors.New("the idempotency key belongs to another request")
+	ErrPageToken        = errors.New("the page token is not valid")
 	ErrScore            = errors.New("the score is not from 1 to 5")
 	ErrNotBought        = errors.New("the user did not buy this item")
 	ErrChangedElsewhere = errors.New("the row was changed in the meantime")
@@ -42,9 +47,9 @@ type Service struct {
 // New returns a shop on the given client.
 func New(client *db.Client) *Service { return &Service{db: client} }
 
-// Open connects to the database and brings its tables up to date. The driver
-// is "sqlite" or "mysql", which must be imported by the caller.
-func Open(ctx context.Context, driver, dsn string) (*db.Client, error) {
+// Connect returns a client of the database. The driver is "sqlite" or "mysql", which
+// must be imported by the caller. Every statement passes through the interceptors.
+func Connect(driver, dsn string, interceptors ...protent.Interceptor) (*db.Client, error) {
 	pool, err := stdsql.Open(driver, dsn)
 	if err != nil {
 		return nil, err
@@ -53,7 +58,19 @@ func Open(ctx context.Context, driver, dsn string) (*db.Client, error) {
 	if driver == "sqlite" {
 		name = dialect.SQLite
 	}
-	client := db.NewClient(sql.OpenDB(name, pool))
+	var drv dialect.Driver = sql.OpenDB(name, pool)
+	for _, fn := range interceptors {
+		drv = protent.WrapDriver(drv, fn)
+	}
+	return db.NewClient(drv), nil
+}
+
+// Open is Connect, and brings the tables up to date.
+func Open(ctx context.Context, driver, dsn string, interceptors ...protent.Interceptor) (*db.Client, error) {
+	client, err := Connect(driver, dsn, interceptors...)
+	if err != nil {
+		return nil, err
+	}
 	if err := client.Migrate(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("migrate: %w", err), client.Close())
 	}

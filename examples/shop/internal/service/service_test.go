@@ -15,13 +15,11 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	_ "modernc.org/sqlite"
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect/sql"
@@ -31,31 +29,10 @@ import (
 	"github.com/go-sphere/protent/examples/shop/internal/db/auditlog"
 	"github.com/go-sphere/protent/examples/shop/internal/db/orderitem"
 	"github.com/go-sphere/protent/examples/shop/internal/db/sku"
+	"github.com/go-sphere/protent/examples/shop/internal/dbtest"
 	"github.com/go-sphere/protent/examples/shop/internal/service"
 	protentpb "github.com/go-sphere/protent/sphere/protent"
 )
-
-var databases atomic.Int64
-
-// open returns a client on an empty database: SQLite, or the server in
-// PROTENT_TEST_MYSQL, such as "root:protent@tcp(127.0.0.1:3306)/".
-func open(t *testing.T) *db.Client {
-	t.Helper()
-	driver, dsn := "sqlite", "file:"+t.TempDir()+"/shop.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
-	if server := os.Getenv("PROTENT_TEST_MYSQL"); server != "" {
-		pool := must[*stdsql.DB](t)(stdsql.Open("mysql", server))
-		name := fmt.Sprintf("protent_shop_%d_%d", os.Getpid(), databases.Add(1))
-		must[stdsql.Result](t)(pool.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4"))
-		t.Cleanup(func() {
-			must[stdsql.Result](t)(pool.Exec("DROP DATABASE " + name))
-			_ = pool.Close()
-		})
-		driver, dsn = "mysql", server+name+"?parseTime=true"
-	}
-	client := must[*db.Client](t)(service.Open(t.Context(), driver, dsn))
-	t.Cleanup(func() { _ = client.Close() })
-	return client
-}
 
 func must[T any](t *testing.T) func(T, error) T {
 	return func(v T, err error) T {
@@ -95,7 +72,7 @@ type shop struct {
 func newShop(t *testing.T) *shop {
 	t.Helper()
 	ctx := t.Context()
-	client := open(t)
+	client := dbtest.Open(t)
 	s := &shop{Service: service.New(client), db: client}
 
 	register := func(name string, inviter *shopdb.User) *shopdb.User {
@@ -765,10 +742,10 @@ func TestQueryAsTables(t *testing.T) {
 // TestMigrateAgain: the comments, checks and foreign keys of all tables are in the
 // database as the migration wants them.
 func TestMigrateAgain(t *testing.T) {
-	client := open(t)
+	client := dbtest.Open(t)
 	var script strings.Builder
 	check(t, client.WriteMigration(t.Context(), &script))
-	if strings.Contains(script.String(), "TABLE") {
+	if script.Len() > 0 {
 		t.Errorf("a repeated migration changes\n%s", script.String())
 	}
 	if os.Getenv("PROTENT_TEST_MYSQL") == "" {

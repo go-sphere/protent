@@ -145,6 +145,16 @@ func (c *SkuClient) LoadProductId(ctx context.Context, ms ...*shopdb.Sku) (map[i
 	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Sku) *int64 { return &m.ProductId })...)
 }
 
+// LoadCartItemBySkuId returns the CartItem rows whose sku_id points to one of the
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *SkuClient) LoadCartItemBySkuId(ctx context.Context, ms []*shopdb.Sku, opts ...func(q *CartItemQuery)) (map[int64][]*shopdb.CartItem, error) {
+	return runtime.LoadReferencing(ctx, cartItemClientOf(c.drv).cartItemClient, "sku_id",
+		func(m *shopdb.CartItem) *int64 { return &m.SkuId },
+		runtime.Refs(ms, func(m *shopdb.Sku) *int64 { return &m.Id }), opts)
+}
+
 // LoadOrderItemBySkuId returns the OrderItem rows whose sku_id points to one of the
 // messages, by the primary key of the message. It takes one query for every 10000 of
 // them. The options can filter, sort and select, but not limit: that would count the rows of

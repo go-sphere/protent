@@ -22,16 +22,26 @@ import (
 
 // sold matches the orders that count as sales. A predicate is a function of the
 // selector, so it also works in a query that is built by hand.
-var sold = order.StatusIn(shopdb.OrderStatus_ORDER_STATUS_PAID, shopdb.OrderStatus_ORDER_STATUS_COMPLETED)
+var sold = order.StatusIn(
+	shopdb.OrderStatus_ORDER_STATUS_PAID,
+	shopdb.OrderStatus_ORDER_STATUS_SHIPPED,
+	shopdb.OrderStatus_ORDER_STATUS_COMPLETED,
+	shopdb.OrderStatus_ORDER_STATUS_REFUNDED, // with nothing left: see quantity
+)
 
 // belowQuota compares two columns of the same row.
 func belowQuota(s *sql.Selector) {
 	s.Where(sql.ColumnsLT(s.C(coupon.FieldClaimed), s.C(coupon.FieldQuota)))
 }
 
+// quantity is what the user kept of an order item.
+func quantity(item *sql.SelectTable) string {
+	return "(" + item.C(orderitem.FieldQuantity) + " - " + item.C(orderitem.FieldRefunded) + ")"
+}
+
 // amount is the price of an order item times its quantity.
 func amount(item *sql.SelectTable) string {
-	return "SUM(" + item.C(orderitem.FieldPrice) + " * " + item.C(orderitem.FieldQuantity) + ")"
+	return "SUM(" + item.C(orderitem.FieldPrice) + " * " + quantity(item) + ")"
 }
 
 // SalesByCategory joins four tables. Products without a category count as
@@ -43,7 +53,7 @@ func (s *Service) SalesByCategory(ctx context.Context, from, to time.Time) ([]*s
 		sql.As("COALESCE("+c.C(category.FieldId)+", 0)", "category_id"),
 		sql.As("COALESCE("+c.C(category.FieldName)+", '')", "category_name"),
 		sql.As(sql.Count(sql.Distinct(o.C(order.FieldId))), "orders"),
-		sql.As(sql.Sum(i.C(orderitem.FieldQuantity)), "quantity"),
+		sql.As("SUM("+quantity(i)+")", "quantity"),
 		sql.As(amount(i), "amount"),
 	).
 		From(o).
@@ -60,7 +70,7 @@ func (s *Service) SalesByCategory(ctx context.Context, from, to time.Time) ([]*s
 // in the list as well, unless minOrders leaves them out.
 func (s *Service) TopCustomers(ctx context.Context, minOrders, limit int) ([]*shopv1.CustomerRank, error) {
 	u, o := sql.Table(user.Table).As("u"), sql.Table(order.Table).As("o")
-	paid := "COALESCE(" + sql.Sum(o.C(order.FieldTotalAmount)) + ", 0)"
+	paid := "COALESCE(SUM(" + o.C(order.FieldTotalAmount) + " - " + o.C(order.FieldRefundedAmount) + "), 0)"
 	// The condition on the orders belongs to the join: in WHERE it would drop
 	// the users without one.
 	paidOrders := sql.Select().From(o)
@@ -128,7 +138,7 @@ func (s *Service) BestSellers(ctx context.Context, limit int) ([]*shopdb.Product
 		Limit(limit).
 		Modify(func(s *sql.Selector) {
 			o, i := sql.Table(order.Table).As("o"), sql.Table(orderitem.Table).As("i")
-			totals := sql.Select(i.C(orderitem.FieldProductId), sql.As(sql.Sum(i.C(orderitem.FieldQuantity)), "sold")).
+			totals := sql.Select(i.C(orderitem.FieldProductId), sql.As("SUM("+quantity(i)+")", "sold")).
 				From(o).
 				Join(i).On(i.C(orderitem.FieldOrderId), o.C(order.FieldId)).
 				GroupBy(i.C(orderitem.FieldProductId))
@@ -166,7 +176,7 @@ func (s *Service) RefreshDay(ctx context.Context, day time.Time) error {
 	i, o := sql.Table(orderitem.Table).As("i"), sql.Table(order.Table).As("o")
 	q := sql.Select(
 		i.C(orderitem.FieldProductId),
-		sql.As(sql.Sum(i.C(orderitem.FieldQuantity)), dailysales.FieldQuantity),
+		sql.As("SUM("+quantity(i)+")", dailysales.FieldQuantity),
 		sql.As(amount(i), dailysales.FieldAmount),
 	).
 		From(o).

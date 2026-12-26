@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package shopdb;
+
+import "google/protobuf/timestamp.proto";
+import "shopdb/catalog.proto";
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/examples/shop/api/shopdb";
+
+// CartItem is what a user may buy later. It has no price: that of the order counts.
+message CartItem {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "user_id",
+          "sku_id"
+        ]
+        unique: true
+      },
+      {
+        fields: ["sku_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 user_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    references: "shopdb.User"
+    on_delete: ON_DELETE_CASCADE
+  }];
+  int64 sku_id = 3 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    references: "shopdb.Sku"
+    on_delete: ON_DELETE_CASCADE
+  }];
+  uint32 quantity = 4 [(sphere.protent.column) = {required: true}];
+  google.protobuf.Timestamp updated_at = 5 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE}];
+
+  // The service fills these in. available is false if the SKU cannot be bought now.
+  Sku sku = 20 [(sphere.protent.column) = {ignore: true}];
+  Product product = 21 [(sphere.protent.column) = {ignore: true}];
+  bool available = 22 [(sphere.protent.column) = {ignore: true}];
+}

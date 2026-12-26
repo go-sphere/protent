@@ -50,6 +50,14 @@ var addressColumns = []*schema.Column{
 	{Name: "is_default", Type: field.TypeBool, Default: false},
 }
 
+var cartItemColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "user_id", Type: field.TypeInt64, Default: 0},
+	{Name: "sku_id", Type: field.TypeInt64, Default: 0},
+	{Name: "quantity", Type: field.TypeUint32, Default: 0},
+	{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+}
+
 var categoryColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
 	{Name: "parent_id", Type: field.TypeInt64, Default: 0},
@@ -118,6 +126,60 @@ var reviewColumns = []*schema.Column{
 	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 }
 
+var eventColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "payload", Type: field.TypeJSON, Nullable: true, Comment: "payload is a message of shop.v1. Its type is part of the JSON in the column."},
+	{Name: "status", Type: field.TypeString, Default: "pending"},
+	{Name: "attempts", Type: field.TypeUint32, Default: 0},
+	{Name: "available_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true, Comment: "available_at is when a worker may take the event, again if the one before it did not finish."},
+	{Name: "lease", Type: field.TypeString, Size: 32, Default: "", Comment: "lease is the key of the worker that has the event."},
+	{Name: "last_error", Type: field.TypeString, Size: 2147483647, Default: ""},
+	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+}
+
+var notificationColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "user_id", Type: field.TypeInt64, Default: 0},
+	{Name: "event_id", Type: field.TypeInt64, Unique: true, Default: 0, Comment: "event_id is unique, so an event that is delivered twice notifies once."},
+	{Name: "text", Type: field.TypeString, Default: ""},
+	{Name: "read_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+}
+
+var idempotencyKeyColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeString, Size: 100, Comment: "id is the user and the key the client chose."},
+	{Name: "request_hash", Type: field.TypeBytes, Size: 32, Default: ""},
+	{Name: "order_id", Type: field.TypeInt64, Default: 0},
+	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+}
+
+var shipmentColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "order_id", Type: field.TypeInt64, Unique: true, Default: 0},
+	{Name: "carrier", Type: field.TypeString, Size: 32, Default: ""},
+	{Name: "tracking_no", Type: field.TypeString, Size: 64, Default: ""},
+	{Name: "delivered_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+}
+
+var refundColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "order_id", Type: field.TypeInt64, Default: 0},
+	{Name: "status", Type: field.TypeString, Default: "requested"},
+	{Name: "amount", Type: field.TypeInt64, Default: 0},
+	{Name: "reason", Type: field.TypeString, Size: 500, Default: ""},
+	{Name: "reviewer_id", Type: field.TypeInt64, Nullable: true},
+	{Name: "reviewed_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+}
+
+var refundItemColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "refund_id", Type: field.TypeInt64, Default: 0},
+	{Name: "order_item_id", Type: field.TypeInt64, Default: 0},
+	{Name: "quantity", Type: field.TypeUint32, Default: 0},
+}
+
 var orderColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
 	{Name: "order_no", Type: field.TypeString, Unique: true, Size: 40, Default: ""},
@@ -133,6 +195,7 @@ var orderColumns = []*schema.Column{
 	{Name: "closed_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "created_at", Type: field.TypeInt64, Default: 0},
 	{Name: "updated_at", Type: field.TypeInt64, Default: 0},
+	{Name: "refunded_amount", Type: field.TypeInt64, Default: 0},
 }
 
 var orderItemColumns = []*schema.Column{
@@ -144,6 +207,7 @@ var orderItemColumns = []*schema.Column{
 	{Name: "specs", Type: field.TypeJSON, Default: "{}"},
 	{Name: "price", Type: field.TypeInt64, Default: 0},
 	{Name: "quantity", Type: field.TypeUint32, Default: 0},
+	{Name: "refunded", Type: field.TypeUint32, Default: 0, Comment: "refunded is how many of quantity the user got the money back for."},
 }
 
 var paymentColumns = []*schema.Column{
@@ -237,6 +301,16 @@ var Tables = withForeignKeys([]*schema.Table{
 		},
 	},
 	{
+		Name:       "cart_items",
+		Columns:    cartItemColumns,
+		PrimaryKey: cartItemColumns[:1],
+		Comment:    "CartItem is what a user may buy later. It has no price: that of the order counts.",
+		Indexes: []*schema.Index{
+			{Name: "cartitem_user_id_sku_id", Unique: true, Columns: []*schema.Column{cartItemColumns[1], cartItemColumns[2]}},
+			{Name: "cartitem_sku_id", Columns: []*schema.Column{cartItemColumns[2]}},
+		},
+	},
+	{
 		Name:       "categories",
 		Columns:    categoryColumns,
 		PrimaryKey: categoryColumns[:1],
@@ -291,6 +365,65 @@ var Tables = withForeignKeys([]*schema.Table{
 		},
 	},
 	{
+		Name:       "events",
+		Columns:    eventColumns,
+		PrimaryKey: eventColumns[:1],
+		Comment:    "Event is written in the transaction of the change it tells of, so neither exists without the other. A worker delivers it afterwards, at least once.",
+		Indexes: []*schema.Index{
+			{Name: "event_status_available_at", Columns: []*schema.Column{eventColumns[2], eventColumns[4]}},
+		},
+	},
+	{
+		Name:       "notifications",
+		Columns:    notificationColumns,
+		PrimaryKey: notificationColumns[:1],
+		Indexes: []*schema.Index{
+			{Name: "notification_user_id_id", Columns: []*schema.Column{notificationColumns[1], notificationColumns[0]}},
+		},
+	},
+	{
+		Name:       "idempotency_keys",
+		Columns:    idempotencyKeyColumns,
+		PrimaryKey: idempotencyKeyColumns[:1],
+		Comment:    "IdempotencyKey remembers the order of a request that a client may repeat.",
+		Indexes: []*schema.Index{
+			{Name: "idempotencykey_created_at", Columns: []*schema.Column{idempotencyKeyColumns[3]}},
+		},
+	},
+	{
+		Name:       "shipments",
+		Columns:    shipmentColumns,
+		PrimaryKey: shipmentColumns[:1],
+		Comment:    "Shipment is the parcel of an order.",
+		Indexes: []*schema.Index{
+			{Name: "shipment_carrier_tracking_no", Unique: true, Columns: []*schema.Column{shipmentColumns[2], shipmentColumns[3]}},
+			{Name: "shipment_delivered_at_created_at", Columns: []*schema.Column{shipmentColumns[4], shipmentColumns[5]}},
+		},
+	},
+	{
+		Name:       "refunds",
+		Columns:    refundColumns,
+		PrimaryKey: refundColumns[:1],
+		Comment:    "Refund returns the money for a part of an order. An order has one open refund at most.",
+		Indexes: []*schema.Index{
+			{Name: "refund_order_id", Columns: []*schema.Column{refundColumns[1]}},
+			{Name: "refund_status_created_at", Columns: []*schema.Column{refundColumns[2], refundColumns[7]}},
+			{Name: "refund_reviewer_id", Columns: []*schema.Column{refundColumns[5]}},
+		},
+		Annotation: &entsql.Annotation{Checks: map[string]string{
+			"refunds_amount_32e629f9": "amount >= 0",
+		}},
+	},
+	{
+		Name:       "refund_items",
+		Columns:    refundItemColumns,
+		PrimaryKey: refundItemColumns[:1],
+		Indexes: []*schema.Index{
+			{Name: "refunditem_refund_id_order_item_id", Unique: true, Columns: []*schema.Column{refundItemColumns[1], refundItemColumns[2]}},
+			{Name: "refunditem_order_item_id", Columns: []*schema.Column{refundItemColumns[2]}},
+		},
+	},
+	{
 		Name:       "orders",
 		Columns:    orderColumns,
 		PrimaryKey: orderColumns[:1],
@@ -308,6 +441,9 @@ var Tables = withForeignKeys([]*schema.Table{
 			{Name: "orderitem_order_id_sku_id", Unique: true, Columns: []*schema.Column{orderItemColumns[1], orderItemColumns[3]}},
 			{Name: "orderitem_product_id", Columns: []*schema.Column{orderItemColumns[2]}},
 		},
+		Annotation: &entsql.Annotation{Checks: map[string]string{
+			"order_items_refunded_a88ceaf3": "refunded <= quantity",
+		}},
 	},
 	{
 		Name:       "payments",
@@ -374,6 +510,24 @@ func withForeignKeys(tables []*schema.Table) []*schema.Table {
 	}
 	byName["user_sessions"].ForeignKeys = []*schema.ForeignKey{
 		{Symbol: "user_sessions_user_id_fkey", Columns: []*schema.Column{sessionColumns[1]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.Cascade},
+	}
+	byName["cart_items"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "cart_items_user_id_fkey", Columns: []*schema.Column{cartItemColumns[1]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.Cascade},
+		{Symbol: "cart_items_sku_id_fkey", Columns: []*schema.Column{cartItemColumns[2]}, RefTable: byName["skus"], RefColumns: skuColumns[:1], OnDelete: schema.Cascade},
+	}
+	byName["notifications"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "notifications_user_id_fkey", Columns: []*schema.Column{notificationColumns[1]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.Cascade},
+	}
+	byName["shipments"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "shipments_order_id_fkey", Columns: []*schema.Column{shipmentColumns[1]}, RefTable: byName["orders"], RefColumns: orderColumns[:1], OnDelete: schema.Restrict},
+	}
+	byName["refunds"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "refunds_order_id_fkey", Columns: []*schema.Column{refundColumns[1]}, RefTable: byName["orders"], RefColumns: orderColumns[:1], OnDelete: schema.Restrict},
+		{Symbol: "refunds_reviewer_id_fkey", Columns: []*schema.Column{refundColumns[5]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.SetNull},
+	}
+	byName["refund_items"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "refund_items_refund_id_fkey", Columns: []*schema.Column{refundItemColumns[1]}, RefTable: byName["refunds"], RefColumns: refundColumns[:1], OnDelete: schema.Cascade},
+		{Symbol: "refund_items_order_item_id_fkey", Columns: []*schema.Column{refundItemColumns[2]}, RefTable: byName["order_items"], RefColumns: orderItemColumns[:1], OnDelete: schema.Restrict},
 	}
 	byName["orders"].ForeignKeys = []*schema.ForeignKey{
 		{Symbol: "orders_user_id_fkey", Columns: []*schema.Column{orderColumns[2]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.Restrict},

@@ -7,7 +7,10 @@ package shop.v1;
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "shopdb/account.proto";
+import "shopdb/cart.proto";
 import "shopdb/catalog.proto";
+import "shopdb/event.proto";
+import "shopdb/fulfilment.proto";
 import "shopdb/order.proto";
 
 option go_package = "github.com/go-sphere/protent/examples/shop/api/shop/v1;shopv1";
@@ -46,9 +49,98 @@ message PlaceOrderRequest {
 
   int64 user_id = 1;
   int64 address_id = 2;
+  // lines is empty for an order of what is in the cart.
   repeated Line lines = 3;
   string coupon_code = 4;
   string remark = 5;
+  // idempotency_key makes a repeated request return the order of the first one.
+  string idempotency_key = 6;
+}
+
+message SetCartItemRequest {
+  int64 sku_id = 1;
+  // quantity of 0 removes the item.
+  uint32 quantity = 2;
+}
+
+message Cart {
+  repeated shopdb.CartItem items = 1;
+  // amount is the price of what is available.
+  int64 amount = 2;
+}
+
+message ListOrdersRequest {
+  int64 user_id = 1;
+  shopdb.OrderStatus status = 2;
+  int32 page_size = 3;
+  // page_token is that of the response before. Without it, the list starts at the
+  // newest order.
+  string page_token = 4;
+}
+
+message ListOrdersResponse {
+  repeated shopdb.Order orders = 1;
+  string next_page_token = 2;
+}
+
+message ShipRequest {
+  string order_no = 1;
+  string carrier = 2;
+  string tracking_no = 3;
+}
+
+message RefundRequest {
+  message Line {
+    int64 order_item_id = 1;
+    uint32 quantity = 2;
+  }
+
+  int64 user_id = 1;
+  string order_no = 2;
+  repeated Line lines = 3;
+  string reason = 4;
+}
+
+message PaymentNotice {
+  string order_no = 1;
+  shopdb.Payment payment = 2;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message LoginResponse {
+  string token = 1;
+  shopdb.Session session = 2;
+}
+
+message Notifications {
+  repeated shopdb.Notification notifications = 1;
+}
+
+message MarkReadRequest {
+  repeated int64 ids = 1;
+}
+
+message SalesReport {
+  repeated CategorySales categories = 1;
+}
+
+// OrderEvent is the payload of an event: the order has a new status.
+message OrderEvent {
+  int64 user_id = 1;
+  string order_no = 2;
+  shopdb.OrderStatus status = 3;
+}
+
+// RefundEvent is the payload of an event: a refund was approved or rejected.
+message RefundEvent {
+  int64 user_id = 1;
+  string order_no = 2;
+  shopdb.RefundStatus status = 3;
+  int64 amount = 4;
 }
 
 // OrderDetail is what the staff sees.
@@ -56,6 +148,8 @@ message OrderDetail {
   shopdb.Order order = 1;
   shopdb.User user = 2;
   repeated shopdb.Payment payments = 3;
+  shopdb.Shipment shipment = 4;
+  repeated shopdb.Refund refunds = 5;
 }
 
 message CategorySales {

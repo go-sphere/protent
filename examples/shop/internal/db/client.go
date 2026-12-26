@@ -33,49 +33,63 @@ type Client struct {
 	*clientConn
 	drv dialect.Driver
 
-	User       *UserClient
-	Session    *SessionClient
-	Address    *AddressClient
-	Category   *CategoryClient
-	Tag        *TagClient
-	Product    *ProductClient
-	ProductTag *ProductTagClient
-	Sku        *SkuClient
-	Review     *ReviewClient
-	Order      *OrderClient
-	OrderItem  *OrderItemClient
-	Payment    *PaymentClient
-	Coupon     *CouponClient
-	UserCoupon *UserCouponClient
-	StockLog   *StockLogClient
-	Setting    *SettingClient
-	DailySales *DailySalesClient
-	AuditLog   *AuditLogClient
+	User           *UserClient
+	Session        *SessionClient
+	Address        *AddressClient
+	CartItem       *CartItemClient
+	Category       *CategoryClient
+	Tag            *TagClient
+	Product        *ProductClient
+	ProductTag     *ProductTagClient
+	Sku            *SkuClient
+	Review         *ReviewClient
+	Event          *EventClient
+	Notification   *NotificationClient
+	IdempotencyKey *IdempotencyKeyClient
+	Shipment       *ShipmentClient
+	Refund         *RefundClient
+	RefundItem     *RefundItemClient
+	Order          *OrderClient
+	OrderItem      *OrderItemClient
+	Payment        *PaymentClient
+	Coupon         *CouponClient
+	UserCoupon     *UserCouponClient
+	StockLog       *StockLogClient
+	Setting        *SettingClient
+	DailySales     *DailySalesClient
+	AuditLog       *AuditLogClient
 }
 
 // NewClient returns a client that runs on drv.
 func NewClient(drv dialect.Driver) *Client {
 	return &Client{
-		clientConn: runtime.NewConn(drv),
-		drv:        drv,
-		User:       userClientOf(drv),
-		Session:    sessionClientOf(drv),
-		Address:    addressClientOf(drv),
-		Category:   categoryClientOf(drv),
-		Tag:        tagClientOf(drv),
-		Product:    productClientOf(drv),
-		ProductTag: productTagClientOf(drv),
-		Sku:        skuClientOf(drv),
-		Review:     reviewClientOf(drv),
-		Order:      orderClientOf(drv),
-		OrderItem:  orderItemClientOf(drv),
-		Payment:    paymentClientOf(drv),
-		Coupon:     couponClientOf(drv),
-		UserCoupon: userCouponClientOf(drv),
-		StockLog:   stockLogClientOf(drv),
-		Setting:    settingClientOf(drv),
-		DailySales: dailySalesClientOf(drv),
-		AuditLog:   auditLogClientOf(drv),
+		clientConn:     runtime.NewConn(drv),
+		drv:            drv,
+		User:           userClientOf(drv),
+		Session:        sessionClientOf(drv),
+		Address:        addressClientOf(drv),
+		CartItem:       cartItemClientOf(drv),
+		Category:       categoryClientOf(drv),
+		Tag:            tagClientOf(drv),
+		Product:        productClientOf(drv),
+		ProductTag:     productTagClientOf(drv),
+		Sku:            skuClientOf(drv),
+		Review:         reviewClientOf(drv),
+		Event:          eventClientOf(drv),
+		Notification:   notificationClientOf(drv),
+		IdempotencyKey: idempotencyKeyClientOf(drv),
+		Shipment:       shipmentClientOf(drv),
+		Refund:         refundClientOf(drv),
+		RefundItem:     refundItemClientOf(drv),
+		Order:          orderClientOf(drv),
+		OrderItem:      orderItemClientOf(drv),
+		Payment:        paymentClientOf(drv),
+		Coupon:         couponClientOf(drv),
+		UserCoupon:     userCouponClientOf(drv),
+		StockLog:       stockLogClientOf(drv),
+		Setting:        settingClientOf(drv),
+		DailySales:     dailySalesClientOf(drv),
+		AuditLog:       auditLogClientOf(drv),
 	}
 }
 
