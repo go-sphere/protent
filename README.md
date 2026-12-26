@@ -338,6 +338,19 @@ To change a column, SQLite writes the table again. What only the database has st
 columns whose field was removed, indexes, triggers, views, and the highest ID, so that no
 ID of a deleted row is used twice.
 
+`Migrate` fails, and changes nothing, if a column gets a type that its values do not fit.
+An enum that gets `enum_string` is such a case, because the column has numbers. Convert
+them before the new version starts, on SQLite with the `UPDATE` alone:
+
+```sql
+-- MySQL, MariaDB
+ALTER TABLE orders MODIFY status varchar(255) NOT NULL DEFAULT '';
+-- PostgreSQL
+ALTER TABLE orders ALTER status DROP DEFAULT, ALTER status TYPE varchar;
+-- all
+UPDATE orders SET status = CASE status WHEN '1' THEN 'pending' WHEN '2' THEN 'paid' ELSE '' END;
+```
+
 `Migrate` also takes over a database that ent created. Rows keep their values,
 with these changes:
 

@@ -51,13 +51,13 @@ var sampleColumns = []*schema.Column{
 	{Name: "flag", Type: field.TypeBool, Default: false},
 	{Name: "blob", Type: field.TypeBytes, Size: 100000, Default: ""},
 	{Name: "kind", Type: field.TypeInt32, Default: 0},
-	{Name: "status", Type: field.TypeString, Default: ""},
+	{Name: "status", Type: field.TypeString, Default: "", Enums: []string{"", "paid", "closed"}},
 	{Name: "opt_str", Type: field.TypeString, Nullable: true},
 	{Name: "opt_i64", Type: field.TypeInt64, Nullable: true},
 	{Name: "opt_flag", Type: field.TypeBool, Nullable: true},
 	{Name: "opt_blob", Type: field.TypeBytes, Nullable: true},
 	{Name: "opt_kind", Type: field.TypeInt32, Nullable: true},
-	{Name: "opt_status", Type: field.TypeString, Nullable: true},
+	{Name: "opt_status", Type: field.TypeString, Nullable: true, Enums: []string{"", "paid", "closed"}},
 	{Name: "at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "profile", Type: field.TypeJSON, Nullable: true},
 	{Name: "extra", Type: field.TypeJSON, Nullable: true},
@@ -102,7 +102,7 @@ var ctxColumns = []*schema.Column{
 var alertColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
 	{Name: "title", Type: field.TypeString, Default: ""},
-	{Name: "level", Type: field.TypeString, Default: "none"},
+	{Name: "level", Type: field.TypeString, Default: "none", Enums: []string{"none", "high"}},
 }
 
 var bookingColumns = []*schema.Column{
@@ -110,7 +110,7 @@ var bookingColumns = []*schema.Column{
 	{Name: "amount", Type: field.TypeString, SchemaType: map[string]string{"mysql": "decimal(10,2)", "postgres": "numeric(10,2)"}, Default: ""},
 	{Name: "note", Type: field.TypeString, SchemaType: map[string]string{"mysql": "mediumtext"}, Default: "none"},
 	{Name: "size", Type: field.TypeString, SchemaType: map[string]string{"mysql": "enum('s','l')"}, Default: "s"},
-	{Name: "status", Type: field.TypeString, SchemaType: map[string]string{"mysql": "ENUM('paid','closed')"}, Default: "closed"},
+	{Name: "status", Type: field.TypeString, SchemaType: map[string]string{"mysql": "ENUM('paid','closed')"}, Default: "closed", Enums: []string{"", "paid", "closed"}},
 	{Name: "paid", Type: field.TypeBool, SchemaType: map[string]string{"mysql": "tinyint"}, Default: false},
 	{Name: "hash", Type: field.TypeBytes, SchemaType: map[string]string{"mysql": "binary(4)"}, Default: ""},
 	{Name: "country", Type: field.TypeString, SchemaType: map[string]string{"mysql": "char(2)"}, Default: ""},
@@ -126,7 +126,7 @@ var sMSOutboxColumns = []*schema.Column{
 	{Name: "sms_id", Type: field.TypeUint32, Increment: true},
 	{Name: "phone_number", Type: field.TypeString, Size: 20, Default: ""},
 	{Name: "channel", Type: field.TypeInt32, Default: 1},
-	{Name: "status", Type: field.TypeString, Default: "paid"},
+	{Name: "status", Type: field.TypeString, Default: "paid", Enums: []string{"", "paid", "closed"}},
 	{Name: "price", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,2)", "postgres": "numeric(10,2)"}, Default: 1.5},
 	{Name: "retries", Type: field.TypeInt64, Nullable: true, Default: 3},
 	{Name: "quota", Type: field.TypeUint64, Default: uint64(9000000000000000000)},

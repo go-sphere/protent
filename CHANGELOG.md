@@ -46,6 +46,9 @@
   with their values, whenever it had to rebuild the table for another change. It also dropped
   the triggers of the table, forgot the highest ID, so that the one of a deleted row could be
   used again, and failed if a view mentioned the table. All of these stay now.
+- `Migrate` fails if a column has numbers and its enum is now stored as `enum_string`, or, on
+  SQLite, if it has text and is now a number. It succeeded before, and then no row could be
+  read. The README has the statements that convert an enum. This needs newly generated code.
 - Indexes have `desc`, `prefix` and `where`, tables have `checks`, and string columns
   have a `collation`. The README says what each database makes of them.
 - `update_func` names a function that gives a column a new value on every update.

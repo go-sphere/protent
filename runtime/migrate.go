@@ -20,7 +20,9 @@ import (
 // ones that differ. It drops foreign keys that are not in tables, but no table, column
 // or index unless schema.WithDropColumn or schema.WithDropIndex is given.
 //
-// A column that no longer accepts NULL gets its default where it was NULL.
+// A column that no longer accepts NULL gets its default where it was NULL. Migrate fails,
+// and changes nothing, if a column gets a type that its values do not fit: numbers in an
+// enum that is now stored as strings, for example.
 //
 // SQLite rebuilds a table to change a column, and MySQL does not undo the
 // statements before a failed one: make a backup first. In a transaction, Migrate
@@ -63,7 +65,9 @@ func WriteMigration(ctx context.Context, drv dialect.Driver, w io.Writer, tables
 }
 
 func create(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
-	m, err := schema.NewMigrate(drv, opts...)
+	v := conversions{dialect: drv.Dialect(), tables: tables}
+	hooks := []schema.MigrateOption{schema.WithDiffHook(v.diffHook), schema.WithApplyHook(v.applyHook)}
+	m, err := schema.NewMigrate(drv, append(hooks, opts...)...)
 	if err != nil {
 		return fmt.Errorf("protent: migrate: %w", err)
 	}

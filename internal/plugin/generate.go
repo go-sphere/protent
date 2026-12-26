@@ -584,6 +584,16 @@ func (f *goFile) dbColumn(c *column) string {
 	case !c.Nullable() && !c.IsKey():
 		add("Default", zero)
 	}
+	if c.Kind == kindEnumString {
+		var texts []string
+		if c.Enum.text(0) == "" {
+			texts = append(texts, `""`) // what zero is stored as
+		}
+		for _, v := range c.Enum.Values {
+			texts = append(texts, strconv.Quote(v.Text))
+		}
+		add("Enums", "[]string{"+strings.Join(texts, ", ")+"}")
+	}
 	if c.Comment != "" {
 		add("Comment", strconv.Quote(c.Comment))
 	}
