@@ -2,8 +2,10 @@ Fixes to ent that sync-ent.sh applies to the copy. Remove one once ent has it.
 
 - A predicate of a cloned selector lost its comparison operator, its ESCAPE, its
   parentheses or its dialect: the closure used the predicate it was cloned from.
+  https://github.com/ent/ent/pull/4560
 - Wrap and UpdateBuilder.Query dropped the errors of what they wrote, so a
   statement ran without the part that had failed.
+  https://github.com/ent/ent/pull/4561
 
 --- a/dialect/sql/builder.go
 +++ b/dialect/sql/builder.go
