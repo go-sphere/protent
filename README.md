@@ -10,8 +10,8 @@ it does not depend on ent. The API is close to ent's, and predicates written for
 its `sql.Selector` work once `entgo.io/ent` in their imports is changed to
 `github.com/go-sphere/protent/ent`.
 
-> **Status:** the options, the generator and the runtime work. Nothing is
-> released, and the options are not on buf.build yet.
+> **Status:** v0. A minor version may change the API; `CHANGELOG.md` says how to
+> adapt. Databases of an earlier release are migrated, which the tests check.
 
 ```proto
 message Admin {
@@ -69,9 +69,14 @@ go get -tool github.com/go-sphere/protent/cmd/protoc-gen-protent
 go get -tool google.golang.org/protobuf/cmd/protoc-gen-go
 ```
 
-This keeps the generator at the version of the runtime, which it must fit. Until
-the options are on buf.build, copy `proto/sphere` into the protos of the project,
-for `import "sphere/protent/protent.proto"`.
+This keeps the generator at the version of the runtime, which it must fit. For
+`import "sphere/protent/protent.proto"`, add the options to `buf.yaml` and run
+`buf dep update`:
+
+```yaml
+deps:
+  - buf.build/go-sphere/protent
+```
 
 ```yaml
 # buf.gen.yaml
@@ -311,6 +316,12 @@ the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
 `ent/` out. After `make sync-ent`, run `make check` and `make test-databases`.
 `make check` also fails if `ent/` was edited by hand: a fix goes into
 `scripts/ent.patch`, and out of it once ent has it.
+
+`TestUpgrade` migrates the databases of earlier releases, which are in
+`internal/example/testdata/schema`. Before a release, set `Version` in
+`internal/plugin/config.go`, run `make generate`, and add its database there with
+`PROTENT_SAVE_SCHEMA=vX.Y.Z make test test-databases`. Never change those of a
+release.
 
 To run the tests of the examples on a server of your own, use
 `PROTENT_TEST_MYSQL='user:password@tcp(host:3306)/' go test -count=1 ./...` in their

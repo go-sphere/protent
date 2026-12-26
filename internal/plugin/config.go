@@ -13,7 +13,7 @@ import (
 )
 
 // Version is written to the header of the generated files.
-const Version = "v0.1.0-dev"
+const Version = "v0.1.0"
 
 // Config holds the plugin parameters.
 type Config struct {
