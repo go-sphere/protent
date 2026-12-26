@@ -46,10 +46,15 @@ func TestEnt2Protent(t *testing.T) {
 				t.Fatal(err)
 			}
 			golden(t, filepath.Join(dir, tt.name, "v1", tt.name+".proto"), string(proto))
-			golden(t, filepath.Join(dir, tt.name+".txt"), report.String())
+			// Before it, go run reports the modules that it downloads.
+			_, notes, ok := strings.Cut(report.String(), "Parameters of ")
+			if !ok {
+				t.Fatalf("no parameters in the report:\n%s", report.String())
+			}
+			golden(t, filepath.Join(dir, tt.name+".txt"), "Parameters of "+notes)
 
 			opts := []string{"import_path=example.com/" + tt.name + "/db"}
-			for line := range strings.Lines(report.String()) {
+			for line := range strings.Lines(notes) {
 				if param := strings.TrimSpace(strings.TrimPrefix(line, "  - ")); strings.HasPrefix(param, "dialect=") || strings.HasPrefix(param, "func.") {
 					opts = append(opts, param)
 				}
