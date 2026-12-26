@@ -95,6 +95,9 @@ func (d *wrappedDriver) wrapTx(tx dialect.Tx, err error) (dialect.Tx, error) {
 // Unwrap lets package runtime find the transaction behind the driver.
 func (d *wrappedDriver) Unwrap() dialect.Driver { return d.drv }
 
+// Rewrap lets package runtime run a migration on one connection.
+func (d *wrappedDriver) Rewrap(drv dialect.Driver) dialect.Driver { return WrapDriver(drv, d.fn) }
+
 func (d *wrappedDriver) Close() error { return d.drv.Close() }
 
 func (d *wrappedDriver) Dialect() string { return d.drv.Dialect() }

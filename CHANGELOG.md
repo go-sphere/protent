@@ -26,3 +26,12 @@
   comparison operators, and an error in a subquery is reported. Import them from `github.com/go-sphere/protent/ent`.
 - `Migrate` takes over a database that ent created, including columns with NULL
   that no longer accept it.
+
+### Since v0.1.0-rc.1
+
+- Fixed: on SQLite, `Migrate` could delete rows without an error. It turned foreign keys
+  off on one connection and rebuilt tables on another, if the pool had no idle connection
+  or was in use. Rebuilding a table then deleted the rows that refer to it with `ON DELETE
+  CASCADE`, and cleared the references of `SET NULL`. This affected databases with foreign
+  keys, such as those of ent. All of it now runs on one connection.
+- `Migrate` returns `ErrTxStarted` in a transaction. It panicked there.

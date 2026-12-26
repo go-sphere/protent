@@ -191,7 +191,12 @@ one you use, such as `github.com/go-sql-driver/mysql` or `modernc.org/sqlite`.
 - One statement can have 65535 arguments on MySQL and 32766 on SQLite. Split a
   larger `CreateBulk` or `In`.
 
-`WriteMigration` writes the statements that `Migrate` would run, and runs none.
+`WriteMigration` writes the statements that `Migrate` would run, and runs none. Run
+those of SQLite on one connection: they turn foreign keys off and on again.
+
+`Migrate` cannot run in a transaction. On SQLite it uses one connection of the pool. If
+the driver hides its pool, it refuses to rebuild a table that rows of another one may
+refer to.
 
 `Migrate` also takes over a database that ent created. Rows keep their values,
 with these changes:

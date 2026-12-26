@@ -9,6 +9,7 @@ import (
 	"ariga.io/atlas/sql/migrate"
 	atlas "ariga.io/atlas/sql/schema"
 
+	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
@@ -22,11 +23,22 @@ import (
 // A column that no longer accepts NULL gets its default where it was NULL.
 //
 // SQLite rebuilds a table to change a column, and MySQL does not undo the
-// statements before a failed one: make a backup first.
+// statements before a failed one: make a backup first. In a transaction, Migrate
+// fails with ErrTxStarted.
 func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts ...schema.MigrateOption) error {
-	if drv.Dialect() != dialect.MySQL {
-		return create(ctx, drv, tables, opts)
+	if txOf(drv) != nil {
+		return fmt.Errorf("protent: migrate: %w", protent.ErrTxStarted)
 	}
+	switch drv.Dialect() {
+	case dialect.MySQL:
+		return migrateMySQL(ctx, drv, tables, opts)
+	case dialect.SQLite:
+		return migrateSQLite(ctx, drv, tables, opts)
+	}
+	return create(ctx, drv, tables, opts)
+}
+
+func migrateMySQL(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opts []schema.MigrateOption) error {
 	f := nullFiller{tables: tables}
 	hooks := []schema.MigrateOption{schema.WithDiffHook(f.fill), schema.WithApplyHook(f.applyHook)}
 	if err := create(ctx, drv, tables, append(hooks, opts...)); err != nil || len(f.updates) == 0 {
@@ -37,7 +49,8 @@ func Migrate(ctx context.Context, drv dialect.Driver, tables []*schema.Table, op
 }
 
 // WriteMigration writes the statements that Migrate would run now, and changes
-// nothing.
+// nothing. Those of SQLite turn foreign keys off for the connection, so run all of
+// them on the same one.
 func WriteMigration(ctx context.Context, drv dialect.Driver, w io.Writer, tables []*schema.Table, opts ...schema.MigrateOption) error {
 	return Migrate(ctx, &schema.WriteDriver{Driver: drv, Writer: w}, tables, opts...)
 }
