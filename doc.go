@@ -7,6 +7,26 @@
 // its methods, [InTx], [QueryAs] for joins and reports, errors, [RedactDeep] and
 // [WrapDriver]. The builders behind the client are in package runtime.
 //
+// A table and its use:
+//
+//	message Admin {
+//	  option (sphere.protent.table) = {};
+//
+//	  int64 id = 1;
+//	  string username = 2 [(sphere.protent.column) = {unique: true, required: true}];
+//	}
+//
+//	drv, err := sql.Open(dialect.MySQL, dsn) // package ent/dialect/sql of this module
+//	client := db.NewClient(drv)
+//	err = client.Migrate(ctx)
+//	created, err := client.Admin.Create().SetUsername("bob").Save(ctx) // *dbpb.Admin
+//	found, err := client.Admin.Query().Where(admin.UsernameEQ("bob")).Only(ctx)
+//	err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+//		return tx.Admin.UpdateOneID(id).SetUsername("rob").Exec(ctx)
+//	})
+//
+// The README shows how to generate the client, and examples/shop is a whole project.
+//
 // SQL is built and run by the dialect packages of ent, of which this module has
 // a copy in its ent directory: predicates and modifiers written for ent's
 // sql.Selector work once their imports are changed.

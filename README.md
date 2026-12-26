@@ -406,6 +406,11 @@ the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
 `make check` also fails if `ent/` was edited by hand: a fix goes into
 `scripts/ent.patch`, and out of it once ent has it.
 
+`go test -run '^$' -bench . ./...` in `internal/example` compares the client with that of
+ent. On SQLite, reading, bulk inserts and loading of relations take 7 to 20 percent less
+time, and the update of a single row 9 percent more: it checks that the predicates only
+add conditions.
+
 `TestUpgrade` migrates the databases of earlier releases, which are in
 `internal/example/testdata/schema`. Before a release, set `Version` in
 `internal/plugin/config.go`, run `make generate`, and add its database there with
