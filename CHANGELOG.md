@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0 (2026-12-26)
+## Unreleased
 
 - `sphere.protent` proto options: `table`, `column` and `enum_string`.
 - `protoc-gen-protent`: generates the client, the predicates and the schema
