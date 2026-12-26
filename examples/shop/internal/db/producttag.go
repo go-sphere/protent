@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -92,6 +93,20 @@ func (c *ProductTagClient) UpdateOneID(id int64) *ProductTagUpdateOne {
 	b.productTagSetters = productTagSetters[*ProductTagUpdateOne]{mu, b}
 	b.productTagAdders = productTagAdders[*ProductTagUpdateOne]{mu, b}
 	return b
+}
+
+// LoadProductId returns the Product rows that product_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *ProductTagClient) LoadProductId(ctx context.Context, ms ...*shopdb.ProductTag) (map[int64]*shopdb.Product, error) {
+	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.ProductTag) *int64 { return &m.ProductId })...)
+}
+
+// LoadTagId returns the Tag rows that tag_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *ProductTagClient) LoadTagId(ctx context.Context, ms ...*shopdb.ProductTag) (map[uint32]*shopdb.Tag, error) {
+	return tagClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.ProductTag) *uint32 { return &m.TagId })...)
 }
 
 // ProductTagCreate builds an INSERT of one row.

@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -104,6 +105,20 @@ func (c *StockLogClient) UpdateOneID(id int64) *StockLogUpdateOne {
 	b := &StockLogUpdateOne{stockLogUpdateOne: update}
 	b.stockLogSetters = stockLogSetters[*StockLogUpdateOne]{mu, b}
 	return b
+}
+
+// LoadSkuId returns the Sku rows that sku_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *StockLogClient) LoadSkuId(ctx context.Context, ms ...*shopdb.StockLog) (map[int64]*shopdb.Sku, error) {
+	return skuClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.StockLog) *int64 { return &m.SkuId })...)
+}
+
+// LoadOrderId returns the Order rows that order_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *StockLogClient) LoadOrderId(ctx context.Context, ms ...*shopdb.StockLog) (map[int64]*shopdb.Order, error) {
+	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.StockLog) *int64 { return m.OrderId })...)
 }
 
 // StockLogCreate builds an INSERT of one row.

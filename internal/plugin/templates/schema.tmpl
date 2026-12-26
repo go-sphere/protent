@@ -14,6 +14,9 @@ var Tables = {{if .ForeignKeys}}withForeignKeys({{end}}[]*{{schema "Table"}}{
 		Name: {{quote .Name}},
 		Columns: {{$columns}},
 		PrimaryKey: {{$columns}}[:1],
+{{- with .Comment}}
+		Comment: {{quote .}},
+{{- end}}
 {{- if .Indexes}}
 		Indexes: []*{{schema "Index"}}{
 {{- range $index := .Indexes}}

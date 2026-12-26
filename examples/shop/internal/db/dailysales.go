@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -98,6 +99,13 @@ func (c *DailySalesClient) UpdateOneID(id int64) *DailySalesUpdateOne {
 	b.dailySalesSetters = dailySalesSetters[*DailySalesUpdateOne]{mu, b}
 	b.dailySalesAdders = dailySalesAdders[*DailySalesUpdateOne]{mu, b}
 	return b
+}
+
+// LoadProductId returns the Product rows that product_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *DailySalesClient) LoadProductId(ctx context.Context, ms ...*shopdb.DailySales) (map[int64]*shopdb.Product, error) {
+	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.DailySales) *int64 { return &m.ProductId })...)
 }
 
 // DailySalesCreate builds an INSERT of one row.

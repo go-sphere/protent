@@ -448,8 +448,8 @@ type Column struct {
 	// time_unit is the unit of an integer auto_time column.
 	TimeUnit TimeUnit `protobuf:"varint,12,opt,name=time_unit,json=timeUnit,proto3,enum=sphere.protent.TimeUnit" json:"time_unit,omitempty"`
 	// references is the full name of the message this column points to, such as
-	// "dbpb.Admin". It generates predicates. It creates no index, and a foreign key
-	// only with on_delete.
+	// "dbpb.Admin". It generates predicates and Load methods. It creates no index, and
+	// a foreign key only with on_delete.
 	References string `protobuf:"bytes,13,opt,name=references,proto3" json:"references,omitempty"`
 	// sql_type maps a dialect ("mysql", "sqlite3") to a column type, such as
 	// "decimal(10,2)". MariaDB uses "mysql". The type must hold what the field

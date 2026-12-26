@@ -221,50 +221,31 @@ func specHash(specs map[string]string) int64 {
 // loadProducts fills in the fields that are not columns, with one query for
 // each table and not one for each product.
 func loadProducts(ctx context.Context, tx *db.Client, products ...*shopdb.Product) error {
-	if len(products) == 0 {
-		return nil
-	}
-	byProduct := make(map[int64]*shopdb.Product, len(products))
-	for _, p := range products {
-		byProduct[p.Id] = p
-	}
-	ids := slices.Collect(maps.Keys(byProduct))
-
-	skus, err := tx.Sku.Query().Where(sku.ProductIdIn(ids...)).Order(sku.ByPrice(), sku.ById()).All(ctx)
+	skus, err := tx.Product.LoadSkuByProductId(ctx, products, func(q *db.SkuQuery) {
+		q.Order(sku.ByPrice(), sku.ById())
+	})
 	if err != nil {
 		return err
 	}
-	for _, v := range skus {
-		p := byProduct[v.ProductId]
-		p.Skus = append(p.Skus, v)
-	}
-
-	joins, err := tx.ProductTag.Query().Where(producttag.ProductIdIn(ids...)).Order(producttag.ByPosition(), producttag.ById()).All(ctx)
+	joins, err := tx.Product.LoadProductTagByProductId(ctx, products, func(q *db.ProductTagQuery) {
+		q.Order(producttag.ByPosition(), producttag.ById())
+	})
 	if err != nil {
 		return err
 	}
-	tagIDs := make([]uint32, len(joins))
-	for i, j := range joins {
-		tagIDs[i] = j.TagId
-	}
-	tags, err := tx.Tag.GetMany(ctx, tagIDs...)
+	tags, err := tx.ProductTag.LoadTagId(ctx, slices.Concat(slices.Collect(maps.Values(joins))...)...)
 	if err != nil {
 		return err
 	}
-	for _, j := range joins {
-		p := byProduct[j.ProductId]
-		p.Tags = append(p.Tags, tags[j.TagId])
-	}
-
-	categoryIDs := make([]int64, len(products))
-	for i, p := range products {
-		categoryIDs[i] = p.CategoryId
-	}
-	categories, err := tx.Category.GetMany(ctx, categoryIDs...)
+	categories, err := tx.Product.LoadCategoryId(ctx, products...)
 	if err != nil {
 		return err
 	}
 	for _, p := range products {
+		p.Skus = skus[p.Id]
+		for _, j := range joins[p.Id] {
+			p.Tags = append(p.Tags, tags[j.TagId])
+		}
 		p.Category = categories[p.CategoryId]
 	}
 	return nil

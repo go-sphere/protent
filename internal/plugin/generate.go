@@ -260,6 +260,7 @@ func (f *goFile) funcs() template.FuncMap {
 		"indexNote": f.indexAnnotation,
 		"onDelete":  f.onDelete,
 		"adders":    adders,
+		"pointerTo": pointerTo,
 	}
 }
 
@@ -315,6 +316,14 @@ func (f *goFile) argType(c *column) string {
 
 // pointer reports whether the field is a pointer to a value.
 func (c *column) pointer() bool { return c.Optional && c.Kind != kindBytes }
+
+// pointerTo returns the pointer to the field of m, which is nil if it is unset.
+func pointerTo(c *column) string {
+	if c.pointer() {
+		return "m." + c.Field.GoName
+	}
+	return "&m." + c.Field.GoName
+}
 
 func (f *goFile) codec(c *column) string {
 	name := ""
@@ -573,6 +582,9 @@ func (f *goFile) dbColumn(c *column) string {
 		add("Default", c.DBLiteral)
 	case !c.Nullable() && !c.IsKey():
 		add("Default", zero)
+	}
+	if c.Comment != "" {
+		add("Comment", strconv.Quote(c.Comment))
 	}
 	return strings.Join(out, ", ")
 }

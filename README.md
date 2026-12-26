@@ -100,6 +100,9 @@ plugins:
 - `func.<name>=import/path;Ident` registers a function for `default_func` and
   `update_func`. It
   takes no arguments and returns the Go type of the field.
+- `comments=true` writes the first paragraph of the proto comments to the tables and
+  columns of MySQL and MariaDB. A changed comment is then a change for `Migrate`. SQLite
+  has no comments.
 
 An invalid table fails the generation. The errors name the file, the line and
 the field, and all of them are reported at once. Go names that two fields or
@@ -179,6 +182,29 @@ int64 author_id = 2 [(sphere.protent.column) = {
 - `Migrate` fails if a row points to nothing. Before you add `on_delete` to a table with
   rows, delete those or set the column to NULL, also where 0 stood for none.
 - SQLite keeps foreign keys only on a connection with `_pragma=foreign_keys(1)`.
+
+## Loading relations
+
+`references` also generates methods that read the other side for many messages, with one
+query. They return maps, because the messages have no fields for relations:
+
+```go
+// The author of each post, by the ID of the author.
+authorOf, err := client.Post.LoadAuthorId(ctx, posts...) // map[int64]*blogpb.Author
+
+// The posts of each author, by the ID of the author. authors is a []*blogpb.Author.
+postsOf, err := client.Author.LoadPostByAuthorId(ctx, authors, func(q *db.PostQuery) {
+	q.Where(post.DeletedAtIsNil()).Order(post.ByCreatedAt(sql.OrderDesc()))
+}) // map[int64][]*blogpb.Post
+```
+
+- What does not exist has no entry: a reference that is unset or points to nothing, and
+  an author without posts.
+- `Limit` and `Offset` are an error in the function: they would count the posts of all
+  authors together. The latest posts of each author need `ROW_NUMBER()` and `QueryAs`,
+  as in `LatestOrders` of the shop.
+- For a many-to-many relation, load the rows of the table between, then the other side.
+  `loadProducts` in the shop does that for tags.
 
 ## Writing messages
 
@@ -312,8 +338,9 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 ## Differences from ent
 
 - Names follow `protoc-gen-go`: `FieldUid` and `.Id`, not `FieldUID` and `.ID`.
-- There are no edges. `references` generates predicates such as `HasUidWith`, but
-  no index, and a foreign key only with `on_delete`.
+- There are no edges. `references` generates predicates such as `HasUidWith` and
+  methods such as `LoadUid`, which return maps, but no index, and a foreign key only
+  with `on_delete`.
 - `Select` still returns messages, in which the other fields are zero. Read the
   distinct values of a column with `GroupBy(field).Scan(ctx, &values)`.
 - There is no predicate without an operator, `admin.Username("bob")`, and no

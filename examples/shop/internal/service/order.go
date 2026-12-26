@@ -93,11 +93,7 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 		if len(skus) != len(ids) {
 			return nil, ErrNotOnSale
 		}
-		productIDs := make([]int64, len(skus))
-		for i, v := range skus {
-			productIDs[i] = v.ProductId
-		}
-		products, err := tx.Product.GetMany(ctx, productIDs...)
+		products, err := tx.Sku.LoadProductId(ctx, skus...)
 		if err != nil {
 			return nil, err
 		}

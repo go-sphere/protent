@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -80,6 +81,16 @@ func (c *TagClient) UpdateOneID(id uint32) *TagUpdateOne {
 	b := &TagUpdateOne{tagUpdateOne: update}
 	b.tagSetters = tagSetters[*TagUpdateOne]{mu, b}
 	return b
+}
+
+// LoadProductTagByTagId returns the ProductTag rows whose tag_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *TagClient) LoadProductTagByTagId(ctx context.Context, ms []*shopdb.Tag, opts ...func(q *ProductTagQuery)) (map[uint32][]*shopdb.ProductTag, error) {
+	return runtime.LoadReferencing(ctx, productTagClientOf(c.drv).productTagClient, "tag_id",
+		func(m *shopdb.ProductTag) *uint32 { return &m.TagId },
+		runtime.Refs(ms, func(m *shopdb.Tag) *uint32 { return &m.Id }), opts)
 }
 
 // TagCreate builds an INSERT of one row.

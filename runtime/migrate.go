@@ -69,10 +69,14 @@ func create(ctx context.Context, drv dialect.Driver, tables []*schema.Table, opt
 		return fmt.Errorf("protent: migrate: %w", err)
 	}
 	// The migration writes to the tables it is given.
-	tables, err = schema.CopyTables(tables)
+	copies, err := schema.CopyTables(tables)
 	if err != nil {
 		return fmt.Errorf("protent: migrate: %w", err)
 	}
+	for i, t := range tables {
+		copies[i].Comment = t.Comment // CopyTables leaves it out
+	}
+	tables = copies
 	if drv.Dialect() == dialect.MySQL {
 		for _, t := range tables {
 			for _, c := range t.Columns {

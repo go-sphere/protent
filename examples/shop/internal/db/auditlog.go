@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -98,6 +99,13 @@ func (c *AuditLogClient) UpdateOneID(id int64) *AuditLogUpdateOne {
 	b.auditLogSetters = auditLogSetters[*AuditLogUpdateOne]{mu, b}
 	b.auditLogAdders = auditLogAdders[*AuditLogUpdateOne]{mu, b}
 	return b
+}
+
+// LoadActorId returns the User rows that actor_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *AuditLogClient) LoadActorId(ctx context.Context, ms ...*shopdb.AuditLog) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.AuditLog) *int64 { return m.ActorId })...)
 }
 
 // AuditLogCreate builds an INSERT of one row.

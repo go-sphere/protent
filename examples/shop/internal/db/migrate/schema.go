@@ -13,13 +13,13 @@ import (
 
 var userColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
-	{Name: "email", Type: field.TypeString, Unique: true, Size: 191, Collation: "utf8mb4_general_ci", Default: ""},
-	{Name: "phone", Type: field.TypeString, Unique: true, Size: 20, Nullable: true},
-	{Name: "password", Type: field.TypeString, Size: 100, Default: ""},
+	{Name: "email", Type: field.TypeString, Unique: true, Size: 191, Collation: "utf8mb4_general_ci", Default: "", Comment: "email is unique without regard to case. SQLite does tell the case apart."},
+	{Name: "phone", Type: field.TypeString, Unique: true, Size: 20, Nullable: true, Comment: "phone is NULL if it is unknown: several users can have none."},
+	{Name: "password", Type: field.TypeString, Size: 100, Default: "", Comment: "password is a hash."},
 	{Name: "nickname", Type: field.TypeString, Size: 50, Default: "guest"},
 	{Name: "role", Type: field.TypeInt32, Default: 1},
 	{Name: "status", Type: field.TypeString, Default: "active"},
-	{Name: "balance", Type: field.TypeInt64, Default: 0},
+	{Name: "balance", Type: field.TypeInt64, Default: 0, Comment: "balance is in cents and negative if the user owes money."},
 	{Name: "labels", Type: field.TypeJSON, Default: "[]"},
 	{Name: "profile", Type: field.TypeJSON, Nullable: true},
 	{Name: "inviter_id", Type: field.TypeInt64, Nullable: true},
@@ -73,15 +73,15 @@ var productColumns = []*schema.Column{
 	{Name: "images", Type: field.TypeJSON, Default: "[]"},
 	{Name: "attributes", Type: field.TypeJSON, Default: "{}"},
 	{Name: "faqs", Type: field.TypeJSON, Default: "[]"},
-	{Name: "extra", Type: field.TypeJSON, Nullable: true},
-	{Name: "rating", Type: field.TypeFloat64, Nullable: true},
+	{Name: "extra", Type: field.TypeJSON, Nullable: true, Comment: "extra holds what an integration sends, in any shape."},
+	{Name: "rating", Type: field.TypeFloat64, Nullable: true, Comment: "rating is the average score of the reviews, or NULL without any."},
 	{Name: "review_count", Type: field.TypeUint32, Default: 0},
 	{Name: "views", Type: field.TypeUint64, Default: 0},
-	{Name: "min_price", Type: field.TypeInt64, Default: 0},
-	{Name: "deleted_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
+	{Name: "min_price", Type: field.TypeInt64, Default: 0, Comment: "min_price is the lowest price of the enabled SKUs, for sorting."},
+	{Name: "deleted_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true, Comment: "deleted_at marks a deleted product, which orders still refer to."},
 	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
-	{Name: "revision", Type: field.TypeString, Size: 32, Default: ""},
+	{Name: "revision", Type: field.TypeString, Size: 32, Default: "", Comment: "revision changes with every update, for the ETag of a response."},
 }
 
 var productTagColumns = []*schema.Column{
@@ -96,12 +96,12 @@ var skuColumns = []*schema.Column{
 	{Name: "product_id", Type: field.TypeInt64, Default: 0},
 	{Name: "sku_code", Type: field.TypeString, Unique: true, Size: 64, Default: ""},
 	{Name: "specs", Type: field.TypeJSON, Default: "{}"},
-	{Name: "price", Type: field.TypeInt64, Default: 0},
-	{Name: "cost", Type: field.TypeInt64, Default: 0},
+	{Name: "price", Type: field.TypeInt64, Default: 0, Comment: "price is in cents, like every amount."},
+	{Name: "cost", Type: field.TypeInt64, Default: 0, Comment: "cost is not for customers."},
 	{Name: "stock", Type: field.TypeInt64, Default: 0},
-	{Name: "weight", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,3)", "sqlite3": "real"}, Default: 0.1},
-	{Name: "spec_hash", Type: field.TypeInt64, Default: 0},
-	{Name: "version", Type: field.TypeInt64, Default: 1},
+	{Name: "weight", Type: field.TypeFloat64, SchemaType: map[string]string{"mysql": "decimal(10,3)", "sqlite3": "real"}, Default: 0.1, Comment: "weight is in kilograms."},
+	{Name: "spec_hash", Type: field.TypeInt64, Default: 0, Comment: "spec_hash finds the variant with given specs, and is 0 without any. It is signed, because SQLite has no integers from 2^63 on."},
+	{Name: "version", Type: field.TypeInt64, Default: 1, Comment: "version counts the changes, for optimistic locks."},
 	{Name: "enabled", Type: field.TypeBool, Default: true},
 	{Name: "updated_at", Type: field.TypeInt64, Default: 0},
 }
@@ -127,7 +127,7 @@ var orderColumns = []*schema.Column{
 	{Name: "discount", Type: field.TypeInt64, Default: 0},
 	{Name: "total_amount", Type: field.TypeInt64, Default: 0},
 	{Name: "coupon_id", Type: field.TypeInt64, Nullable: true},
-	{Name: "ship_to", Type: field.TypeJSON, Nullable: true},
+	{Name: "ship_to", Type: field.TypeJSON, Nullable: true, Comment: "ship_to is a copy: later changes of the address do not affect the order."},
 	{Name: "remark", Type: field.TypeString, Default: ""},
 	{Name: "paid_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "closed_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
@@ -140,7 +140,7 @@ var orderItemColumns = []*schema.Column{
 	{Name: "order_id", Type: field.TypeInt64, Default: 0},
 	{Name: "product_id", Type: field.TypeInt64, Default: 0},
 	{Name: "sku_id", Type: field.TypeInt64, Default: 0},
-	{Name: "title", Type: field.TypeString, Default: ""},
+	{Name: "title", Type: field.TypeString, Default: "", Comment: "The title, the specs and the price are those of the day of the order."},
 	{Name: "specs", Type: field.TypeJSON, Default: "{}"},
 	{Name: "price", Type: field.TypeInt64, Default: 0},
 	{Name: "quantity", Type: field.TypeUint32, Default: 0},
@@ -152,7 +152,7 @@ var paymentColumns = []*schema.Column{
 	{Name: "provider", Type: field.TypeInt32, Default: 0},
 	{Name: "trade_no", Type: field.TypeString, Size: 64, Default: ""},
 	{Name: "amount", Type: field.TypeInt64, Default: 0},
-	{Name: "payload", Type: field.TypeBytes, Size: 65535, Default: ""},
+	{Name: "payload", Type: field.TypeBytes, Size: 65535, Default: "", Comment: "payload is the notification as it was received."},
 	{Name: "events", Type: field.TypeJSON, Default: "[]"},
 }
 
@@ -162,7 +162,7 @@ var couponColumns = []*schema.Column{
 	{Name: "kind", Type: field.TypeInt32, Default: 0},
 	{Name: "value", Type: field.TypeInt64, Default: 0},
 	{Name: "min_amount", Type: field.TypeInt64, Default: 0},
-	{Name: "quota", Type: field.TypeUint32, Default: 0},
+	{Name: "quota", Type: field.TypeUint32, Default: 0, Comment: "quota is how many users can claim it, and claimed how many did."},
 	{Name: "claimed", Type: field.TypeUint32, Default: 0},
 	{Name: "starts_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "ends_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
@@ -172,7 +172,7 @@ var userCouponColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
 	{Name: "user_id", Type: field.TypeInt64, Default: 0},
 	{Name: "coupon_id", Type: field.TypeInt64, Default: 0},
-	{Name: "order_id", Type: field.TypeInt64, Nullable: true},
+	{Name: "order_id", Type: field.TypeInt64, Nullable: true, Comment: "order_id is NULL until the coupon is used."},
 }
 
 var stockLogColumns = []*schema.Column{
@@ -192,7 +192,7 @@ var settingColumns = []*schema.Column{
 
 var dailySalesColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
-	{Name: "day", Type: field.TypeString, Size: 10, Default: ""},
+	{Name: "day", Type: field.TypeString, Size: 10, Default: "", Comment: "day is in the form 2006-01-02."},
 	{Name: "product_id", Type: field.TypeInt64, Default: 0},
 	{Name: "quantity", Type: field.TypeInt64, Default: 0},
 	{Name: "amount", Type: field.TypeInt64, Default: 0},
@@ -200,7 +200,7 @@ var dailySalesColumns = []*schema.Column{
 
 var auditLogColumns = []*schema.Column{
 	{Name: "id", Type: field.TypeInt64, Increment: true},
-	{Name: "actor_id", Type: field.TypeInt64, Nullable: true},
+	{Name: "actor_id", Type: field.TypeInt64, Nullable: true, Comment: "actor_id is NULL for jobs, and after the user is deleted."},
 	{Name: "action", Type: field.TypeString, Size: 64, Default: ""},
 	{Name: "detail", Type: field.TypeJSON, Nullable: true},
 	{Name: "created_at", Type: field.TypeInt64, Default: 0},
@@ -212,6 +212,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "users",
 		Columns:    userColumns,
 		PrimaryKey: userColumns[:1],
+		Comment:    "User is a customer or a member of the staff.",
 		Indexes: []*schema.Index{
 			{Name: "user_status_created_at", Columns: []*schema.Column{userColumns[6], userColumns[12]}},
 			{Name: "user_inviter_id", Columns: []*schema.Column{userColumns[10]}},
@@ -221,6 +222,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "user_sessions",
 		Columns:    sessionColumns,
 		PrimaryKey: sessionColumns[:1],
+		Comment:    "Session is a login. Its key is a string.",
 		Indexes: []*schema.Index{
 			{Name: "session_user_id", Columns: []*schema.Column{sessionColumns[1]}},
 		},
@@ -229,6 +231,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "addresses",
 		Columns:    addressColumns,
 		PrimaryKey: addressColumns[:1],
+		Comment:    "Address is a table, and orders also keep a copy of it as JSON.",
 		Indexes: []*schema.Index{
 			{Name: "address_user_id", Columns: []*schema.Column{addressColumns[1]}},
 		},
@@ -237,6 +240,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "categories",
 		Columns:    categoryColumns,
 		PrimaryKey: categoryColumns[:1],
+		Comment:    "Category is a tree: the parent_id of a root is 0.",
 		Indexes: []*schema.Index{
 			{Name: "category_parent_id_sort", Columns: []*schema.Column{categoryColumns[1], categoryColumns[4]}},
 		},
@@ -259,6 +263,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "product_tags",
 		Columns:    productTagColumns,
 		PrimaryKey: productTagColumns[:1],
+		Comment:    "ProductTag joins products and tags, which are many-to-many.",
 		Indexes: []*schema.Index{
 			{Name: "producttag_product_id_tag_id", Unique: true, Columns: []*schema.Column{productTagColumns[1], productTagColumns[2]}},
 			{Name: "producttag_tag_id", Columns: []*schema.Column{productTagColumns[2]}},
@@ -268,6 +273,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "skus",
 		Columns:    skuColumns,
 		PrimaryKey: skuColumns[:1],
+		Comment:    "Sku is one variant of a product.",
 		Indexes: []*schema.Index{
 			{Name: "sku_product_id_enabled_price", Columns: []*schema.Column{skuColumns[1], skuColumns[10], skuColumns[4]}},
 		},
@@ -321,6 +327,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "user_coupons",
 		Columns:    userCouponColumns,
 		PrimaryKey: userCouponColumns[:1],
+		Comment:    "UserCoupon is a coupon that a user claimed.",
 		Indexes: []*schema.Index{
 			{Name: "usercoupon_user_id_coupon_id", Unique: true, Columns: []*schema.Column{userCouponColumns[1], userCouponColumns[2]}},
 			{Name: "usercoupon_order_id", Columns: []*schema.Column{userCouponColumns[3]}},
@@ -330,6 +337,7 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "stock_logs",
 		Columns:    stockLogColumns,
 		PrimaryKey: stockLogColumns[:1],
+		Comment:    "StockLog has one row for each change of a stock.",
 		Indexes: []*schema.Index{
 			{Name: "stocklog_sku_id", Columns: []*schema.Column{stockLogColumns[1]}},
 		},
@@ -338,11 +346,13 @@ var Tables = withForeignKeys([]*schema.Table{
 		Name:       "settings",
 		Columns:    settingColumns,
 		PrimaryKey: settingColumns[:1],
+		Comment:    "Setting is a key and a value.",
 	},
 	{
 		Name:       "daily_sales",
 		Columns:    dailySalesColumns,
 		PrimaryKey: dailySalesColumns[:1],
+		Comment:    "DailySales sums up the sales of a product on one day.",
 		Indexes: []*schema.Index{
 			{Name: "dailysales_day_product_id", Unique: true, Columns: []*schema.Column{dailySalesColumns[1], dailySalesColumns[2]}},
 		},

@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -113,6 +114,26 @@ func (c *CouponClient) UpdateOneID(id int64) *CouponUpdateOne {
 	b.couponSetters = couponSetters[*CouponUpdateOne]{mu, b}
 	b.couponAdders = couponAdders[*CouponUpdateOne]{mu, b}
 	return b
+}
+
+// LoadOrderByCouponId returns the Order rows whose coupon_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *CouponClient) LoadOrderByCouponId(ctx context.Context, ms []*shopdb.Coupon, opts ...func(q *OrderQuery)) (map[int64][]*shopdb.Order, error) {
+	return runtime.LoadReferencing(ctx, orderClientOf(c.drv).orderClient, "coupon_id",
+		func(m *shopdb.Order) *int64 { return m.CouponId },
+		runtime.Refs(ms, func(m *shopdb.Coupon) *int64 { return &m.Id }), opts)
+}
+
+// LoadUserCouponByCouponId returns the UserCoupon rows whose coupon_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *CouponClient) LoadUserCouponByCouponId(ctx context.Context, ms []*shopdb.Coupon, opts ...func(q *UserCouponQuery)) (map[int64][]*shopdb.UserCoupon, error) {
+	return runtime.LoadReferencing(ctx, userCouponClientOf(c.drv).userCouponClient, "coupon_id",
+		func(m *shopdb.UserCoupon) *int64 { return &m.CouponId },
+		runtime.Refs(ms, func(m *shopdb.Coupon) *int64 { return &m.Id }), opts)
 }
 
 // CouponCreate builds an INSERT of one row.

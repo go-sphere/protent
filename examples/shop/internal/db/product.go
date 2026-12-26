@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -162,6 +163,63 @@ func (c *ProductClient) UpdateOneID(id int64) *ProductUpdateOne {
 	b.productSetters = productSetters[*ProductUpdateOne]{mu, b}
 	b.productAdders = productAdders[*ProductUpdateOne]{mu, b}
 	return b
+}
+
+// LoadCategoryId returns the Category rows that category_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *ProductClient) LoadCategoryId(ctx context.Context, ms ...*shopdb.Product) (map[int64]*shopdb.Category, error) {
+	return categoryClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Product) *int64 { return &m.CategoryId })...)
+}
+
+// LoadProductTagByProductId returns the ProductTag rows whose product_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *ProductClient) LoadProductTagByProductId(ctx context.Context, ms []*shopdb.Product, opts ...func(q *ProductTagQuery)) (map[int64][]*shopdb.ProductTag, error) {
+	return runtime.LoadReferencing(ctx, productTagClientOf(c.drv).productTagClient, "product_id",
+		func(m *shopdb.ProductTag) *int64 { return &m.ProductId },
+		runtime.Refs(ms, func(m *shopdb.Product) *int64 { return &m.Id }), opts)
+}
+
+// LoadSkuByProductId returns the Sku rows whose product_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *ProductClient) LoadSkuByProductId(ctx context.Context, ms []*shopdb.Product, opts ...func(q *SkuQuery)) (map[int64][]*shopdb.Sku, error) {
+	return runtime.LoadReferencing(ctx, skuClientOf(c.drv).skuClient, "product_id",
+		func(m *shopdb.Sku) *int64 { return &m.ProductId },
+		runtime.Refs(ms, func(m *shopdb.Product) *int64 { return &m.Id }), opts)
+}
+
+// LoadReviewByProductId returns the Review rows whose product_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *ProductClient) LoadReviewByProductId(ctx context.Context, ms []*shopdb.Product, opts ...func(q *ReviewQuery)) (map[int64][]*shopdb.Review, error) {
+	return runtime.LoadReferencing(ctx, reviewClientOf(c.drv).reviewClient, "product_id",
+		func(m *shopdb.Review) *int64 { return &m.ProductId },
+		runtime.Refs(ms, func(m *shopdb.Product) *int64 { return &m.Id }), opts)
+}
+
+// LoadOrderItemByProductId returns the OrderItem rows whose product_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *ProductClient) LoadOrderItemByProductId(ctx context.Context, ms []*shopdb.Product, opts ...func(q *OrderItemQuery)) (map[int64][]*shopdb.OrderItem, error) {
+	return runtime.LoadReferencing(ctx, orderItemClientOf(c.drv).orderItemClient, "product_id",
+		func(m *shopdb.OrderItem) *int64 { return &m.ProductId },
+		runtime.Refs(ms, func(m *shopdb.Product) *int64 { return &m.Id }), opts)
+}
+
+// LoadDailySalesByProductId returns the DailySales rows whose product_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *ProductClient) LoadDailySalesByProductId(ctx context.Context, ms []*shopdb.Product, opts ...func(q *DailySalesQuery)) (map[int64][]*shopdb.DailySales, error) {
+	return runtime.LoadReferencing(ctx, dailySalesClientOf(c.drv).dailySalesClient, "product_id",
+		func(m *shopdb.DailySales) *int64 { return &m.ProductId },
+		runtime.Refs(ms, func(m *shopdb.Product) *int64 { return &m.Id }), opts)
 }
 
 // ProductCreate builds an INSERT of one row.

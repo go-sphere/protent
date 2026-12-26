@@ -96,7 +96,25 @@ func (c *{{$n}}Client) UpdateOneID(id {{$k}}) *{{$n}}UpdateOne {
 {{- end}}
 	return b
 }
-
+{{range $c := $t.Columns}}{{with .Target}}
+// Load{{$c.Field.GoName}} returns the {{.GoName}} rows that {{$c.Name}} points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *{{$n}}Client) Load{{$c.Field.GoName}}(ctx {{context "Context"}}, ms ...*{{$m}}) (map[{{argType .Key}}]*{{ident .Msg.GoIdent}}, error) {
+	return {{lower .GoName}}ClientOf(c.drv).GetMany(ctx, {{runtime "Refs"}}(ms, func(m *{{$m}}) *{{argType .Key}} { return {{pointerTo $c}} })...)
+}
+{{end}}{{end}}
+{{- range $t.ReferencedBy}}{{$r := .Table}}{{$rm := ident $r.Msg.GoIdent}}
+// Load{{$r.GoName}}By{{.Field.GoName}} returns the {{$r.GoName}} rows whose {{.Name}} points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *{{$n}}Client) Load{{$r.GoName}}By{{.Field.GoName}}(ctx {{context "Context"}}, ms []*{{$m}}, opts ...func(q *{{$r.GoName}}Query)) (map[{{$k}}][]*{{$rm}}, error) {
+	return {{runtime "LoadReferencing"}}(ctx, {{lower $r.GoName}}ClientOf(c.drv).{{lower $r.GoName}}Client, {{quote .Name}},
+		func(m *{{$rm}}) *{{$k}} { return {{pointerTo .}} },
+		{{runtime "Refs"}}(ms, func(m *{{$m}}) *{{$k}} { return &m.{{$t.Key.Field.GoName}} }), opts)
+}
+{{end}}
 // {{$n}}Create builds an INSERT of one row.
 type {{$n}}Create struct {
 	*{{$l}}Create

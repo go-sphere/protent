@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -225,6 +226,23 @@ func (c *SampleClient) UpdateOneID(id int64) *SampleUpdateOne {
 	b.sampleSetters = sampleSetters[*SampleUpdateOne]{mu, b}
 	b.sampleAdders = sampleAdders[*SampleUpdateOne]{mu, b}
 	return b
+}
+
+// LoadParentId returns the Sample rows that parent_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *SampleClient) LoadParentId(ctx context.Context, ms ...*dbpb.Sample) (map[int64]*dbpb.Sample, error) {
+	return sampleClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *dbpb.Sample) *int64 { return &m.ParentId })...)
+}
+
+// LoadSampleByParentId returns the Sample rows whose parent_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *SampleClient) LoadSampleByParentId(ctx context.Context, ms []*dbpb.Sample, opts ...func(q *SampleQuery)) (map[int64][]*dbpb.Sample, error) {
+	return runtime.LoadReferencing(ctx, sampleClientOf(c.drv).sampleClient, "parent_id",
+		func(m *dbpb.Sample) *int64 { return &m.ParentId },
+		runtime.Refs(ms, func(m *dbpb.Sample) *int64 { return &m.Id }), opts)
 }
 
 // SampleCreate builds an INSERT of one row.

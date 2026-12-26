@@ -13,6 +13,7 @@ plugins:
     strategy: all
     opt:
       - import_path=github.com/go-sphere/protent/examples/shop/internal/db
+      - comments=true
       - func.next_id=github.com/go-sphere/protent/examples/shop/internal/id;Next
       - func.order_no=github.com/go-sphere/protent/examples/shop/internal/id;OrderNo
       - func.session_id=github.com/go-sphere/protent/examples/shop/internal/id;Session

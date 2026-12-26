@@ -5,12 +5,14 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	admin "github.com/go-sphere/protent/internal/example/db/admin"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
+	other "github.com/go-sphere/protent/internal/example/other"
 	runtime "github.com/go-sphere/protent/runtime"
 	time "time"
 )
@@ -116,6 +118,36 @@ func (c *AdminClient) UpdateOneID(id int64) *AdminUpdateOne {
 	b := &AdminUpdateOne{adminUpdateOne: update}
 	b.adminSetters = adminSetters[*AdminUpdateOne]{mu, b}
 	return b
+}
+
+// LoadAdminSessionByUid returns the AdminSession rows whose uid points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *AdminClient) LoadAdminSessionByUid(ctx context.Context, ms []*dbpb.Admin, opts ...func(q *AdminSessionQuery)) (map[int64][]*dbpb.AdminSession, error) {
+	return runtime.LoadReferencing(ctx, adminSessionClientOf(c.drv).adminSessionClient, "uid",
+		func(m *dbpb.AdminSession) *int64 { return &m.Uid },
+		runtime.Refs(ms, func(m *dbpb.Admin) *int64 { return &m.Id }), opts)
+}
+
+// LoadSMSOutboxByAdminId returns the SMSOutbox rows whose admin_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *AdminClient) LoadSMSOutboxByAdminId(ctx context.Context, ms []*dbpb.Admin, opts ...func(q *SMSOutboxQuery)) (map[int64][]*other.SMSOutbox, error) {
+	return runtime.LoadReferencing(ctx, sMSOutboxClientOf(c.drv).sMSOutboxClient, "admin_id",
+		func(m *other.SMSOutbox) *int64 { return &m.AdminId },
+		runtime.Refs(ms, func(m *dbpb.Admin) *int64 { return &m.Id }), opts)
+}
+
+// LoadReplyByAdminId returns the Reply rows whose admin_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *AdminClient) LoadReplyByAdminId(ctx context.Context, ms []*dbpb.Admin, opts ...func(q *ReplyQuery)) (map[int64][]*other.Reply, error) {
+	return runtime.LoadReferencing(ctx, replyClientOf(c.drv).replyClient, "admin_id",
+		func(m *other.Reply) *int64 { return m.AdminId },
+		runtime.Refs(ms, func(m *dbpb.Admin) *int64 { return &m.Id }), opts)
 }
 
 // AdminCreate builds an INSERT of one row.

@@ -218,6 +218,13 @@ func TestChangeOptions(t *testing.T) {
 	collation := func(name string) change {
 		return func(t *schema.Table, _ *schema.Index) { t.Columns[2].Collation, t.Columns[3].Collation = name, name }
 	}
+	columnComment := func(text string) change {
+		return func(t *schema.Table, _ *schema.Index) { t.Columns[0].Comment, t.Columns[1].Comment = text, text }
+	}
+	tableComment := func(text string) change {
+		return func(t *schema.Table, _ *schema.Index) { t.Comment = text }
+	}
+	const text = `it's "100%" \ ? 中文`
 	none := func(*schema.Table, *schema.Index) {}
 	mysql := mysqlServer != ""
 	for name, test := range map[string]struct {
@@ -236,6 +243,13 @@ func TestChangeOptions(t *testing.T) {
 		"collation added":   {from: none, to: collation("utf8mb4_general_ci"), ignored: !mysql},
 		"collation changed": {from: collation("utf8mb4_general_ci"), to: collation("utf8mb4_unicode_ci"), ignored: !mysql},
 		"collation removed": {from: collation("utf8mb4_general_ci"), to: none, ignored: !mysql},
+
+		"column comment added":   {from: none, to: columnComment(text), ignored: !mysql},
+		"column comment changed": {from: columnComment("n"), to: columnComment(text), ignored: !mysql},
+		"column comment removed": {from: columnComment(text), to: none, ignored: !mysql},
+		"table comment added":    {from: none, to: tableComment(text), ignored: !mysql},
+		"table comment changed":  {from: tableComment("n"), to: tableComment(text), ignored: !mysql},
+		"table comment removed":  {from: tableComment(text), to: none, ignored: !mysql},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()

@@ -27,6 +27,7 @@ type table struct {
 	GoName  string    // Admin
 	Pkg     string    // admin: the name of the subpackage
 	Name    string    // admins
+	Comment string    // of the database
 	Columns []*column // the primary key first
 	Indexes []index
 	Checks  []check
@@ -52,6 +53,7 @@ type column struct {
 	Target   *table       // the table of references
 	// ForeignKey is the name of the constraint, or empty.
 	ForeignKey string
+	Comment    string // of the database
 	// Literal is the default of a scalar as a Go expression, and EnumDefault that
 	// of an enum. DBLiteral is the one of the database schema.
 	Literal, DBLiteral string

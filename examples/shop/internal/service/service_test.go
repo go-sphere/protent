@@ -762,6 +762,32 @@ func TestQueryAsTables(t *testing.T) {
 	equal(t, must[[]*shopdb.Setting](t)(protent.QueryAs[shopdb.Setting](ctx, s.db, all("settings"))), must[[]*shopdb.Setting](t)(s.db.Setting.Query().All(ctx)))
 }
 
+// TestMigrateAgain: the comments, checks and foreign keys of all tables are in the
+// database as the migration wants them.
+func TestMigrateAgain(t *testing.T) {
+	client := open(t)
+	var script strings.Builder
+	check(t, client.WriteMigration(t.Context(), &script))
+	if strings.Contains(script.String(), "TABLE") {
+		t.Errorf("a repeated migration changes\n%s", script.String())
+	}
+	if os.Getenv("PROTENT_TEST_MYSQL") == "" {
+		return
+	}
+	rows := must[*stdsql.Rows](t)(client.QueryContext(t.Context(), "SELECT table_comment FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'skus' UNION ALL SELECT column_comment FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'skus' AND column_name = 'cost'"))
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var text string
+		check(t, rows.Scan(&text))
+		got = append(got, text)
+	}
+	check(t, rows.Err())
+	if want := []string{"Sku is one variant of a product.", "cost is not for customers."}; !slices.Equal(got, want) {
+		t.Errorf("comments = %q, want %q", got, want)
+	}
+}
+
 // TestOptionsAreUsed keeps the example complete: its tables use every option.
 func TestOptionsAreUsed(t *testing.T) {
 	unused := make(map[protoreflect.FullName]bool)

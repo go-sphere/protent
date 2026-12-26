@@ -80,7 +80,8 @@ func TestExamples(t *testing.T) {
 			"func.next_id="+module+"examples/shop/internal/id;Next",
 			"func.order_no="+module+"examples/shop/internal/id;OrderNo",
 			"func.session_id="+module+"examples/shop/internal/id;Session",
-			"func.revision="+module+"examples/shop/internal/id;Revision")
+			"func.revision="+module+"examples/shop/internal/id;Revision",
+			"comments=true")
 	})
 }
 
@@ -241,6 +242,59 @@ message Opts {
 	}
 }
 
+// TestComments: the text must be one that MySQL stores and the migration writes as it
+// is, or every migration would change it again.
+func TestComments(t *testing.T) {
+	item := func(comment string) []*descriptorpb.FileDescriptorProto {
+		return compileFile(t, []byte(`syntax = "proto3";
+package test;
+import "sphere/protent/protent.proto";
+option go_package = "example.com/test";
+// Item is
+//   a　thing.
+//
+// More.
+message Item {
+  option (sphere.protent.table) = {};
+  int64 id = 1; // the key
+  // buf:lint:ignore FIELD_LOWER_SNAKE_CASE
+  // `+comment+`
+  string name = 2;
+  int64 plain = 3;
+}
+`))
+	}
+	for comment, want := range map[string]string{
+		`it's "a" \ 中文`:                    `it's "a" \ 中文`,
+		`"quoted"`:                         `"quoted".`,
+		"a👍b" + string(rune(0x200d)) + "c": "abc",
+		strings.Repeat("字", 1024):          strings.Repeat("字", 1024),
+	} {
+		out, msg := generate(t, item(comment), "test.proto", "import_path=example.com/db", "comments=true")
+		if msg != "" {
+			t.Fatal(msg)
+		}
+		var got []string
+		for _, m := range regexp.MustCompile(`Comment: +(".*")[,}]`).FindAllStringSubmatch(out["migrate/schema.go"], -1) {
+			text, err := strconv.Unquote(m[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, text)
+		}
+		if want := []string{"the key", want, "Item is a thing."}; !slices.Equal(got, want) {
+			t.Errorf("comments = %q, want %q", got, want)
+		}
+	}
+	long := item(strings.Repeat("字", 1025))
+	if _, msg := generate(t, long, "test.proto", "import_path=example.com/db", "comments=true"); !strings.Contains(msg, "test.proto:14:3: test.Item.name: the first paragraph of the comment has 1025 characters") {
+		t.Errorf("error = %q", msg)
+	}
+	if out, msg := generate(t, long, "test.proto", "import_path=example.com/db"); msg != "" || strings.Contains(out["migrate/schema.go"], "Comment") {
+		t.Errorf("without the parameter: error %q, or there are comments", msg)
+	}
+}
+
 // TestCheckName: the migration compares the constraints of a table by name only.
 func TestCheckName(t *testing.T) {
 	name := func(expr string) string {
@@ -282,6 +336,7 @@ message Plain { int64 id = 1; }
 		"":                              "import_path is required",
 		"import_path=example.com/my-db": "valid package name",
 		"unknown=1":                     "unknown parameter",
+		"comments=yes":                  "want true or false",
 		"func.id=example.com/id":        "want import/path;Ident",
 		"func.id=example.com/id;next":   "exported",
 		"func.Id=example.com/id;Next":   "must match",

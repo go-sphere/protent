@@ -36,6 +36,9 @@ const (
 	// maxKeyColumns is the limit of MySQL for the columns of an index.
 	maxKeyColumns = 16
 	maxIdent      = 64
+	// maxTableComment and maxColumnComment are limits of MySQL, in characters.
+	maxTableComment  = 2048
+	maxColumnComment = 1024
 )
 
 var identifier = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]*$")
@@ -119,6 +122,7 @@ func (p *parser) parseTable(m *protogen.Message, opts *protentpb.Table) {
 		t.Name = tableName(t.GoName)
 	}
 	p.checkIdent(m.Desc, "table", t.Name)
+	t.Comment = p.comment(m.Desc, m.Comments, maxTableComment)
 	p.tables = append(p.tables, t)
 
 	hasKey := false
@@ -161,6 +165,41 @@ func (p *parser) parseTable(m *protogen.Message, opts *protentpb.Table) {
 		p.parseIndex(t, idx)
 	}
 	p.parseChecks(t, opts.GetChecks())
+}
+
+// comment returns the first paragraph of a proto comment for the database, or nothing
+// without the parameter.
+func (p *parser) comment(d protoreflect.Descriptor, c protogen.CommentSet, limit int) string {
+	if !p.cfg.Comments {
+		return ""
+	}
+	var words []string
+	for line := range strings.Lines(string(cmp.Or(c.Leading, c.Trailing))) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "buf:") {
+			continue
+		}
+		if line == "" && len(words) > 0 {
+			break
+		}
+		words = append(words, strings.Fields(line)...)
+	}
+	// The migration escapes what is not printable as Go does, not as SQL does, and MySQL
+	// keeps comments in utf8mb3. Either way it would find a difference every time.
+	text := strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) || r > 0xFFFF {
+			return -1
+		}
+		return r
+	}, strings.Join(words, " "))
+	// It also takes a text in quotes for one that is already escaped.
+	if n := len(text); n > 1 && text[0] == text[n-1] && strings.ContainsRune("\"'", rune(text[0])) {
+		text += "."
+	}
+	if n := utf8.RuneCountInString(text); n > limit {
+		p.failf(d, "the first paragraph of the comment has %d characters, and MySQL keeps at most %d: shorten it", n, limit)
+	}
+	return text
 }
 
 func (p *parser) checkKey(f *protogen.Field, opts *protentpb.Column) {
@@ -228,6 +267,7 @@ func (p *parser) parseColumn(t *table, f *protogen.Field, opts *protentpb.Column
 		c.Kind, c.Enum = p.valueKind(f)
 	}
 	p.checkIdent(d, "column", c.Name)
+	c.Comment = p.comment(d, f.Comments, maxColumnComment)
 	if f.GoName == t.GoName {
 		p.failf(d, "the method Set%s would exist twice, for the field and for the message: rename the field", f.GoName)
 	}

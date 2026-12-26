@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -114,6 +115,13 @@ func (c *SessionClient) UpdateOneID(id string) *SessionUpdateOne {
 	b := &SessionUpdateOne{sessionUpdateOne: update}
 	b.sessionSetters = sessionSetters[*SessionUpdateOne]{mu, b}
 	return b
+}
+
+// LoadUserId returns the User rows that user_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *SessionClient) LoadUserId(ctx context.Context, ms ...*shopdb.Session) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Session) *int64 { return &m.UserId })...)
 }
 
 // SessionCreate builds an INSERT of one row.

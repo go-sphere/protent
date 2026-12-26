@@ -39,3 +39,6 @@
   have a `collation`. The README says what each database makes of them.
 - `update_func` names a function that gives a column a new value on every update.
 - `on_delete` turns `references` into a foreign key. Without it, nothing changes.
+- `references` generates methods that load the other side for many messages with one query:
+  `client.Post.LoadAuthorId(ctx, posts...)` and `client.Author.LoadPostByAuthorId(ctx, authors)`.
+- The plugin parameter `comments=true` writes proto comments to the tables and columns of MySQL.

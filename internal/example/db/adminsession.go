@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -110,6 +111,13 @@ func (c *AdminSessionClient) UpdateOneID(id int64) *AdminSessionUpdateOne {
 	b := &AdminSessionUpdateOne{adminSessionUpdateOne: update}
 	b.adminSessionSetters = adminSessionSetters[*AdminSessionUpdateOne]{mu, b}
 	return b
+}
+
+// LoadUid returns the Admin rows that uid points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *AdminSessionClient) LoadUid(ctx context.Context, ms ...*dbpb.AdminSession) (map[int64]*dbpb.Admin, error) {
+	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *dbpb.AdminSession) *int64 { return &m.Uid })...)
 }
 
 // AdminSessionCreate builds an INSERT of one row.

@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -107,6 +108,13 @@ func (c *PaymentClient) UpdateOneID(id int64) *PaymentUpdateOne {
 	b := &PaymentUpdateOne{paymentUpdateOne: update}
 	b.paymentSetters = paymentSetters[*PaymentUpdateOne]{mu, b}
 	return b
+}
+
+// LoadOrderId returns the Order rows that order_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *PaymentClient) LoadOrderId(ctx context.Context, ms ...*shopdb.Payment) (map[int64]*shopdb.Order, error) {
+	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Payment) *int64 { return &m.OrderId })...)
 }
 
 // PaymentCreate builds an INSERT of one row.

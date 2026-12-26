@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -111,6 +112,16 @@ func (c *TicketClient) UpdateOneID(id int64) *TicketUpdateOne {
 	b.ticketSetters = ticketSetters[*TicketUpdateOne]{mu, b}
 	b.ticketAdders = ticketAdders[*TicketUpdateOne]{mu, b}
 	return b
+}
+
+// LoadReplyByTicketId returns the Reply rows whose ticket_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *TicketClient) LoadReplyByTicketId(ctx context.Context, ms []*other.Ticket, opts ...func(q *ReplyQuery)) (map[int64][]*other.Reply, error) {
+	return runtime.LoadReferencing(ctx, replyClientOf(c.drv).replyClient, "ticket_id",
+		func(m *other.Reply) *int64 { return &m.TicketId },
+		runtime.Refs(ms, func(m *other.Ticket) *int64 { return &m.Id }), opts)
 }
 
 // TicketCreate builds an INSERT of one row.

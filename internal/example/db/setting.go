@@ -5,12 +5,14 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	setting "github.com/go-sphere/protent/internal/example/db/setting"
 	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
+	other "github.com/go-sphere/protent/internal/example/other"
 	runtime "github.com/go-sphere/protent/runtime"
 )
 
@@ -82,6 +84,16 @@ func (c *SettingClient) UpdateOneID(id string) *SettingUpdateOne {
 	b := &SettingUpdateOne{settingUpdateOne: update}
 	b.settingSetters = settingSetters[*SettingUpdateOne]{mu, b}
 	return b
+}
+
+// LoadReplyBySettingId returns the Reply rows whose setting_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *SettingClient) LoadReplyBySettingId(ctx context.Context, ms []*dbpb.Setting, opts ...func(q *ReplyQuery)) (map[string][]*other.Reply, error) {
+	return runtime.LoadReferencing(ctx, replyClientOf(c.drv).replyClient, "setting_id",
+		func(m *other.Reply) *string { return m.SettingId },
+		runtime.Refs(ms, func(m *dbpb.Setting) *string { return &m.Id }), opts)
 }
 
 // SettingCreate builds an INSERT of one row.

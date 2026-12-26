@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
@@ -21,6 +22,8 @@ type Config struct {
 	ImportPath string
 	// Funcs maps the names used by default_func and update_func to Go functions.
 	Funcs map[string]protogen.GoIdent
+	// Comments writes the proto comments of tables and columns to the database.
+	Comments bool
 }
 
 var funcName = regexp.MustCompile("^[a-z][a-z0-9_]*$")
@@ -32,6 +35,14 @@ func (c *Config) Set(name, value string) error {
 			return fmt.Errorf("import_path %q: the last element must be a valid package name", value)
 		}
 		c.ImportPath = value
+		return nil
+	}
+	if name == "comments" {
+		on, err := strconv.ParseBool(value)
+		if err != nil {
+			return fmt.Errorf("parameter comments=%s: want true or false", value)
+		}
+		c.Comments = on
 		return nil
 	}
 	fn, ok := strings.CutPrefix(name, "func.")

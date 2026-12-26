@@ -24,14 +24,15 @@ buf generate                   # after a change in proto/
 
 | Topic | Code |
 |---|---|
-| Fields of a table that are filled from other tables (`ignore`), without a query per row | `loadProducts` |
+| Fields of a table that are filled from other tables (`ignore`), with one query for each table | `loadProducts` |
 | JSON columns: `map`, `repeated`, a message, `Struct`, a copy of another table | `Product`, `Order.ship_to` |
 | A partial update from a `FieldMask`, with a list of what users may change | `UpdateUser` |
 | Clearing sensitive fields, also inside of JSON | `TestAccount`, `TestOrder` |
 | Keeping a sensitive field inside of JSON when a cleared message comes back | `UpdateUser` |
 | Search with optional conditions, relations and a sort order from the request | `ListProducts` |
 | Sorting and filtering by a name from the request, safely | `orderBy`, `hasAttribute` |
-| Many-to-many, and an upsert of several rows | `tagIDs`, `saveTags`, `saveSkus` |
+| Many-to-many, and an upsert of several rows | `loadProducts`, `tagIDs`, `saveTags`, `saveSkus` |
+| Proto comments in the database (`comments=true`) | `buf.gen.yaml` |
 | A column that is computed from another table | `updateMinPrice`, with `Modify` |
 | A value that every concurrent write must count | `AddReview`, `TestConcurrentReviews` |
 | Rows that are locked in the same order everywhere | `lockProducts`, `inLockOrder`, `TestConcurrentEdits`, `TestConcurrentImports` |

@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -188,6 +189,13 @@ func (c *SMSOutboxClient) UpdateOneID(id uint32) *SMSOutboxUpdateOne {
 	b.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpdateOne]{mu, b}
 	b.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpdateOne]{mu, b}
 	return b
+}
+
+// LoadAdminId returns the Admin rows that admin_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *SMSOutboxClient) LoadAdminId(ctx context.Context, ms ...*other.SMSOutbox) (map[int64]*dbpb.Admin, error) {
+	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.SMSOutbox) *int64 { return &m.AdminId })...)
 }
 
 // SMSOutboxCreate builds an INSERT of one row.

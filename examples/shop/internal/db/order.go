@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -145,6 +146,60 @@ func (c *OrderClient) UpdateOneID(id int64) *OrderUpdateOne {
 	b.orderSetters = orderSetters[*OrderUpdateOne]{mu, b}
 	b.orderAdders = orderAdders[*OrderUpdateOne]{mu, b}
 	return b
+}
+
+// LoadUserId returns the User rows that user_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *OrderClient) LoadUserId(ctx context.Context, ms ...*shopdb.Order) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.UserId })...)
+}
+
+// LoadCouponId returns the Coupon rows that coupon_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *OrderClient) LoadCouponId(ctx context.Context, ms ...*shopdb.Order) (map[int64]*shopdb.Coupon, error) {
+	return couponClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Order) *int64 { return m.CouponId })...)
+}
+
+// LoadOrderItemByOrderId returns the OrderItem rows whose order_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderClient) LoadOrderItemByOrderId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *OrderItemQuery)) (map[int64][]*shopdb.OrderItem, error) {
+	return runtime.LoadReferencing(ctx, orderItemClientOf(c.drv).orderItemClient, "order_id",
+		func(m *shopdb.OrderItem) *int64 { return &m.OrderId },
+		runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.Id }), opts)
+}
+
+// LoadPaymentByOrderId returns the Payment rows whose order_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderClient) LoadPaymentByOrderId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *PaymentQuery)) (map[int64][]*shopdb.Payment, error) {
+	return runtime.LoadReferencing(ctx, paymentClientOf(c.drv).paymentClient, "order_id",
+		func(m *shopdb.Payment) *int64 { return &m.OrderId },
+		runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.Id }), opts)
+}
+
+// LoadUserCouponByOrderId returns the UserCoupon rows whose order_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderClient) LoadUserCouponByOrderId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *UserCouponQuery)) (map[int64][]*shopdb.UserCoupon, error) {
+	return runtime.LoadReferencing(ctx, userCouponClientOf(c.drv).userCouponClient, "order_id",
+		func(m *shopdb.UserCoupon) *int64 { return m.OrderId },
+		runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.Id }), opts)
+}
+
+// LoadStockLogByOrderId returns the StockLog rows whose order_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *OrderClient) LoadStockLogByOrderId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *StockLogQuery)) (map[int64][]*shopdb.StockLog, error) {
+	return runtime.LoadReferencing(ctx, stockLogClientOf(c.drv).stockLogClient, "order_id",
+		func(m *shopdb.StockLog) *int64 { return m.OrderId },
+		runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.Id }), opts)
 }
 
 // OrderCreate builds an INSERT of one row.

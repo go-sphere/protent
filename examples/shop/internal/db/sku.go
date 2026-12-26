@@ -5,6 +5,7 @@
 package db
 
 import (
+	context "context"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
@@ -135,6 +136,33 @@ func (c *SkuClient) UpdateOneID(id int64) *SkuUpdateOne {
 	b.skuSetters = skuSetters[*SkuUpdateOne]{mu, b}
 	b.skuAdders = skuAdders[*SkuUpdateOne]{mu, b}
 	return b
+}
+
+// LoadProductId returns the Product rows that product_id points to, by primary key. It
+// takes one query for all messages. A reference that is unset, or points to nothing,
+// has no entry.
+func (c *SkuClient) LoadProductId(ctx context.Context, ms ...*shopdb.Sku) (map[int64]*shopdb.Product, error) {
+	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Sku) *int64 { return &m.ProductId })...)
+}
+
+// LoadOrderItemBySkuId returns the OrderItem rows whose sku_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *SkuClient) LoadOrderItemBySkuId(ctx context.Context, ms []*shopdb.Sku, opts ...func(q *OrderItemQuery)) (map[int64][]*shopdb.OrderItem, error) {
+	return runtime.LoadReferencing(ctx, orderItemClientOf(c.drv).orderItemClient, "sku_id",
+		func(m *shopdb.OrderItem) *int64 { return &m.SkuId },
+		runtime.Refs(ms, func(m *shopdb.Sku) *int64 { return &m.Id }), opts)
+}
+
+// LoadStockLogBySkuId returns the StockLog rows whose sku_id points to one of the
+// messages, by the primary key of the message. It takes one query for all messages.
+// The options can filter, sort and select, but not limit: that would count the rows of
+// all messages together. Without rows, a message has no entry.
+func (c *SkuClient) LoadStockLogBySkuId(ctx context.Context, ms []*shopdb.Sku, opts ...func(q *StockLogQuery)) (map[int64][]*shopdb.StockLog, error) {
+	return runtime.LoadReferencing(ctx, stockLogClientOf(c.drv).stockLogClient, "sku_id",
+		func(m *shopdb.StockLog) *int64 { return &m.SkuId },
+		runtime.Refs(ms, func(m *shopdb.Sku) *int64 { return &m.Id }), opts)
 }
 
 // SkuCreate builds an INSERT of one row.
