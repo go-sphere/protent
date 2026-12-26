@@ -110,8 +110,11 @@ func TestInsertOfAnotherVersion(t *testing.T) {
 		}
 	})
 	t.Run("upgraded database", func(t *testing.T) {
+		if onPostgres {
+			t.Skip("v0.1.0-rc.1, whose columns had no such default on MySQL, did not support PostgreSQL")
+		}
 		client := db.NewClient(openEmpty(t))
-		script := must[[]byte](t)(os.ReadFile(filepath.Join("testdata", "schema", "v0.1.0-rc.2", databaseName(t, openEmpty(t))+".sql")))
+		script := must[[]byte](t)(os.ReadFile(filepath.Join("testdata", "schema", "v0.1.0-rc.1", databaseName(t, openEmpty(t))+".sql")))
 		if err := runScript(ctx, client, string(script)); err != nil {
 			t.Fatal(err)
 		}
