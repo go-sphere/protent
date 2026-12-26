@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"slices"
 
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
@@ -23,6 +24,24 @@ func NewTableClient[M any, P ~func(*sql.Selector), K Key](drv dialect.Driver, ta
 // Get returns the row with the given primary key, or a *NotFoundError.
 func (c *TableClient[M, P, K]) Get(ctx context.Context, id K) (*M, error) {
 	return c.Query().Where(P(sql.FieldEQ(c.table.key().Name, id))).First(ctx)
+}
+
+// GetMany returns the rows with the given primary keys, by key. It leaves out
+// the ones that do not exist, and runs no query if there are no keys.
+func (c *TableClient[M, P, K]) GetMany(ctx context.Context, ids ...K) (map[K]*M, error) {
+	out := make(map[K]*M, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	ms, err := c.Query().Where(P(sql.FieldIn(c.table.key().Name, ids...))).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range ms {
+		out[*c.table.id(m)] = m
+	}
+	return out, nil
 }
 
 // Query starts a query.

@@ -35,7 +35,7 @@ const (
 	FieldRating      = "rating"
 	FieldReviewCount = "review_count"
 	FieldViews       = "views"
-	// min_price is the lowest price of the SKUs, for sorting.
+	// min_price is the lowest price of the enabled SKUs, for sorting.
 	FieldMinPrice = "min_price"
 	// deleted_at marks a deleted product, which orders still refer to.
 	FieldDeletedAt = "deleted_at"
@@ -50,12 +50,12 @@ func And(ps ...predicate.Product) predicate.Product {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Product) predicate.Product {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Product) predicate.Product {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Product {
@@ -182,11 +182,11 @@ func TitleHasSuffix(v string) predicate.Product {
 }
 
 func TitleEqualFold(v string) predicate.Product {
-	return sql.FieldEqualFold(FieldTitle, v)
+	return runtime.EqualFold(FieldTitle, v)
 }
 
 func TitleContainsFold(v string) predicate.Product {
-	return sql.FieldContainsFold(FieldTitle, v)
+	return runtime.ContainsFold(FieldTitle, v)
 }
 
 func TitleIn(vs ...string) predicate.Product {
@@ -239,11 +239,11 @@ func SlugHasSuffix(v string) predicate.Product {
 }
 
 func SlugEqualFold(v string) predicate.Product {
-	return sql.FieldEqualFold(FieldSlug, v)
+	return runtime.EqualFold(FieldSlug, v)
 }
 
 func SlugContainsFold(v string) predicate.Product {
-	return sql.FieldContainsFold(FieldSlug, v)
+	return runtime.ContainsFold(FieldSlug, v)
 }
 
 func SlugIn(vs ...string) predicate.Product {
@@ -296,11 +296,11 @@ func DescriptionHasSuffix(v string) predicate.Product {
 }
 
 func DescriptionEqualFold(v string) predicate.Product {
-	return sql.FieldEqualFold(FieldDescription, v)
+	return runtime.EqualFold(FieldDescription, v)
 }
 
 func DescriptionContainsFold(v string) predicate.Product {
-	return sql.FieldContainsFold(FieldDescription, v)
+	return runtime.ContainsFold(FieldDescription, v)
 }
 
 func DescriptionIn(vs ...string) predicate.Product {
@@ -636,67 +636,67 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
-var refProductTagProductId = runtime.Reference{Table: "product_tags", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
+var refProductTagByProductId = runtime.Reference{Table: "product_tags", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
 
 // HasProductTagByProductId matches the rows that the product_id of a ProductTag points to.
 func HasProductTagByProductId() predicate.Product {
-	return runtime.HasReferencing[predicate.ProductTag](refProductTagProductId)
+	return runtime.HasReferencing[predicate.ProductTag](refProductTagByProductId)
 }
 
 // HasProductTagByProductIdWith matches the rows that the product_id of a ProductTag matching
 // all predicates points to.
 func HasProductTagByProductIdWith(ps ...predicate.ProductTag) predicate.Product {
-	return runtime.HasReferencing(refProductTagProductId, ps...)
+	return runtime.HasReferencing(refProductTagByProductId, ps...)
 }
 
-var refSkuProductId = runtime.Reference{Table: "skus", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
+var refSkuByProductId = runtime.Reference{Table: "skus", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
 
 // HasSkuByProductId matches the rows that the product_id of a Sku points to.
 func HasSkuByProductId() predicate.Product {
-	return runtime.HasReferencing[predicate.Sku](refSkuProductId)
+	return runtime.HasReferencing[predicate.Sku](refSkuByProductId)
 }
 
 // HasSkuByProductIdWith matches the rows that the product_id of a Sku matching
 // all predicates points to.
 func HasSkuByProductIdWith(ps ...predicate.Sku) predicate.Product {
-	return runtime.HasReferencing(refSkuProductId, ps...)
+	return runtime.HasReferencing(refSkuByProductId, ps...)
 }
 
-var refReviewProductId = runtime.Reference{Table: "reviews", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
+var refReviewByProductId = runtime.Reference{Table: "reviews", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
 
 // HasReviewByProductId matches the rows that the product_id of a Review points to.
 func HasReviewByProductId() predicate.Product {
-	return runtime.HasReferencing[predicate.Review](refReviewProductId)
+	return runtime.HasReferencing[predicate.Review](refReviewByProductId)
 }
 
 // HasReviewByProductIdWith matches the rows that the product_id of a Review matching
 // all predicates points to.
 func HasReviewByProductIdWith(ps ...predicate.Review) predicate.Product {
-	return runtime.HasReferencing(refReviewProductId, ps...)
+	return runtime.HasReferencing(refReviewByProductId, ps...)
 }
 
-var refOrderItemProductId = runtime.Reference{Table: "order_items", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
+var refOrderItemByProductId = runtime.Reference{Table: "order_items", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
 
 // HasOrderItemByProductId matches the rows that the product_id of a OrderItem points to.
 func HasOrderItemByProductId() predicate.Product {
-	return runtime.HasReferencing[predicate.OrderItem](refOrderItemProductId)
+	return runtime.HasReferencing[predicate.OrderItem](refOrderItemByProductId)
 }
 
 // HasOrderItemByProductIdWith matches the rows that the product_id of a OrderItem matching
 // all predicates points to.
 func HasOrderItemByProductIdWith(ps ...predicate.OrderItem) predicate.Product {
-	return runtime.HasReferencing(refOrderItemProductId, ps...)
+	return runtime.HasReferencing(refOrderItemByProductId, ps...)
 }
 
-var refDailySalesProductId = runtime.Reference{Table: "daily_sales", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
+var refDailySalesByProductId = runtime.Reference{Table: "daily_sales", Key: "id", Column: "product_id", RefTable: Table, RefKey: FieldId}
 
 // HasDailySalesByProductId matches the rows that the product_id of a DailySales points to.
 func HasDailySalesByProductId() predicate.Product {
-	return runtime.HasReferencing[predicate.DailySales](refDailySalesProductId)
+	return runtime.HasReferencing[predicate.DailySales](refDailySalesByProductId)
 }
 
 // HasDailySalesByProductIdWith matches the rows that the product_id of a DailySales matching
 // all predicates points to.
 func HasDailySalesByProductIdWith(ps ...predicate.DailySales) predicate.Product {
-	return runtime.HasReferencing(refDailySalesProductId, ps...)
+	return runtime.HasReferencing(refDailySalesByProductId, ps...)
 }

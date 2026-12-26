@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	auditlog "github.com/go-sphere/protent/examples/shop/internal/db/auditlog"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -60,14 +61,15 @@ type AuditLogClient struct {
 	drv dialect.Driver
 }
 
-func newAuditLogClient(drv dialect.Driver) *AuditLogClient {
+func auditLogClientOf(drv dialect.Driver) *AuditLogClient {
 	return &AuditLogClient{auditLogClient: runtime.NewTableClient[shopdb.AuditLog, predicate.AuditLog](drv, auditLogTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *AuditLogClient) Create() *AuditLogCreate {
-	b := &AuditLogCreate{auditLogCreate: runtime.NewCreate(c.drv, auditLogTable)}
-	b.auditLogSetters = auditLogSetters[*AuditLogCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, auditLogTable)
+	b := &AuditLogCreate{auditLogCreate: create}
+	b.auditLogSetters = auditLogSetters[*AuditLogCreate]{mu, b}
 	return b
 }
 
@@ -82,17 +84,19 @@ func (c *AuditLogClient) CreateBulk(builders ...*AuditLogCreate) *AuditLogCreate
 
 // Update starts an UPDATE of every row that matches.
 func (c *AuditLogClient) Update() *AuditLogUpdate {
-	b := &AuditLogUpdate{auditLogUpdate: runtime.NewUpdate[shopdb.AuditLog, predicate.AuditLog](c.drv, auditLogTable)}
-	b.auditLogSetters = auditLogSetters[*AuditLogUpdate]{b.Mutation(), b}
-	b.auditLogAdders = auditLogAdders[*AuditLogUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.AuditLog, predicate.AuditLog](c.drv, auditLogTable)
+	b := &AuditLogUpdate{auditLogUpdate: update}
+	b.auditLogSetters = auditLogSetters[*AuditLogUpdate]{mu, b}
+	b.auditLogAdders = auditLogAdders[*AuditLogUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *AuditLogClient) UpdateOneID(id int64) *AuditLogUpdateOne {
-	b := &AuditLogUpdateOne{auditLogUpdateOne: runtime.NewUpdateOne[shopdb.AuditLog, predicate.AuditLog](c.drv, auditLogTable, id)}
-	b.auditLogSetters = auditLogSetters[*AuditLogUpdateOne]{b.Mutation(), b}
-	b.auditLogAdders = auditLogAdders[*AuditLogUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.AuditLog, predicate.AuditLog](c.drv, auditLogTable, id)
+	b := &AuditLogUpdateOne{auditLogUpdateOne: update}
+	b.auditLogSetters = auditLogSetters[*AuditLogUpdateOne]{mu, b}
+	b.auditLogAdders = auditLogAdders[*AuditLogUpdateOne]{mu, b}
 	return b
 }
 
@@ -104,7 +108,7 @@ type AuditLogCreate struct {
 
 // SetId sets id.
 func (b *AuditLogCreate) SetId(v int64) *AuditLogCreate {
-	b.Mutation().Set(auditlog.FieldId, func(m *shopdb.AuditLog) { m.Id = v })
+	b.mu.Set(auditlog.FieldId, func(m *shopdb.AuditLog) { m.Id = v })
 	return b
 }
 
@@ -112,7 +116,7 @@ func (b *AuditLogCreate) SetId(v int64) *AuditLogCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *AuditLogCreate) OnConflictColumns(columns ...string) *AuditLogUpsert {
-	return newAuditLogUpsert(runtime.NewUpsert(b.auditLogCreate, columns...))
+	return auditLogUpsertOf(runtime.NewUpsert(b.auditLogCreate, columns...))
 }
 
 // AuditLogCreateBulk builds one INSERT of several rows.
@@ -122,13 +126,13 @@ type AuditLogCreateBulk struct {
 
 // OnConflictColumns is AuditLogCreate.OnConflictColumns for every row.
 func (b *AuditLogCreateBulk) OnConflictColumns(columns ...string) *AuditLogUpsert {
-	return newAuditLogUpsert(runtime.NewBulkUpsert(b.auditLogCreateBulk, columns...))
+	return auditLogUpsertOf(runtime.NewBulkUpsert(b.auditLogCreateBulk, columns...))
 }
 
-func newAuditLogUpsert(upsert *auditLogUpsert) *AuditLogUpsert {
+func auditLogUpsertOf(upsert *auditLogUpsert, mu *runtime.Mutation[shopdb.AuditLog]) *AuditLogUpsert {
 	u := &AuditLogUpsert{auditLogUpsert: upsert}
-	u.auditLogSetters = auditLogSetters[*AuditLogUpsert]{u.Mutation(), u}
-	u.auditLogAdders = auditLogAdders[*AuditLogUpsert]{u.Mutation(), u}
+	u.auditLogSetters = auditLogSetters[*AuditLogUpsert]{mu, u}
+	u.auditLogAdders = auditLogAdders[*AuditLogUpsert]{mu, u}
 	return u
 }
 
@@ -139,16 +143,17 @@ type AuditLogUpsert struct {
 	auditLogAdders[*AuditLogUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *AuditLogUpsert) UpdateNewValues() *AuditLogUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.auditLogUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *AuditLogUpsert) Ignore() *AuditLogUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.auditLogUpsert)
 	return u
 }
 
@@ -161,7 +166,15 @@ type AuditLogUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *AuditLogUpdate) Where(ps ...predicate.AuditLog) *AuditLogUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.auditLogUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *AuditLogUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *AuditLogUpdate {
+	runtime.Modify(b.auditLogUpdate, modifiers...)
 	return b
 }
 
@@ -174,7 +187,16 @@ type AuditLogUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *AuditLogUpdateOne) Where(ps ...predicate.AuditLog) *AuditLogUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.auditLogUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *AuditLogUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *AuditLogUpdateOne {
+	runtime.Modify(b.auditLogUpdateOne, modifiers...)
 	return b
 }
 

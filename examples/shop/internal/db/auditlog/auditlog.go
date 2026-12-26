@@ -6,7 +6,6 @@
 package auditlog
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -32,12 +31,12 @@ func And(ps ...predicate.AuditLog) predicate.AuditLog {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.AuditLog) predicate.AuditLog {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.AuditLog) predicate.AuditLog {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.AuditLog {
@@ -172,11 +171,11 @@ func ActionHasSuffix(v string) predicate.AuditLog {
 }
 
 func ActionEqualFold(v string) predicate.AuditLog {
-	return sql.FieldEqualFold(FieldAction, v)
+	return runtime.EqualFold(FieldAction, v)
 }
 
 func ActionContainsFold(v string) predicate.AuditLog {
-	return sql.FieldContainsFold(FieldAction, v)
+	return runtime.ContainsFold(FieldAction, v)
 }
 
 func ActionIn(vs ...string) predicate.AuditLog {

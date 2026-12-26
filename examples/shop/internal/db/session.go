@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	session "github.com/go-sphere/protent/examples/shop/internal/db/session"
@@ -78,14 +79,15 @@ type SessionClient struct {
 	drv dialect.Driver
 }
 
-func newSessionClient(drv dialect.Driver) *SessionClient {
+func sessionClientOf(drv dialect.Driver) *SessionClient {
 	return &SessionClient{sessionClient: runtime.NewTableClient[shopdb.Session, predicate.Session](drv, sessionTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *SessionClient) Create() *SessionCreate {
-	b := &SessionCreate{sessionCreate: runtime.NewCreate(c.drv, sessionTable)}
-	b.sessionSetters = sessionSetters[*SessionCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, sessionTable)
+	b := &SessionCreate{sessionCreate: create}
+	b.sessionSetters = sessionSetters[*SessionCreate]{mu, b}
 	return b
 }
 
@@ -100,15 +102,17 @@ func (c *SessionClient) CreateBulk(builders ...*SessionCreate) *SessionCreateBul
 
 // Update starts an UPDATE of every row that matches.
 func (c *SessionClient) Update() *SessionUpdate {
-	b := &SessionUpdate{sessionUpdate: runtime.NewUpdate[shopdb.Session, predicate.Session](c.drv, sessionTable)}
-	b.sessionSetters = sessionSetters[*SessionUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Session, predicate.Session](c.drv, sessionTable)
+	b := &SessionUpdate{sessionUpdate: update}
+	b.sessionSetters = sessionSetters[*SessionUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *SessionClient) UpdateOneID(id string) *SessionUpdateOne {
-	b := &SessionUpdateOne{sessionUpdateOne: runtime.NewUpdateOne[shopdb.Session, predicate.Session](c.drv, sessionTable, id)}
-	b.sessionSetters = sessionSetters[*SessionUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Session, predicate.Session](c.drv, sessionTable, id)
+	b := &SessionUpdateOne{sessionUpdateOne: update}
+	b.sessionSetters = sessionSetters[*SessionUpdateOne]{mu, b}
 	return b
 }
 
@@ -120,31 +124,31 @@ type SessionCreate struct {
 
 // SetId sets id.
 func (b *SessionCreate) SetId(v string) *SessionCreate {
-	b.Mutation().Set(session.FieldId, func(m *shopdb.Session) { m.Id = v })
+	b.mu.Set(session.FieldId, func(m *shopdb.Session) { m.Id = v })
 	return b
 }
 
 // SetUserId sets user_id.
 func (b *SessionCreate) SetUserId(v int64) *SessionCreate {
-	b.Mutation().Set(session.FieldUserId, func(m *shopdb.Session) { m.UserId = v })
+	b.mu.Set(session.FieldUserId, func(m *shopdb.Session) { m.UserId = v })
 	return b
 }
 
 // SetTokenHash sets token_hash.
 func (b *SessionCreate) SetTokenHash(v string) *SessionCreate {
-	b.Mutation().Set(session.FieldTokenHash, func(m *shopdb.Session) { m.TokenHash = v })
+	b.mu.Set(session.FieldTokenHash, func(m *shopdb.Session) { m.TokenHash = v })
 	return b
 }
 
 // SetClientIpv4 sets ip.
 func (b *SessionCreate) SetClientIpv4(v uint32) *SessionCreate {
-	b.Mutation().Set(session.FieldClientIpv4, func(m *shopdb.Session) { m.ClientIpv4 = v })
+	b.mu.Set(session.FieldClientIpv4, func(m *shopdb.Session) { m.ClientIpv4 = v })
 	return b
 }
 
 // SetExpiresAt sets expires_at.
 func (b *SessionCreate) SetExpiresAt(v *timestamppb.Timestamp) *SessionCreate {
-	b.Mutation().Set(session.FieldExpiresAt, func(m *shopdb.Session) { m.ExpiresAt = v })
+	b.mu.Set(session.FieldExpiresAt, func(m *shopdb.Session) { m.ExpiresAt = v })
 	return b
 }
 
@@ -152,7 +156,7 @@ func (b *SessionCreate) SetExpiresAt(v *timestamppb.Timestamp) *SessionCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SessionCreate) OnConflictColumns(columns ...string) *SessionUpsert {
-	return newSessionUpsert(runtime.NewUpsert(b.sessionCreate, columns...))
+	return sessionUpsertOf(runtime.NewUpsert(b.sessionCreate, columns...))
 }
 
 // SessionCreateBulk builds one INSERT of several rows.
@@ -162,12 +166,12 @@ type SessionCreateBulk struct {
 
 // OnConflictColumns is SessionCreate.OnConflictColumns for every row.
 func (b *SessionCreateBulk) OnConflictColumns(columns ...string) *SessionUpsert {
-	return newSessionUpsert(runtime.NewBulkUpsert(b.sessionCreateBulk, columns...))
+	return sessionUpsertOf(runtime.NewBulkUpsert(b.sessionCreateBulk, columns...))
 }
 
-func newSessionUpsert(upsert *sessionUpsert) *SessionUpsert {
+func sessionUpsertOf(upsert *sessionUpsert, mu *runtime.Mutation[shopdb.Session]) *SessionUpsert {
 	u := &SessionUpsert{sessionUpsert: upsert}
-	u.sessionSetters = sessionSetters[*SessionUpsert]{u.Mutation(), u}
+	u.sessionSetters = sessionSetters[*SessionUpsert]{mu, u}
 	return u
 }
 
@@ -177,16 +181,17 @@ type SessionUpsert struct {
 	sessionSetters[*SessionUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *SessionUpsert) UpdateNewValues() *SessionUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.sessionUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *SessionUpsert) Ignore() *SessionUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.sessionUpsert)
 	return u
 }
 
@@ -198,7 +203,15 @@ type SessionUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *SessionUpdate) Where(ps ...predicate.Session) *SessionUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.sessionUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *SessionUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *SessionUpdate {
+	runtime.Modify(b.sessionUpdate, modifiers...)
 	return b
 }
 
@@ -210,7 +223,16 @@ type SessionUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *SessionUpdateOne) Where(ps ...predicate.Session) *SessionUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.sessionUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *SessionUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *SessionUpdateOne {
+	runtime.Modify(b.sessionUpdateOne, modifiers...)
 	return b
 }
 

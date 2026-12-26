@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	enums "github.com/go-sphere/protent/internal/example/db/enums"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	sample "github.com/go-sphere/protent/internal/example/db/sample"
@@ -35,6 +36,7 @@ var sampleTable = runtime.NewTable(sample.Table, func(m *dbpb.Sample) *int64 { r
 	&runtime.Column[dbpb.Sample]{
 		Name:     sample.FieldLang,
 		Codec:    runtime.Scalar(func(m *dbpb.Sample) *string { return &m.Lang }),
+		Size:     255,
 		OnCreate: func(m *dbpb.Sample, _ time.Time) { m.Lang = "en" },
 	},
 	&runtime.Column[dbpb.Sample]{
@@ -81,6 +83,7 @@ var sampleTable = runtime.NewTable(sample.Table, func(m *dbpb.Sample) *int64 { r
 	&runtime.Column[dbpb.Sample]{
 		Name:  sample.FieldOptStr,
 		Codec: runtime.Optional(func(m *dbpb.Sample) **string { return &m.OptStr }),
+		Size:  255,
 	},
 	&runtime.Column[dbpb.Sample]{
 		Name:  sample.FieldOptI64,
@@ -159,6 +162,10 @@ var sampleTable = runtime.NewTable(sample.Table, func(m *dbpb.Sample) *int64 { r
 		OnCreate: func(m *dbpb.Sample, now time.Time) { m.UpdatedAt = now.UnixMilli() },
 		OnUpdate: func(m *dbpb.Sample, now time.Time) { m.UpdatedAt = now.UnixMilli() },
 	},
+	&runtime.Column[dbpb.Sample]{
+		Name:  sample.FieldAnyJson,
+		Codec: runtime.Message(func(m *dbpb.Sample) **structpb.Value { return &m.AnyJson }),
+	},
 )
 
 type (
@@ -181,14 +188,15 @@ type SampleClient struct {
 	drv dialect.Driver
 }
 
-func newSampleClient(drv dialect.Driver) *SampleClient {
+func sampleClientOf(drv dialect.Driver) *SampleClient {
 	return &SampleClient{sampleClient: runtime.NewTableClient[dbpb.Sample, predicate.Sample](drv, sampleTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *SampleClient) Create() *SampleCreate {
-	b := &SampleCreate{sampleCreate: runtime.NewCreate(c.drv, sampleTable)}
-	b.sampleSetters = sampleSetters[*SampleCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, sampleTable)
+	b := &SampleCreate{sampleCreate: create}
+	b.sampleSetters = sampleSetters[*SampleCreate]{mu, b}
 	return b
 }
 
@@ -203,17 +211,19 @@ func (c *SampleClient) CreateBulk(builders ...*SampleCreate) *SampleCreateBulk {
 
 // Update starts an UPDATE of every row that matches.
 func (c *SampleClient) Update() *SampleUpdate {
-	b := &SampleUpdate{sampleUpdate: runtime.NewUpdate[dbpb.Sample, predicate.Sample](c.drv, sampleTable)}
-	b.sampleSetters = sampleSetters[*SampleUpdate]{b.Mutation(), b}
-	b.sampleAdders = sampleAdders[*SampleUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[dbpb.Sample, predicate.Sample](c.drv, sampleTable)
+	b := &SampleUpdate{sampleUpdate: update}
+	b.sampleSetters = sampleSetters[*SampleUpdate]{mu, b}
+	b.sampleAdders = sampleAdders[*SampleUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *SampleClient) UpdateOneID(id int64) *SampleUpdateOne {
-	b := &SampleUpdateOne{sampleUpdateOne: runtime.NewUpdateOne[dbpb.Sample, predicate.Sample](c.drv, sampleTable, id)}
-	b.sampleSetters = sampleSetters[*SampleUpdateOne]{b.Mutation(), b}
-	b.sampleAdders = sampleAdders[*SampleUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[dbpb.Sample, predicate.Sample](c.drv, sampleTable, id)
+	b := &SampleUpdateOne{sampleUpdateOne: update}
+	b.sampleSetters = sampleSetters[*SampleUpdateOne]{mu, b}
+	b.sampleAdders = sampleAdders[*SampleUpdateOne]{mu, b}
 	return b
 }
 
@@ -225,7 +235,7 @@ type SampleCreate struct {
 
 // SetId sets id.
 func (b *SampleCreate) SetId(v int64) *SampleCreate {
-	b.Mutation().Set(sample.FieldId, func(m *dbpb.Sample) { m.Id = v })
+	b.mu.Set(sample.FieldId, func(m *dbpb.Sample) { m.Id = v })
 	return b
 }
 
@@ -233,7 +243,7 @@ func (b *SampleCreate) SetId(v int64) *SampleCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SampleCreate) OnConflictColumns(columns ...string) *SampleUpsert {
-	return newSampleUpsert(runtime.NewUpsert(b.sampleCreate, columns...))
+	return sampleUpsertOf(runtime.NewUpsert(b.sampleCreate, columns...))
 }
 
 // SampleCreateBulk builds one INSERT of several rows.
@@ -243,13 +253,13 @@ type SampleCreateBulk struct {
 
 // OnConflictColumns is SampleCreate.OnConflictColumns for every row.
 func (b *SampleCreateBulk) OnConflictColumns(columns ...string) *SampleUpsert {
-	return newSampleUpsert(runtime.NewBulkUpsert(b.sampleCreateBulk, columns...))
+	return sampleUpsertOf(runtime.NewBulkUpsert(b.sampleCreateBulk, columns...))
 }
 
-func newSampleUpsert(upsert *sampleUpsert) *SampleUpsert {
+func sampleUpsertOf(upsert *sampleUpsert, mu *runtime.Mutation[dbpb.Sample]) *SampleUpsert {
 	u := &SampleUpsert{sampleUpsert: upsert}
-	u.sampleSetters = sampleSetters[*SampleUpsert]{u.Mutation(), u}
-	u.sampleAdders = sampleAdders[*SampleUpsert]{u.Mutation(), u}
+	u.sampleSetters = sampleSetters[*SampleUpsert]{mu, u}
+	u.sampleAdders = sampleAdders[*SampleUpsert]{mu, u}
 	return u
 }
 
@@ -260,16 +270,17 @@ type SampleUpsert struct {
 	sampleAdders[*SampleUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *SampleUpsert) UpdateNewValues() *SampleUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.sampleUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *SampleUpsert) Ignore() *SampleUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.sampleUpsert)
 	return u
 }
 
@@ -282,7 +293,15 @@ type SampleUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *SampleUpdate) Where(ps ...predicate.Sample) *SampleUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.sampleUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *SampleUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *SampleUpdate {
+	runtime.Modify(b.sampleUpdate, modifiers...)
 	return b
 }
 
@@ -295,7 +314,16 @@ type SampleUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *SampleUpdateOne) Where(ps ...predicate.Sample) *SampleUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.sampleUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *SampleUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *SampleUpdateOne {
+	runtime.Modify(b.sampleUpdateOne, modifiers...)
 	return b
 }
 
@@ -561,6 +589,18 @@ func (s sampleSetters[B]) ClearCreatedAt() B {
 // SetUpdatedAt sets updated_at.
 func (s sampleSetters[B]) SetUpdatedAt(v int64) B {
 	s.mu.Set(sample.FieldUpdatedAt, func(m *dbpb.Sample) { m.UpdatedAt = v })
+	return s.b
+}
+
+// SetAnyJson sets any_json.
+func (s sampleSetters[B]) SetAnyJson(v *structpb.Value) B {
+	s.mu.Set(sample.FieldAnyJson, func(m *dbpb.Sample) { m.AnyJson = v })
+	return s.b
+}
+
+// ClearAnyJson sets any_json to NULL.
+func (s sampleSetters[B]) ClearAnyJson() B {
+	s.mu.Set(sample.FieldAnyJson, func(m *dbpb.Sample) { m.AnyJson = nil })
 	return s.b
 }
 

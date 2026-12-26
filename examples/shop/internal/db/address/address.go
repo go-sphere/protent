@@ -6,7 +6,6 @@
 package address
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -35,12 +34,12 @@ func And(ps ...predicate.Address) predicate.Address {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Address) predicate.Address {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Address) predicate.Address {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Address {
@@ -167,11 +166,11 @@ func ReceiverHasSuffix(v string) predicate.Address {
 }
 
 func ReceiverEqualFold(v string) predicate.Address {
-	return sql.FieldEqualFold(FieldReceiver, v)
+	return runtime.EqualFold(FieldReceiver, v)
 }
 
 func ReceiverContainsFold(v string) predicate.Address {
-	return sql.FieldContainsFold(FieldReceiver, v)
+	return runtime.ContainsFold(FieldReceiver, v)
 }
 
 func ReceiverIn(vs ...string) predicate.Address {
@@ -224,11 +223,11 @@ func PhoneHasSuffix(v string) predicate.Address {
 }
 
 func PhoneEqualFold(v string) predicate.Address {
-	return sql.FieldEqualFold(FieldPhone, v)
+	return runtime.EqualFold(FieldPhone, v)
 }
 
 func PhoneContainsFold(v string) predicate.Address {
-	return sql.FieldContainsFold(FieldPhone, v)
+	return runtime.ContainsFold(FieldPhone, v)
 }
 
 func PhoneIn(vs ...string) predicate.Address {
@@ -281,11 +280,11 @@ func CityHasSuffix(v string) predicate.Address {
 }
 
 func CityEqualFold(v string) predicate.Address {
-	return sql.FieldEqualFold(FieldCity, v)
+	return runtime.EqualFold(FieldCity, v)
 }
 
 func CityContainsFold(v string) predicate.Address {
-	return sql.FieldContainsFold(FieldCity, v)
+	return runtime.ContainsFold(FieldCity, v)
 }
 
 func CityIn(vs ...string) predicate.Address {
@@ -338,11 +337,11 @@ func StreetHasSuffix(v string) predicate.Address {
 }
 
 func StreetEqualFold(v string) predicate.Address {
-	return sql.FieldEqualFold(FieldStreet, v)
+	return runtime.EqualFold(FieldStreet, v)
 }
 
 func StreetContainsFold(v string) predicate.Address {
-	return sql.FieldContainsFold(FieldStreet, v)
+	return runtime.ContainsFold(FieldStreet, v)
 }
 
 func StreetIn(vs ...string) predicate.Address {

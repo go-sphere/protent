@@ -36,6 +36,9 @@ func main() {
 
 func run(ctx context.Context, driver, dsn string, debug bool) error {
 	if dsn == "" {
+		if driver != "sqlite" {
+			return fmt.Errorf("-dsn is required for %s", driver)
+		}
 		dir, err := os.MkdirTemp("", "protent-shop")
 		if err != nil {
 			return err

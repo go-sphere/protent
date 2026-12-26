@@ -6,7 +6,6 @@
 package adminsession
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
@@ -34,12 +33,12 @@ func And(ps ...predicate.AdminSession) predicate.AdminSession {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.AdminSession) predicate.AdminSession {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.AdminSession) predicate.AdminSession {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.AdminSession {
@@ -166,11 +165,11 @@ func SessionKeyHasSuffix(v string) predicate.AdminSession {
 }
 
 func SessionKeyEqualFold(v string) predicate.AdminSession {
-	return sql.FieldEqualFold(FieldSessionKey, v)
+	return runtime.EqualFold(FieldSessionKey, v)
 }
 
 func SessionKeyContainsFold(v string) predicate.AdminSession {
-	return sql.FieldContainsFold(FieldSessionKey, v)
+	return runtime.ContainsFold(FieldSessionKey, v)
 }
 
 func SessionKeyIn(vs ...string) predicate.AdminSession {

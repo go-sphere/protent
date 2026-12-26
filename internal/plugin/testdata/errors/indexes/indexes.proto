@@ -7,7 +7,7 @@ import "sphere/protent/protent.proto";
 
 option go_package = "example.com/indexes";
 
-message Item { // want "at least one field" "field \"nope\" does not exist" "field \"hidden\" does not exist" "the field a twice" "cannot index the JSON, bytes or text column tags" "letters, digits"
+message Item { // want "at least one field" "field \"nope\" does not exist" "field \"hidden\" does not exist" "the field a twice" "cannot index the JSON, bytes or text column tags" "letters, digits" "reserved by SQLite" "reserved by MySQL" "has 4080 bytes" "gives the unique column code" "gives the unique column code" "has 17 fields"
   option (sphere.protent.table) = {
     indexes: [
       {},
@@ -17,12 +17,40 @@ message Item { // want "at least one field" "field \"nope\" does not exist" "fie
       {fields: ["tags"]},
       {fields: ["a"], name: "a-b"},
       {fields: ["b"]},
-      {fields: ["a"], name: "shared"}
+      {fields: ["a"], name: "shared"},
+      {fields: ["code"], name: "code"},
+      {fields: ["a", "b"], name: "Code_2", unique: true},
+      {fields: ["a", "b"], name: "code_2_a", unique: true},
+      {fields: ["b", "a"], name: "code_3"},
+      {fields: ["i1", "i2", "i3", "i4", "i5", "i6", "i7", "i8", "i9", "i10", "i11", "i12", "i13", "i14", "i15", "i16", "i17"]},
+      {fields: ["a"], name: "sqlite_a"},
+      {fields: ["a"], name: "Primary"},
+      {fields: ["a", "b", "c", "d"]}
     ]
   };
   int64 id = 1;
   string a = 2;
   string b = 3;
+  string c = 6;
+  string d = 7;
+  string code = 8 [(sphere.protent.column) = {unique: true}]; // want "items_code_key\" is already used by indexes.Taken"
+  bool i1 = 11;
+  bool i2 = 12;
+  bool i3 = 13;
+  bool i4 = 14;
+  bool i5 = 15;
+  bool i6 = 16;
+  bool i7 = 17;
+  bool i8 = 18;
+  bool i9 = 19;
+  bool i10 = 20;
+  bool i11 = 21;
+  bool i12 = 22;
+  bool i13 = 23;
+  bool i14 = 24;
+  bool i15 = 25;
+  bool i16 = 26;
+  bool i17 = 27;
   repeated string tags = 4;
   string hidden = 5 [(sphere.protent.column) = {ignore: true}];
 }
@@ -31,6 +59,22 @@ message Other { // want "index name \"shared\" is already used by indexes.Item"
   option (sphere.protent.table) = {
     indexes: [
       {fields: ["a"], name: "shared"}
+    ]
+  };
+  int64 id = 1;
+  string a = 2;
+}
+
+// SQLite keeps the indexes in the namespace of the tables.
+message Taken {
+  option (sphere.protent.table) = {name: "items_code_key"};
+  int64 id = 1;
+}
+
+message Third { // want "index name \"others\" is already used by indexes.Other"
+  option (sphere.protent.table) = {
+    indexes: [
+      {fields: ["a"], name: "others"}
     ]
   };
   int64 id = 1;

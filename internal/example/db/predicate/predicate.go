@@ -21,5 +21,32 @@ type Setting func(*sql.Selector)
 // Sample is a condition on samples.
 type Sample func(*sql.Selector)
 
+// User is a condition on names_users.
+type User func(*sql.Selector)
+
+// NewUser is a condition on new_users.
+type NewUser func(*sql.Selector)
+
+// UserNew is a condition on user_news.
+type UserNew func(*sql.Selector)
+
+// UserClient is a condition on user_clients.
+type UserClient func(*sql.Selector)
+
+// UserCreate is a condition on user_creates.
+type UserCreate func(*sql.Selector)
+
+// Ctx is a condition on names_ctx.
+type Ctx func(*sql.Selector)
+
+// Alert is a condition on alerts.
+type Alert func(*sql.Selector)
+
+// Booking is a condition on bookings.
+type Booking func(*sql.Selector)
+
+// Conn is a condition on conns.
+type Conn func(*sql.Selector)
+
 // SMSOutbox is a condition on sms_outboxes.
 type SMSOutbox func(*sql.Selector)

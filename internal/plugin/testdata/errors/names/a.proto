@@ -7,7 +7,18 @@ import "sphere/protent/protent.proto";
 
 option go_package = "example.com/names";
 
+enum State {
+  STATE_UNSPECIFIED = 0;
+  STATE_ON = 1 [(sphere.protent.enum_string) = "on"];
+}
+
 message Item {
+  option (sphere.protent.table) = {};
+  int64 id = 1;
+  State state = 2;
+}
+
+message Driver { // want "conflicts with the generated code"
   option (sphere.protent.table) = {};
   int64 id = 1;
 }
@@ -28,6 +39,11 @@ message Func { // want "conflicts with the generated code"
 }
 
 message String { // want "conflicts with the generated code"
+  option (sphere.protent.table) = {};
+  int64 id = 1;
+}
+
+message Documentation { // want "conflicts with the generated code"
   option (sphere.protent.table) = {};
   int64 id = 1;
 }

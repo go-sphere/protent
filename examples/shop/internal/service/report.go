@@ -12,7 +12,6 @@ import (
 	"github.com/go-sphere/protent/examples/shop/internal/db/category"
 	"github.com/go-sphere/protent/examples/shop/internal/db/coupon"
 	"github.com/go-sphere/protent/examples/shop/internal/db/dailysales"
-	"github.com/go-sphere/protent/examples/shop/internal/db/enums"
 	"github.com/go-sphere/protent/examples/shop/internal/db/order"
 	"github.com/go-sphere/protent/examples/shop/internal/db/orderitem"
 	"github.com/go-sphere/protent/examples/shop/internal/db/product"
@@ -128,11 +127,13 @@ func (s *Service) BestSellers(ctx context.Context, limit int) ([]*shopdb.Product
 		Where(product.DeletedAtIsNil()).
 		Limit(limit).
 		Modify(func(s *sql.Selector) {
-			i := sql.Table(orderitem.Table)
+			o, i := sql.Table(order.Table).As("o"), sql.Table(orderitem.Table).As("i")
 			totals := sql.Select(i.C(orderitem.FieldProductId), sql.As(sql.Sum(i.C(orderitem.FieldQuantity)), "sold")).
-				From(i).
-				GroupBy(i.C(orderitem.FieldProductId)).
-				As("totals")
+				From(o).
+				Join(i).On(i.C(orderitem.FieldOrderId), o.C(order.FieldId)).
+				GroupBy(i.C(orderitem.FieldProductId))
+			sold(totals)
+			totals.As("totals")
 			s.Join(totals).On(totals.C(orderitem.FieldProductId), s.C(product.FieldId)).
 				OrderBy(sql.Desc(totals.C("sold")), s.C(product.FieldId))
 		}).
@@ -220,28 +221,12 @@ func (s *Service) StockDifferences(ctx context.Context) ([]*shopv1.StockDifferen
 	return protent.QueryAs[shopv1.StockDifference](ctx, s.db, q)
 }
 
-// OrdersByStatus groups with the builder of the client, which needs no join. The
-// result of Scan is a struct: enum strings are parsed by hand.
-func (s *Service) OrdersByStatus(ctx context.Context, userID int64) (map[shopdb.OrderStatus]int, error) {
-	var rows []struct {
-		Status string
-		Count  int
-	}
-	err := s.db.Order.Query().
+// OrdersByStatus groups with the builder of the client, which needs no join.
+func (s *Service) OrdersByStatus(ctx context.Context, userID int64) ([]*shopv1.OrderCount, error) {
+	q := s.db.Order.Query().
 		Where(order.UserIdEQ(userID)).
+		Order(order.ByStatus()).
 		GroupBy(order.FieldStatus).
-		Aggregate(protent.Count()).
-		Scan(ctx, &rows)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[shopdb.OrderStatus]int, len(rows))
-	for _, row := range rows {
-		status, err := enums.OrderStatus.Parse(row.Status)
-		if err != nil {
-			return nil, err
-		}
-		out[status] = row.Count
-	}
-	return out, nil
+		Aggregate(protent.As(protent.Count(), "orders"))
+	return protent.QueryAs[shopv1.OrderCount](ctx, s.db, q)
 }

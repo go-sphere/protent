@@ -5,6 +5,9 @@ package tablectx
 
 import (
 	"context"
+	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/go-sphere/protent/ent/dialect/sql"
 )
@@ -26,10 +29,15 @@ func With(ctx context.Context, table string, known func(columns ...string) error
 // Check adds an error to s if its table does not have the column, and reports
 // whether the column can be used. Selectors that callers build themselves have
 // no check. Those of a relation predicate inherit the context of another table,
-// whose check does not apply to them.
+// whose check does not apply to them. For both, the column only has to be a
+// name: ent does not quote other text, such as an expression.
 func Check(s *sql.Selector, column string) bool {
 	c, ok := s.Context().Value(key{}).(*check)
 	if !ok || c.table != s.TableName() {
+		if column == "" || strings.ContainsFunc(column, notInName) {
+			s.AddError(fmt.Errorf("protent: %q is not a column name", column))
+			return false
+		}
 		return true
 	}
 	if err := c.known(column); err != nil {
@@ -41,6 +49,8 @@ func Check(s *sql.Selector, column string) bool {
 	}
 	return true
 }
+
+func notInName(r rune) bool { return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 
 // Err returns the first failed check of the selector with its type.
 func Err(s *sql.Selector) error {

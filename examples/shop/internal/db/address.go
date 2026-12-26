@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	address "github.com/go-sphere/protent/examples/shop/internal/db/address"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -27,6 +28,7 @@ var addressTable = runtime.NewTable(address.Table, func(m *shopdb.Address) *int6
 		Name:     address.FieldReceiver,
 		Codec:    runtime.Scalar(func(m *shopdb.Address) *string { return &m.Receiver }),
 		Required: true,
+		Size:     255,
 	},
 	&runtime.Column[shopdb.Address]{
 		Name:  address.FieldPhone,
@@ -76,14 +78,15 @@ type AddressClient struct {
 	drv dialect.Driver
 }
 
-func newAddressClient(drv dialect.Driver) *AddressClient {
+func addressClientOf(drv dialect.Driver) *AddressClient {
 	return &AddressClient{addressClient: runtime.NewTableClient[shopdb.Address, predicate.Address](drv, addressTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *AddressClient) Create() *AddressCreate {
-	b := &AddressCreate{addressCreate: runtime.NewCreate(c.drv, addressTable)}
-	b.addressSetters = addressSetters[*AddressCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, addressTable)
+	b := &AddressCreate{addressCreate: create}
+	b.addressSetters = addressSetters[*AddressCreate]{mu, b}
 	return b
 }
 
@@ -98,17 +101,19 @@ func (c *AddressClient) CreateBulk(builders ...*AddressCreate) *AddressCreateBul
 
 // Update starts an UPDATE of every row that matches.
 func (c *AddressClient) Update() *AddressUpdate {
-	b := &AddressUpdate{addressUpdate: runtime.NewUpdate[shopdb.Address, predicate.Address](c.drv, addressTable)}
-	b.addressSetters = addressSetters[*AddressUpdate]{b.Mutation(), b}
-	b.addressAdders = addressAdders[*AddressUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Address, predicate.Address](c.drv, addressTable)
+	b := &AddressUpdate{addressUpdate: update}
+	b.addressSetters = addressSetters[*AddressUpdate]{mu, b}
+	b.addressAdders = addressAdders[*AddressUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *AddressClient) UpdateOneID(id int64) *AddressUpdateOne {
-	b := &AddressUpdateOne{addressUpdateOne: runtime.NewUpdateOne[shopdb.Address, predicate.Address](c.drv, addressTable, id)}
-	b.addressSetters = addressSetters[*AddressUpdateOne]{b.Mutation(), b}
-	b.addressAdders = addressAdders[*AddressUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Address, predicate.Address](c.drv, addressTable, id)
+	b := &AddressUpdateOne{addressUpdateOne: update}
+	b.addressSetters = addressSetters[*AddressUpdateOne]{mu, b}
+	b.addressAdders = addressAdders[*AddressUpdateOne]{mu, b}
 	return b
 }
 
@@ -120,13 +125,13 @@ type AddressCreate struct {
 
 // SetId sets id.
 func (b *AddressCreate) SetId(v int64) *AddressCreate {
-	b.Mutation().Set(address.FieldId, func(m *shopdb.Address) { m.Id = v })
+	b.mu.Set(address.FieldId, func(m *shopdb.Address) { m.Id = v })
 	return b
 }
 
 // SetUserId sets user_id.
 func (b *AddressCreate) SetUserId(v int64) *AddressCreate {
-	b.Mutation().Set(address.FieldUserId, func(m *shopdb.Address) { m.UserId = v })
+	b.mu.Set(address.FieldUserId, func(m *shopdb.Address) { m.UserId = v })
 	return b
 }
 
@@ -134,7 +139,7 @@ func (b *AddressCreate) SetUserId(v int64) *AddressCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *AddressCreate) OnConflictColumns(columns ...string) *AddressUpsert {
-	return newAddressUpsert(runtime.NewUpsert(b.addressCreate, columns...))
+	return addressUpsertOf(runtime.NewUpsert(b.addressCreate, columns...))
 }
 
 // AddressCreateBulk builds one INSERT of several rows.
@@ -144,13 +149,13 @@ type AddressCreateBulk struct {
 
 // OnConflictColumns is AddressCreate.OnConflictColumns for every row.
 func (b *AddressCreateBulk) OnConflictColumns(columns ...string) *AddressUpsert {
-	return newAddressUpsert(runtime.NewBulkUpsert(b.addressCreateBulk, columns...))
+	return addressUpsertOf(runtime.NewBulkUpsert(b.addressCreateBulk, columns...))
 }
 
-func newAddressUpsert(upsert *addressUpsert) *AddressUpsert {
+func addressUpsertOf(upsert *addressUpsert, mu *runtime.Mutation[shopdb.Address]) *AddressUpsert {
 	u := &AddressUpsert{addressUpsert: upsert}
-	u.addressSetters = addressSetters[*AddressUpsert]{u.Mutation(), u}
-	u.addressAdders = addressAdders[*AddressUpsert]{u.Mutation(), u}
+	u.addressSetters = addressSetters[*AddressUpsert]{mu, u}
+	u.addressAdders = addressAdders[*AddressUpsert]{mu, u}
 	return u
 }
 
@@ -161,16 +166,17 @@ type AddressUpsert struct {
 	addressAdders[*AddressUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *AddressUpsert) UpdateNewValues() *AddressUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.addressUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *AddressUpsert) Ignore() *AddressUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.addressUpsert)
 	return u
 }
 
@@ -183,7 +189,15 @@ type AddressUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *AddressUpdate) Where(ps ...predicate.Address) *AddressUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.addressUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *AddressUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *AddressUpdate {
+	runtime.Modify(b.addressUpdate, modifiers...)
 	return b
 }
 
@@ -196,7 +210,16 @@ type AddressUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *AddressUpdateOne) Where(ps ...predicate.Address) *AddressUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.addressUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *AddressUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *AddressUpdateOne {
+	runtime.Modify(b.addressUpdateOne, modifiers...)
 	return b
 }
 

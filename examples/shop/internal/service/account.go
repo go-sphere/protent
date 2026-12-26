@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"slices"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
@@ -24,15 +27,18 @@ func Hash(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Register creates a user from the message of the request. Fields a client
-// must not choose are overwritten.
+// Register creates a user from the message of the request. Only the fields that a
+// client may choose are used, so a new column is safe until it is added here.
 func (s *Service) Register(ctx context.Context, u *shopdb.User) (*shopdb.User, error) {
+	if u.Password == "" {
+		return nil, ErrNoPassword // its hash would not be empty
+	}
 	created, err := s.db.User.Create().
-		SetUser(u, protent.Except(user.FieldRole, user.FieldStatus, user.FieldBalance)).
+		SetUser(u, protent.Only(user.FieldEmail, user.FieldPhone, user.FieldNickname, user.FieldProfile, user.FieldInviterId)).
 		SetPassword(Hash(u.Password)).
 		Save(ctx)
 	if protent.IsConstraintError(err) {
-		return nil, ErrEmailTaken
+		return nil, ErrAccountExists
 	}
 	return created, err
 }
@@ -48,21 +54,18 @@ func (s *Service) Login(ctx context.Context, email, password, token string, ip u
 	if err != nil {
 		return nil, err
 	}
-	var created *shopdb.Session
-	err = s.db.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+	return protent.InTx(ctx, s.db, func(ctx context.Context, tx *db.Client) (*shopdb.Session, error) {
 		now := time.Now()
 		if err := tx.User.UpdateOneID(u.Id).SetLastLoginAt(timestamppb.New(now)).Exec(ctx); err != nil {
-			return err
+			return nil, err
 		}
-		created, err = tx.Session.Create().
+		return tx.Session.Create().
 			SetUserId(u.Id).
 			SetTokenHash(Hash(token)).
 			SetClientIpv4(ip).
 			SetExpiresAt(timestamppb.New(now.Add(24 * time.Hour))).
 			Save(ctx)
-		return err
 	})
-	return created, err
 }
 
 // Authenticate returns the user of a session that is still valid.
@@ -92,16 +95,44 @@ func (s *Service) Block(ctx context.Context, actor, id int64) error {
 		if err != nil {
 			return err
 		}
-		return audit(ctx, tx, &actor, "user.block", map[string]any{"user_id": id, "sessions": n})
+		return audit(ctx, tx, &actor, "user.block", map[string]any{"user_id": fmt.Sprint(id), "sessions": n})
 	})
 }
 
-// UpdateUser changes the fields that the mask names. A path that is not a
-// column is an error.
+// editable are the columns that users can change on their own account.
+var editable = []string{user.FieldNickname, user.FieldPhone, user.FieldProfile}
+
+// UpdateUser changes the fields that the mask names. protent.Only accepts every
+// column, the role and the balance as well, so the mask is checked first.
+//
+// The user may be one that RedactDeep has cleared. An empty column that is sensitive
+// is left out by SetUser, but not a field inside of a JSON column: an empty id_card
+// keeps the stored one here.
 func (s *Service) UpdateUser(ctx context.Context, req *shopv1.UpdateUserRequest) (*shopdb.User, error) {
-	return s.db.User.UpdateOneID(req.User.Id).
-		SetUser(req.User, protent.Only(req.UpdateMask.GetPaths()...)).
-		Save(ctx)
+	for _, path := range req.UpdateMask.GetPaths() {
+		if !slices.Contains(editable, path) {
+			return nil, fmt.Errorf("%w: %s", ErrNotEditable, path)
+		}
+	}
+	return protent.InTx(ctx, s.db, func(ctx context.Context, tx *db.Client) (*shopdb.User, error) {
+		update := tx.User.UpdateOneID(req.User.GetId()).SetUser(req.User, protent.Only(req.UpdateMask.GetPaths()...))
+		if p := req.User.GetProfile(); p != nil && p.IdCard == "" && slices.Contains(req.UpdateMask.GetPaths(), user.FieldProfile) {
+			// Without a setter it only writes updated_at. It locks the user, and
+			// returns the latest version.
+			stored, err := tx.User.UpdateOneID(req.User.Id).Save(ctx)
+			if err != nil {
+				return nil, err
+			}
+			p = proto.CloneOf(p)
+			p.IdCard = stored.Profile.GetIdCard()
+			update.SetProfile(p)
+		}
+		saved, err := update.Save(ctx)
+		if protent.IsConstraintError(err) {
+			return nil, ErrAccountExists
+		}
+		return saved, err
+	})
 }
 
 // SetDefaultAddress makes one address the default and the others not.
@@ -130,7 +161,7 @@ func (s *Service) UserWithAddresses(ctx context.Context, id int64) (*shopdb.User
 	return u, err
 }
 
-// Invited returns everyone a user invited, directly or not, with the distance.
+// Invited returns everyone a user invited, directly or not.
 // The recursion is written by hand, and the rows are still messages.
 func (s *Service) Invited(ctx context.Context, id int64, maxDepth int) ([]*shopdb.User, error) {
 	return s.db.User.Raw(ctx, `

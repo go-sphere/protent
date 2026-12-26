@@ -52,10 +52,10 @@ func TestRedactDeep(t *testing.T) {
 			}
 		})
 	}
-	if got := protent.RedactDeep(nil); got != nil {
+	if got := protent.RedactDeep[proto.Message](nil); got != nil {
 		t.Errorf("nil interface: %v", got)
 	}
-	if got := protent.RedactDeep((*dbpb.Admin)(nil)); got.(*dbpb.Admin) != nil {
+	if got := protent.RedactDeep((*dbpb.Admin)(nil)); got != nil {
 		t.Errorf("nil message: %v", got)
 	}
 }
@@ -66,7 +66,7 @@ func TestRedactDeepSharedMessage(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			if protent.RedactDeep(shared).(*dbpb.AdminList).Admins[0].Password != "" {
+			if protent.RedactDeep(shared).Admins[0].Password != "" {
 				t.Error("the password is still there")
 			}
 		})

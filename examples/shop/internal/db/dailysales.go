@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	dailysales "github.com/go-sphere/protent/examples/shop/internal/db/dailysales"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -60,14 +61,15 @@ type DailySalesClient struct {
 	drv dialect.Driver
 }
 
-func newDailySalesClient(drv dialect.Driver) *DailySalesClient {
+func dailySalesClientOf(drv dialect.Driver) *DailySalesClient {
 	return &DailySalesClient{dailySalesClient: runtime.NewTableClient[shopdb.DailySales, predicate.DailySales](drv, dailySalesTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *DailySalesClient) Create() *DailySalesCreate {
-	b := &DailySalesCreate{dailySalesCreate: runtime.NewCreate(c.drv, dailySalesTable)}
-	b.dailySalesSetters = dailySalesSetters[*DailySalesCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, dailySalesTable)
+	b := &DailySalesCreate{dailySalesCreate: create}
+	b.dailySalesSetters = dailySalesSetters[*DailySalesCreate]{mu, b}
 	return b
 }
 
@@ -82,17 +84,19 @@ func (c *DailySalesClient) CreateBulk(builders ...*DailySalesCreate) *DailySales
 
 // Update starts an UPDATE of every row that matches.
 func (c *DailySalesClient) Update() *DailySalesUpdate {
-	b := &DailySalesUpdate{dailySalesUpdate: runtime.NewUpdate[shopdb.DailySales, predicate.DailySales](c.drv, dailySalesTable)}
-	b.dailySalesSetters = dailySalesSetters[*DailySalesUpdate]{b.Mutation(), b}
-	b.dailySalesAdders = dailySalesAdders[*DailySalesUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.DailySales, predicate.DailySales](c.drv, dailySalesTable)
+	b := &DailySalesUpdate{dailySalesUpdate: update}
+	b.dailySalesSetters = dailySalesSetters[*DailySalesUpdate]{mu, b}
+	b.dailySalesAdders = dailySalesAdders[*DailySalesUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *DailySalesClient) UpdateOneID(id int64) *DailySalesUpdateOne {
-	b := &DailySalesUpdateOne{dailySalesUpdateOne: runtime.NewUpdateOne[shopdb.DailySales, predicate.DailySales](c.drv, dailySalesTable, id)}
-	b.dailySalesSetters = dailySalesSetters[*DailySalesUpdateOne]{b.Mutation(), b}
-	b.dailySalesAdders = dailySalesAdders[*DailySalesUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.DailySales, predicate.DailySales](c.drv, dailySalesTable, id)
+	b := &DailySalesUpdateOne{dailySalesUpdateOne: update}
+	b.dailySalesSetters = dailySalesSetters[*DailySalesUpdateOne]{mu, b}
+	b.dailySalesAdders = dailySalesAdders[*DailySalesUpdateOne]{mu, b}
 	return b
 }
 
@@ -104,19 +108,19 @@ type DailySalesCreate struct {
 
 // SetId sets id.
 func (b *DailySalesCreate) SetId(v int64) *DailySalesCreate {
-	b.Mutation().Set(dailysales.FieldId, func(m *shopdb.DailySales) { m.Id = v })
+	b.mu.Set(dailysales.FieldId, func(m *shopdb.DailySales) { m.Id = v })
 	return b
 }
 
 // SetDay sets day.
 func (b *DailySalesCreate) SetDay(v string) *DailySalesCreate {
-	b.Mutation().Set(dailysales.FieldDay, func(m *shopdb.DailySales) { m.Day = v })
+	b.mu.Set(dailysales.FieldDay, func(m *shopdb.DailySales) { m.Day = v })
 	return b
 }
 
 // SetProductId sets product_id.
 func (b *DailySalesCreate) SetProductId(v int64) *DailySalesCreate {
-	b.Mutation().Set(dailysales.FieldProductId, func(m *shopdb.DailySales) { m.ProductId = v })
+	b.mu.Set(dailysales.FieldProductId, func(m *shopdb.DailySales) { m.ProductId = v })
 	return b
 }
 
@@ -124,7 +128,7 @@ func (b *DailySalesCreate) SetProductId(v int64) *DailySalesCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *DailySalesCreate) OnConflictColumns(columns ...string) *DailySalesUpsert {
-	return newDailySalesUpsert(runtime.NewUpsert(b.dailySalesCreate, columns...))
+	return dailySalesUpsertOf(runtime.NewUpsert(b.dailySalesCreate, columns...))
 }
 
 // DailySalesCreateBulk builds one INSERT of several rows.
@@ -134,13 +138,13 @@ type DailySalesCreateBulk struct {
 
 // OnConflictColumns is DailySalesCreate.OnConflictColumns for every row.
 func (b *DailySalesCreateBulk) OnConflictColumns(columns ...string) *DailySalesUpsert {
-	return newDailySalesUpsert(runtime.NewBulkUpsert(b.dailySalesCreateBulk, columns...))
+	return dailySalesUpsertOf(runtime.NewBulkUpsert(b.dailySalesCreateBulk, columns...))
 }
 
-func newDailySalesUpsert(upsert *dailySalesUpsert) *DailySalesUpsert {
+func dailySalesUpsertOf(upsert *dailySalesUpsert, mu *runtime.Mutation[shopdb.DailySales]) *DailySalesUpsert {
 	u := &DailySalesUpsert{dailySalesUpsert: upsert}
-	u.dailySalesSetters = dailySalesSetters[*DailySalesUpsert]{u.Mutation(), u}
-	u.dailySalesAdders = dailySalesAdders[*DailySalesUpsert]{u.Mutation(), u}
+	u.dailySalesSetters = dailySalesSetters[*DailySalesUpsert]{mu, u}
+	u.dailySalesAdders = dailySalesAdders[*DailySalesUpsert]{mu, u}
 	return u
 }
 
@@ -151,16 +155,17 @@ type DailySalesUpsert struct {
 	dailySalesAdders[*DailySalesUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *DailySalesUpsert) UpdateNewValues() *DailySalesUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.dailySalesUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *DailySalesUpsert) Ignore() *DailySalesUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.dailySalesUpsert)
 	return u
 }
 
@@ -173,7 +178,15 @@ type DailySalesUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *DailySalesUpdate) Where(ps ...predicate.DailySales) *DailySalesUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.dailySalesUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *DailySalesUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *DailySalesUpdate {
+	runtime.Modify(b.dailySalesUpdate, modifiers...)
 	return b
 }
 
@@ -186,7 +199,16 @@ type DailySalesUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *DailySalesUpdateOne) Where(ps ...predicate.DailySales) *DailySalesUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.dailySalesUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *DailySalesUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *DailySalesUpdateOne {
+	runtime.Modify(b.dailySalesUpdateOne, modifiers...)
 	return b
 }
 

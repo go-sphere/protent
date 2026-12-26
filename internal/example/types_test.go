@@ -57,6 +57,10 @@ func TestRoundTrip(t *testing.T) {
 			At: &timestamppb.Timestamp{}, Profile: &dbpb.Profile{}, Extra: &structpb.Struct{},
 			Tags: []string{}, Counts: map[string]int64{}, Profiles: []*dbpb.Profile{},
 		},
+		"JSON number":                      {Code: "number", AnyJson: structpb.NewNumberValue(-1.5)},
+		"JSON integer":                     {Code: "integer", AnyJson: structpb.NewNumberValue(5)},
+		"JSON string":                      {Code: "string", AnyJson: structpb.NewStringValue("5")},
+		"JSON bool":                        {Code: "bool", AnyJson: structpb.NewBoolValue(true)},
 		"before 1970":                      {Code: "old", At: timestamppb.New(time.Date(1901, 2, 3, 4, 5, 6, 999999000, time.UTC))},
 		"unknown number of a numeric enum": {Code: "kind", Kind: 99},
 	}

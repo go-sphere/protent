@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
@@ -65,7 +66,7 @@ func TestPredicates(t *testing.T) {
 		{"NotIn", sample.I64NotIn(1, 5), "bcd"},
 		{"NotIn nothing", sample.I64NotIn(), "abcde"},
 		{"Contains", sample.NoteContains("te_c"), "c"},
-		{"Contains is case sensitive only on SQLite", sample.NoteContains("%"), "abcde"},
+		{"Contains percent", sample.NoteContains("%"), "abcde"},
 		{"HasPrefix", sample.NoteHasPrefix("Note_d"), "d"},
 		{"HasSuffix", sample.NoteHasSuffix("e%"), "e"},
 		{"wildcards are literal", sample.NoteHasSuffix("_"), ""},
@@ -80,6 +81,16 @@ func TestPredicates(t *testing.T) {
 		{"And of nothing", sample.And(), "abcde"},
 		{"Or of nothing", sample.Or(), ""},
 		{"Not", sample.Not(sample.Or(sample.CodeEQ("a"), sample.CodeEQ("b"))), "cde"},
+		{"Not And of nothing", sample.Not(sample.And()), ""},
+		{"Or And of nothing", sample.Or(sample.CodeEQ("a"), sample.And()), "abcde"},
+		{"Or with two conditions in one", sample.Or(func(s *sql.Selector) {
+			s.Where(sql.EQ(s.C(sample.FieldCode), "a"))
+			s.Where(sql.GT(s.C(sample.FieldI64), 1))
+		}, sample.CodeEQ("e")), "e"},
+		{"bytes EQ nil", sample.BlobEQ(nil), "abcde"},
+		{"bytes In", sample.BlobIn([]byte{1}, nil), "abcde"},
+		{"bytes NotIn", sample.BlobNotIn(nil), ""},
+		{"nullable bytes NEQ", sample.OptBlobNEQ([]byte{1}), ""},
 		{"selector function", func(s *sql.Selector) { s.Where(sql.ExprP(s.C(sample.FieldI64)+" % 2 = ?", 0)) }, "bd"},
 		{"sqljson", func(s *sql.Selector) { s.Where(sqljson.ValueContains(sample.FieldTags, "c")) }, "c"},
 	}
@@ -96,6 +107,125 @@ func TestPredicates(t *testing.T) {
 				t.Errorf("Exist = %v", got)
 			}
 		})
+	}
+}
+
+// TestFoldBeyondASCII: SQLite folds only ASCII letters, but the same text is
+// always equal.
+func TestFoldBeyondASCII(t *testing.T) {
+	client := open(t)
+	if err := client.Sample.Create().SetCode("Äb").Exec(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		pred predicate.Sample
+		want bool
+	}{
+		"EqualFold, same":     {sample.CodeEqualFold("Äb"), true},
+		"EqualFold, ASCII":    {sample.CodeEqualFold("ÄB"), true},
+		"EqualFold, other":    {sample.CodeEqualFold("äb"), mysqlServer != ""},
+		"ContainsFold, same":  {sample.CodeContainsFold("Ä"), true},
+		"ContainsFold, other": {sample.CodeContainsFold("ä"), mysqlServer != ""},
+	} {
+		if got := must[bool](t)(client.Sample.Query().Where(tt.pred).Exist(t.Context())); got != tt.want {
+			t.Errorf("%s: %v, want %v", name, got, tt.want)
+		}
+	}
+}
+
+// TestFoldLetters: some letters have no other case, or one that MySQL does not
+// know, and are still equal to themselves.
+func TestFoldLetters(t *testing.T) {
+	client := open(t)
+	for _, code := range []string{"ẞ", "İ", "50%_\\"} {
+		if err := client.Sample.Create().SetCode(code).Exec(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for name, p := range map[string]predicate.Sample{
+			"EqualFold":    sample.CodeEqualFold(code),
+			"ContainsFold": sample.CodeContainsFold(code),
+		} {
+			if n := must[int](t)(client.Sample.Query().Where(p).Count(t.Context())); n != 1 {
+				t.Errorf("%s(%q) matches %d rows", name, code, n)
+			}
+		}
+	}
+}
+
+// TestClonedSelector: a clone writes the same conditions.
+func TestClonedSelector(t *testing.T) {
+	client := open(t)
+	seed(t, client)
+	s := sql.Dialect(client.Driver().Dialect()).Select("*").From(sql.Table("samples")).
+		Where(sql.And(sql.GTE("i64", 2), sql.LTE("i64", 4), sql.GT("i64", 1), sql.LT("i64", 5), sql.Contains("note", "_c%")))
+	ms := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](t.Context(), client, s.Clone()))
+	if got := codes(ms); got != "c" {
+		t.Errorf("got %q", got)
+	}
+
+	or := sql.Dialect(client.Driver().Dialect()).Select("*").From(sql.Table("samples")).
+		Where(sql.Or(sql.EQ("code", "a"), sql.EQ("code", "b"))).Clone().Where(sql.EQ("i64", 2))
+	if got := codes(must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](t.Context(), client, or))); got != "b" {
+		t.Errorf("or: %q", got)
+	}
+	prefix := sql.Dialect(client.Driver().Dialect()).Select("*").From(sql.Table("samples")).
+		Where(sql.ColumnsHasPrefix("code", "code")).OrderBy("code").Clone()
+	if got := codes(must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](t.Context(), client, prefix))); got != "abcde" {
+		t.Errorf("prefix: %q", got)
+	}
+}
+
+// TestSubqueryError: a subquery that cannot be written stops every statement, and
+// does not run without the part that failed.
+func TestSubqueryError(t *testing.T) {
+	client := open(t)
+	seed(t, client)
+	ctx := t.Context()
+	broken := errors.New("broken")
+	in := func(s *sql.Selector) {
+		s.Where(sql.In(s.C("id"), sql.Select("id").From(sql.Table("samples")).
+			Where(sql.P(func(b *sql.Builder) { b.WriteString("1 = 1"); b.AddError(broken) }))))
+	}
+	id := must[int64](t)(client.Sample.Query().Where(sample.CodeEQ("a")).OnlyID(ctx))
+	query := func(p predicate.Sample) *db.SampleQuery { return client.Sample.Query().Where(p) }
+	one := func(p predicate.Sample) *db.SampleUpdateOne { return client.Sample.UpdateOneID(id).Where(p) }
+	for name, run := range map[string]func(p predicate.Sample) error{
+		"All":       func(p predicate.Sample) error { _, err := query(p).All(ctx); return err },
+		"Count":     func(p predicate.Sample) error { _, err := query(p).Count(ctx); return err },
+		"Exist":     func(p predicate.Sample) error { _, err := query(p).Exist(ctx); return err },
+		"Aggregate": func(p predicate.Sample) error { _, err := query(p).Aggregate(protent.Count()).Int(ctx); return err },
+		"Scan": func(p predicate.Sample) error {
+			var codes []string
+			return query(p).GroupBy(sample.FieldCode).Scan(ctx, &codes)
+		},
+		"QueryAs": func(p predicate.Sample) error {
+			_, err := protent.QueryAs[dbpb.Sample](ctx, client, query(p).GroupBy(sample.FieldCode))
+			return err
+		},
+		"Update":         func(p predicate.Sample) error { return client.Sample.Update().Where(p).SetI32(9).Exec(ctx) },
+		"UpdateOne.Save": func(p predicate.Sample) error { _, err := one(p).SetI32(9).Save(ctx); return err },
+		"UpdateOne.Exec": func(p predicate.Sample) error { return one(p).SetI32(9).Exec(ctx) },
+		"Delete":         func(p predicate.Sample) error { _, err := client.Sample.Delete().Where(p).Exec(ctx); return err },
+		"DeleteOne":      func(p predicate.Sample) error { return client.Sample.DeleteOneID(id).Where(p).Exec(ctx) },
+	} {
+		for where, p := range map[string]predicate.Sample{
+			"alone":         in,
+			"in Not":        sample.Not(in),
+			"in a relation": sample.HasParentIdWith(in),
+		} {
+			if err := run(p); err == nil || !strings.Contains(err.Error(), broken.Error()) {
+				t.Errorf("%s, %s: %v", name, where, err)
+			}
+		}
+	}
+	set := func(b *sql.UpdateBuilder) {
+		b.Set(sample.FieldI32, sql.P(func(b *sql.Builder) { b.WriteString("9"); b.AddError(broken) }))
+	}
+	if err := client.Sample.Update().Modify(set).Exec(ctx); err == nil || !strings.Contains(err.Error(), broken.Error()) {
+		t.Errorf("Modify: %v", err)
+	}
+	if n := must[int](t)(client.Sample.Query().Where(sample.I32NEQ(9)).Count(ctx)); n != 5 {
+		t.Errorf("%d of 5 rows are unchanged", n)
 	}
 }
 
@@ -127,6 +257,34 @@ func TestQuery(t *testing.T) {
 		}
 		if n := must[int](t)(desc.Limit(2).Offset(4).Count(ctx)); n != 5 {
 			t.Errorf("Count of a page = %d, want the total 5", n)
+		}
+	})
+	t.Run("negative page", func(t *testing.T) {
+		_, err1 := q.Clone().Limit(-1).All(ctx)
+		_, err2 := q.Clone().Offset(-1).IDs(ctx)
+		err3 := q.Clone().Limit(-1).GroupBy(sample.FieldFlag).Err()
+		for i, err := range []error{err1, err2, err3} {
+			if !protent.IsValidationError(err) {
+				t.Errorf("%d: %v", i, err)
+			}
+		}
+	})
+	t.Run("GetMany", func(t *testing.T) {
+		all := must[[]*dbpb.Sample](t)(q.Clone().Order(sample.ByCode()).All(ctx))
+		got := must[map[int64]*dbpb.Sample](t)(client.Sample.GetMany(ctx, all[3].Id, all[0].Id, all[3].Id, -1))
+		if len(got) != 2 {
+			t.Errorf("%d rows, want 2", len(got))
+		}
+		equal(t, "GetMany", got[all[3].Id], all[3])
+		equal(t, "GetMany", got[all[0].Id], all[0])
+		if got := must[map[int64]*dbpb.Sample](t)(client.Sample.GetMany(ctx)); got == nil || len(got) != 0 {
+			t.Errorf("no keys: %v", got)
+		}
+	})
+	t.Run("count with a select expression", func(t *testing.T) {
+		n := must[int](t)(q.Clone().Modify(func(s *sql.Selector) { s.AppendSelectExprAs(sql.Expr("1"), "x") }).Count(ctx))
+		if n != 5 {
+			t.Errorf("Count = %d", n)
 		}
 	})
 	t.Run("one row", func(t *testing.T) {
@@ -290,10 +448,45 @@ func TestQueryAs(t *testing.T) {
 		t.Error(err)
 	}
 
+	// Groups of the client, with an enum that is stored as strings.
+	groups := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client,
+		client.Sample.Query().Order(sample.ByStatus()).GroupBy(sample.FieldStatus).Aggregate(protent.As(protent.Count(), sample.FieldI64))))
+	if len(groups) != 2 || groups[0].I64 != 2 || groups[1].I64 != 1 || groups[1].Status != dbpb.Status_STATUS_PAID {
+		t.Errorf("groups: %v", groups)
+	}
+	_, err = protent.QueryAs[dbpb.Sample](ctx, client, client.Sample.Query().GroupBy("nope"))
+	validationColumn(t, err, "nope")
+
+	// Raw reads the same text as a time.
+	if rows := must[[]*dbpb.Sample](t)(client.Sample.Raw(ctx, "SELECT MAX(at) AS at FROM samples")); !proto.Equal(rows[0].At, at) {
+		t.Errorf("Raw: at = %v", rows[0].At)
+	}
+	if mysqlServer == "" {
+		for _, text := range []string{
+			"2026-01-02 03:04:05.6+00:00",       // github.com/mattn/go-sqlite3
+			"2026-01-02 10:34:05.6 +0730 +0730", // a zone without a name, by modernc.org/sqlite
+			"2026-01-02T03:04:05.6Z",
+		} {
+			rows := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client, sql.Expr("SELECT ? AS at", text)))
+			if !proto.Equal(rows[0].At, at) {
+				t.Errorf("%s is read as %v", text, rows[0].At)
+			}
+		}
+	}
+
+	// A selector without a dialect, with a HAVING that a copy by ent would lose.
+	a := sql.Table(sample.Table).As("a")
+	having := sql.Select(a.C(sample.FieldCode)).From(a).GroupBy(a.C(sample.FieldCode)).Having(sql.GTE(sql.Count("*"), 1)).OrderBy(sql.Asc(a.C(sample.FieldCode)))
+	if rows := must[[]*dbpb.Sample](t)(protent.QueryAs[dbpb.Sample](ctx, client, having)); codes(rows) != "abc" {
+		t.Errorf("having: %q", codes(rows))
+	}
+
 	for name, tt := range map[string]struct {
 		query sql.Querier
 		want  string
 	}{
+		"injection":      {sortedBy(protent.Asc("id`, SLEEP(1)")), "is not a column name"},
+		"function":       {sortedBy(protent.Desc("(SELECT 1)")), "is not a column name"},
 		"unknown column": {sql.Expr("SELECT 1 AS nope"), `column "nope"`},
 		"unknown enum":   {sql.Expr("SELECT 'lost' AS status"), `"lost" is not a stored value of dbpb.Status`},
 		"overflow":       {sql.Expr("SELECT 3000000000 AS i32"), "i32"},
@@ -305,6 +498,13 @@ func TestQueryAs(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+// sortedBy returns a selector that is not made by the client.
+func sortedBy(order func(*sql.Selector)) *sql.Selector {
+	s := sql.Select("id").From(sql.Table(sample.Table))
+	order(s)
+	return s
 }
 
 func TestLock(t *testing.T) {

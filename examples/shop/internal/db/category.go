@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	category "github.com/go-sphere/protent/examples/shop/internal/db/category"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -60,14 +61,15 @@ type CategoryClient struct {
 	drv dialect.Driver
 }
 
-func newCategoryClient(drv dialect.Driver) *CategoryClient {
+func categoryClientOf(drv dialect.Driver) *CategoryClient {
 	return &CategoryClient{categoryClient: runtime.NewTableClient[shopdb.Category, predicate.Category](drv, categoryTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *CategoryClient) Create() *CategoryCreate {
-	b := &CategoryCreate{categoryCreate: runtime.NewCreate(c.drv, categoryTable)}
-	b.categorySetters = categorySetters[*CategoryCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, categoryTable)
+	b := &CategoryCreate{categoryCreate: create}
+	b.categorySetters = categorySetters[*CategoryCreate]{mu, b}
 	return b
 }
 
@@ -82,17 +84,19 @@ func (c *CategoryClient) CreateBulk(builders ...*CategoryCreate) *CategoryCreate
 
 // Update starts an UPDATE of every row that matches.
 func (c *CategoryClient) Update() *CategoryUpdate {
-	b := &CategoryUpdate{categoryUpdate: runtime.NewUpdate[shopdb.Category, predicate.Category](c.drv, categoryTable)}
-	b.categorySetters = categorySetters[*CategoryUpdate]{b.Mutation(), b}
-	b.categoryAdders = categoryAdders[*CategoryUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Category, predicate.Category](c.drv, categoryTable)
+	b := &CategoryUpdate{categoryUpdate: update}
+	b.categorySetters = categorySetters[*CategoryUpdate]{mu, b}
+	b.categoryAdders = categoryAdders[*CategoryUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *CategoryClient) UpdateOneID(id int64) *CategoryUpdateOne {
-	b := &CategoryUpdateOne{categoryUpdateOne: runtime.NewUpdateOne[shopdb.Category, predicate.Category](c.drv, categoryTable, id)}
-	b.categorySetters = categorySetters[*CategoryUpdateOne]{b.Mutation(), b}
-	b.categoryAdders = categoryAdders[*CategoryUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Category, predicate.Category](c.drv, categoryTable, id)
+	b := &CategoryUpdateOne{categoryUpdateOne: update}
+	b.categorySetters = categorySetters[*CategoryUpdateOne]{mu, b}
+	b.categoryAdders = categoryAdders[*CategoryUpdateOne]{mu, b}
 	return b
 }
 
@@ -104,7 +108,7 @@ type CategoryCreate struct {
 
 // SetId sets id.
 func (b *CategoryCreate) SetId(v int64) *CategoryCreate {
-	b.Mutation().Set(category.FieldId, func(m *shopdb.Category) { m.Id = v })
+	b.mu.Set(category.FieldId, func(m *shopdb.Category) { m.Id = v })
 	return b
 }
 
@@ -112,7 +116,7 @@ func (b *CategoryCreate) SetId(v int64) *CategoryCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *CategoryCreate) OnConflictColumns(columns ...string) *CategoryUpsert {
-	return newCategoryUpsert(runtime.NewUpsert(b.categoryCreate, columns...))
+	return categoryUpsertOf(runtime.NewUpsert(b.categoryCreate, columns...))
 }
 
 // CategoryCreateBulk builds one INSERT of several rows.
@@ -122,13 +126,13 @@ type CategoryCreateBulk struct {
 
 // OnConflictColumns is CategoryCreate.OnConflictColumns for every row.
 func (b *CategoryCreateBulk) OnConflictColumns(columns ...string) *CategoryUpsert {
-	return newCategoryUpsert(runtime.NewBulkUpsert(b.categoryCreateBulk, columns...))
+	return categoryUpsertOf(runtime.NewBulkUpsert(b.categoryCreateBulk, columns...))
 }
 
-func newCategoryUpsert(upsert *categoryUpsert) *CategoryUpsert {
+func categoryUpsertOf(upsert *categoryUpsert, mu *runtime.Mutation[shopdb.Category]) *CategoryUpsert {
 	u := &CategoryUpsert{categoryUpsert: upsert}
-	u.categorySetters = categorySetters[*CategoryUpsert]{u.Mutation(), u}
-	u.categoryAdders = categoryAdders[*CategoryUpsert]{u.Mutation(), u}
+	u.categorySetters = categorySetters[*CategoryUpsert]{mu, u}
+	u.categoryAdders = categoryAdders[*CategoryUpsert]{mu, u}
 	return u
 }
 
@@ -139,16 +143,17 @@ type CategoryUpsert struct {
 	categoryAdders[*CategoryUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *CategoryUpsert) UpdateNewValues() *CategoryUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.categoryUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *CategoryUpsert) Ignore() *CategoryUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.categoryUpsert)
 	return u
 }
 
@@ -161,7 +166,15 @@ type CategoryUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *CategoryUpdate) Where(ps ...predicate.Category) *CategoryUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.categoryUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *CategoryUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *CategoryUpdate {
+	runtime.Modify(b.categoryUpdate, modifiers...)
 	return b
 }
 
@@ -174,7 +187,16 @@ type CategoryUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *CategoryUpdateOne) Where(ps ...predicate.Category) *CategoryUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.categoryUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *CategoryUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *CategoryUpdateOne {
+	runtime.Modify(b.categoryUpdateOne, modifiers...)
 	return b
 }
 

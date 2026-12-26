@@ -26,7 +26,7 @@ func (d *Delete[M, P, K]) Where(preds ...P) *Delete[M, P, K] {
 // predicate all rows are deleted.
 func (d *Delete[M, P, K]) Exec(ctx context.Context) (int, error) {
 	s := selector(ctx, d.drv, &d.table.columns, nil, d.preds)
-	if err := buildError("delete from", d.table.table, s); err != nil {
+	if err := d.table.checkMatch("delete from", s); err != nil {
 		return 0, err
 	}
 	query, args := sql.Dialect(d.drv.Dialect()).Delete(d.table.table).FromSelect(s).Query()

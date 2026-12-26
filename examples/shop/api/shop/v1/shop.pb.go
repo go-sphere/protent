@@ -759,28 +759,28 @@ func (x *StockDifference) GetLogged() int64 {
 	return 0
 }
 
-type InvitedUser struct {
+type OrderCount struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *shopdb.User           `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	Depth         int32                  `protobuf:"varint,2,opt,name=depth,proto3" json:"depth,omitempty"`
+	Status        shopdb.OrderStatus     `protobuf:"varint,1,opt,name=status,proto3,enum=shopdb.OrderStatus" json:"status,omitempty"`
+	Orders        int64                  `protobuf:"varint,2,opt,name=orders,proto3" json:"orders,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *InvitedUser) Reset() {
-	*x = InvitedUser{}
+func (x *OrderCount) Reset() {
+	*x = OrderCount{}
 	mi := &file_shop_v1_shop_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *InvitedUser) String() string {
+func (x *OrderCount) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*InvitedUser) ProtoMessage() {}
+func (*OrderCount) ProtoMessage() {}
 
-func (x *InvitedUser) ProtoReflect() protoreflect.Message {
+func (x *OrderCount) ProtoReflect() protoreflect.Message {
 	mi := &file_shop_v1_shop_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -792,21 +792,21 @@ func (x *InvitedUser) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InvitedUser.ProtoReflect.Descriptor instead.
-func (*InvitedUser) Descriptor() ([]byte, []int) {
+// Deprecated: Use OrderCount.ProtoReflect.Descriptor instead.
+func (*OrderCount) Descriptor() ([]byte, []int) {
 	return file_shop_v1_shop_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *InvitedUser) GetUser() *shopdb.User {
+func (x *OrderCount) GetStatus() shopdb.OrderStatus {
 	if x != nil {
-		return x.User
+		return x.Status
 	}
-	return nil
+	return shopdb.OrderStatus(0)
 }
 
-func (x *InvitedUser) GetDepth() int32 {
+func (x *OrderCount) GetOrders() int64 {
 	if x != nil {
-		return x.Depth
+		return x.Orders
 	}
 	return 0
 }
@@ -944,10 +944,11 @@ const file_shop_v1_shop_proto_rawDesc = "" +
 	"\x06sku_id\x18\x01 \x01(\x03R\x05skuId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x14\n" +
 	"\x05stock\x18\x03 \x01(\x03R\x05stock\x12\x16\n" +
-	"\x06logged\x18\x04 \x01(\x03R\x06logged\"E\n" +
-	"\vInvitedUser\x12 \n" +
-	"\x04user\x18\x01 \x01(\v2\f.shopdb.UserR\x04user\x12\x14\n" +
-	"\x05depth\x18\x02 \x01(\x05R\x05depthB?Z=github.com/go-sphere/protent/examples/shop/api/shop/v1;shopv1b\x06proto3"
+	"\x06logged\x18\x04 \x01(\x03R\x06logged\"Q\n" +
+	"\n" +
+	"OrderCount\x12+\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x13.shopdb.OrderStatusR\x06status\x12\x16\n" +
+	"\x06orders\x18\x02 \x01(\x03R\x06ordersB?Z=github.com/go-sphere/protent/examples/shop/api/shop/v1;shopv1b\x06proto3"
 
 var (
 	file_shop_v1_shop_proto_rawDescOnce sync.Once
@@ -973,7 +974,7 @@ var file_shop_v1_shop_proto_goTypes = []any{
 	(*ProductPair)(nil),            // 7: shop.v1.ProductPair
 	(*DayTrend)(nil),               // 8: shop.v1.DayTrend
 	(*StockDifference)(nil),        // 9: shop.v1.StockDifference
-	(*InvitedUser)(nil),            // 10: shop.v1.InvitedUser
+	(*OrderCount)(nil),             // 10: shop.v1.OrderCount
 	nil,                            // 11: shop.v1.ListProductsRequest.AttributesEntry
 	(*PlaceOrderRequest_Line)(nil), // 12: shop.v1.PlaceOrderRequest.Line
 	(*shopdb.User)(nil),            // 13: shopdb.User
@@ -983,6 +984,7 @@ var file_shop_v1_shop_proto_goTypes = []any{
 	(*shopdb.Payment)(nil),         // 17: shopdb.Payment
 	(shopdb.UserStatus)(0),         // 18: shopdb.UserStatus
 	(*timestamppb.Timestamp)(nil),  // 19: google.protobuf.Timestamp
+	(shopdb.OrderStatus)(0),        // 20: shopdb.OrderStatus
 }
 var file_shop_v1_shop_proto_depIdxs = []int32{
 	13, // 0: shop.v1.UpdateUserRequest.user:type_name -> shopdb.User
@@ -995,7 +997,7 @@ var file_shop_v1_shop_proto_depIdxs = []int32{
 	17, // 7: shop.v1.OrderDetail.payments:type_name -> shopdb.Payment
 	18, // 8: shop.v1.CustomerRank.status:type_name -> shopdb.UserStatus
 	19, // 9: shop.v1.CustomerRank.last_paid_at:type_name -> google.protobuf.Timestamp
-	13, // 10: shop.v1.InvitedUser.user:type_name -> shopdb.User
+	20, // 10: shop.v1.OrderCount.status:type_name -> shopdb.OrderStatus
 	11, // [11:11] is the sub-list for method output_type
 	11, // [11:11] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name

@@ -129,7 +129,8 @@ func (TimeUnit) EnumDescriptor() ([]byte, []int) {
 
 // Table marks a top-level message as a database table. A message without this
 // option is ignored. The message must have a field named "id", which is the
-// primary key.
+// primary key: an integer or a string. The database generates an integer, unless
+// default_func or the caller gives it.
 type Table struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// name is the table name. The default is the plural of the message name in
@@ -252,7 +253,14 @@ func (x *Index) GetName() string {
 }
 
 // Column describes how a field is stored. Every field of a table message is a
-// column, with or without this option.
+// column, with or without this option:
+//
+//   - A scalar has a column of its type, and an enum is a number unless
+//     enum_string is set. An unset field is stored as zero, or NULL if it is
+//     optional.
+//   - A google.protobuf.Timestamp is a time. A repeated, map or other message
+//     field is JSON. An unset message is NULL, an unset list or map is empty.
+//   - A member of a oneof and a map with bool keys need ignore.
 type Column struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// name is the column name. The default is the field name.
@@ -265,10 +273,12 @@ type Column struct {
 	Immutable bool `protobuf:"varint,4,opt,name=immutable,proto3" json:"immutable,omitempty"`
 	// sensitive columns are cleared by Redact and RedactDeep.
 	Sensitive bool `protobuf:"varint,5,opt,name=sensitive,proto3" json:"sensitive,omitempty"`
-	// required rejects a zero value after defaults are applied.
+	// required rejects a zero value after defaults are applied. In an optional
+	// field zero is a value, and only an unset one is rejected.
 	Required bool `protobuf:"varint,6,opt,name=required,proto3" json:"required,omitempty"`
 	// size is the maximum length: characters for a string, bytes for bytes. It
-	// also selects the column type.
+	// also selects the column type. The default is 255 characters for a string,
+	// and no limit for bytes.
 	Size uint32 `protobuf:"varint,7,opt,name=size,proto3" json:"size,omitempty"`
 	// text stores a string in a long text column.
 	Text bool `protobuf:"varint,8,opt,name=text,proto3" json:"text,omitempty"`
@@ -286,7 +296,9 @@ type Column struct {
 	// index.
 	References string `protobuf:"bytes,13,opt,name=references,proto3" json:"references,omitempty"`
 	// sql_type maps a dialect ("mysql", "sqlite3") to a column type, such as
-	// "decimal(10,2)". MariaDB uses "mysql".
+	// "decimal(10,2)". MariaDB uses "mysql". The type must hold what the field
+	// writes: an unset string is "", which is not a decimal or a date. MySQL gets
+	// no default in the database where the type does not accept it.
 	SqlType       map[string]string `protobuf:"bytes,14,rep,name=sql_type,json=sqlType,proto3" json:"sql_type,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

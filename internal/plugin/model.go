@@ -29,9 +29,9 @@ type table struct {
 	Name    string    // admins
 	Columns []*column // the primary key first
 	Indexes []index
-	// sensitive holds every sensitive field, those without a column included.
+	// Sensitive holds every sensitive field, those without a column included.
 	Sensitive []*protogen.Field
-	// referencedBy holds the columns of any table that point to this one.
+	// ReferencedBy holds the columns of any table that point to this one.
 	ReferencedBy []*column
 }
 
@@ -47,9 +47,10 @@ type column struct {
 	Enum     *enumStrings // for a field, or its values, stored as enum strings
 	Optional bool         // has a pointer, or nil for bytes
 	Target   *table       // the table of references
-	// literal is the default as a Go expression of the field type, and
-	// dbLiteral the one of the database schema. Both are empty without one.
+	// Literal is the default of a scalar as a Go expression, and EnumDefault that
+	// of an enum. DBLiteral is the one of the database schema.
 	Literal, DBLiteral string
+	EnumDefault        *protogen.EnumValue
 }
 
 // IsKey reports whether the column is the primary key.
@@ -65,6 +66,18 @@ func (c *column) IsJSON() bool {
 
 func (c *column) IsString() bool { return c.Kind == kindScalar && c.GoKind() == "string" }
 
+// MaxLength returns the length that is checked before a value is written, or 0.
+// The limit of an own type of MySQL is not known.
+func (c *column) MaxLength() int {
+	if n := c.Opts.GetSize(); n != 0 {
+		return int(n)
+	}
+	if c.IsString() && !c.Opts.GetText() && c.Opts.GetSqlType()["mysql"] == "" {
+		return defaultSize
+	}
+	return 0
+}
+
 func (c *column) IsInteger() bool {
 	switch c.GoKind() {
 	case "int32", "int64", "uint32", "uint64":
@@ -77,7 +90,7 @@ func (c *column) IsFloat() bool {
 	return c.Kind == kindScalar && (c.GoKind() == "float32" || c.GoKind() == "float64")
 }
 
-// goKind returns the Go type of a scalar field.
+// GoKind returns the Go type of a scalar field.
 func (c *column) GoKind() string { return scalarType(c.Field.Desc.Kind()) }
 
 type index struct {

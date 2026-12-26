@@ -38,6 +38,8 @@ admins, err := client.Admin.Query().
 	Limit(20).
 	All(ctx)
 
+byID, err := client.Admin.GetMany(ctx, ids...) // map[int64]*dbpb.Admin
+
 err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 	return tx.Admin.UpdateOneID(id).SetPassword(hash).Exec(ctx)
 })
@@ -57,19 +59,28 @@ rows, err := protent.QueryAs[shopv1.CategorySales](ctx, client, sql.Expr(`
 	GROUP BY c.name`))
 ```
 
-[examples/shop](examples/shop) is a project with 17 tables, which shows every
+[examples/shop](examples/shop) is a project with 18 tables, which shows every
 option, common services, and reports with joins.
 
 ## Generating the client
+
+```sh
+go get -tool github.com/go-sphere/protent/cmd/protoc-gen-protent
+go get -tool google.golang.org/protobuf/cmd/protoc-gen-go
+```
+
+This keeps the generator at the version of the runtime, which it must fit. Until
+the options are on buf.build, copy `proto/sphere` into the protos of the project,
+for `import "sphere/protent/protent.proto"`.
 
 ```yaml
 # buf.gen.yaml
 version: v2
 plugins:
-  - local: protoc-gen-go
+  - local: ["go", "tool", "protoc-gen-go"]
     out: api
     opt: paths=source_relative
-  - local: protoc-gen-protent
+  - local: ["go", "tool", "protoc-gen-protent"]
     out: internal/pkg/database/db
     strategy: all
     opt:
@@ -85,10 +96,69 @@ plugins:
   takes no arguments and returns the Go type of the field.
 
 An invalid table fails the generation. The errors name the file, the line and
-the field, and all of them are reported at once.
+the field, and all of them are reported at once. Go names that two fields or
+messages both generate are reported after that, by the Go name.
 
 After a table or a proto file is removed, delete the old files of the generated
 package, or set `clean: true` if nothing else is in the output directories.
+
+Every field is a column:
+
+| Field | Column |
+|---|---|
+| `id` | The primary key, an integer or a string. The database generates an integer, unless `default_func` or `SetId` gives it |
+| Number, `bool`, `string`, `bytes` | Its type. An unset field is stored as zero, not as NULL |
+| `optional` | The same, but NULL when it is unset |
+| Enum | A number, or a string with `enum_string` |
+| `google.protobuf.Timestamp` | A time in microseconds, NULL when it is unset |
+| Other message | JSON, NULL when it is unset |
+| `repeated`, `map` | JSON, `[]` or `{}` when it is empty. A `map` cannot have `bool` keys |
+| Member of a `oneof` | None: it needs `ignore` |
+
+A string column holds 255 characters unless `size` or `text` says otherwise, and a
+longer value is rejected before it reaches the database. With `required` a zero
+value is rejected as well, or an unset one if the field is `optional`.
+`proto/sphere/protent/protent.proto` documents every option.
+
+## Writing messages
+
+`SetAdmin(msg)`, which every builder of the table `Admin` has, copies the fields of
+a message:
+
+| Field | `Create` | `Update` |
+|---|---|---|
+| `id`, `auto_time` | never | never |
+| `immutable` | yes | never |
+| `sensitive` and zero | no: its default applies | no: a redacted message can be sent back |
+| any other zero field | no: its default applies | **yes**: the column is overwritten |
+
+A sensitive field inside of a JSON column is not a column: the whole JSON is
+overwritten, also with a message that was redacted. `UpdateUser` in the shop example
+keeps such a field.
+
+An update with a message that has only some of its fields therefore clears the
+others. Name the ones to write, or those to leave:
+
+```go
+client.Admin.UpdateOneID(id).SetAdmin(msg, protent.Only(admin.FieldAvatar, admin.FieldNickname))
+client.Admin.UpdateOneID(id).SetAdmin(msg, protent.Except(admin.FieldRoles))
+client.Admin.UpdateOneID(id).SetAdmin(msg, protent.SkipZero()) // of all fields, or of those given
+```
+
+`Only` accepts every column of the table. If the names come from a request, such as
+a `FieldMask`, compare them with a list of what the user may change first.
+
+`Modify` reaches what the setters cannot, such as an expression or an append to a
+JSON column:
+
+```go
+client.Admin.UpdateOneID(id).Modify(func(b *sql.UpdateBuilder) {
+	sqljson.Append(b, admin.FieldRoles, []string{"editor"})
+})
+```
+
+Conditions belong in `Where`, not in `Modify`: on MySQL, an `UpdateOneID` whose
+added condition does not hold reports no error.
 
 ## Databases
 
@@ -97,19 +167,46 @@ one you use, such as `github.com/go-sql-driver/mysql` or `modernc.org/sqlite`.
 
 - MySQL and MariaDB: a table with a `Timestamp` field needs `parseTime=true` in
   the DSN, and `loc` must stay UTC.
-- SQLite: `Migrate` needs foreign keys to be on, with `_pragma=foreign_keys(1)`
-  for `modernc.org/sqlite`. Changing a column rebuilds the table, so make a
-  backup before an upgrade.
-- SQLite has no integers from 2^63 on: writing such a `uint64` fails.
+- SQLite: `modernc.org/sqlite` registers the driver as `sqlite`, while the dialect
+  is `sqlite3`, so open the pool yourself:
+
+  ```go
+  pool, err := stdsql.Open("sqlite", "file:app.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate")
+  client := db.NewClient(sql.OpenDB(dialect.SQLite, pool))
+  ```
+
+  `Migrate` needs the foreign keys. `_txlock=immediate` makes a transaction wait for
+  its turn at the start: without it, one that reads first can fail with a busy
+  database. Changing a column rebuilds the table, so make a backup before an
+  upgrade.
+- SQLite has no integers from 2^63 on: writing such a `uint64` fails. It also does
+  not check the range of smaller types: `AddX` can move an `int32` or an unsigned
+  column out of it, and then the row cannot be read. MySQL rejects the update.
+- SQLite ignores case only for ASCII letters, in `EqualFold` and `ContainsFold`.
+- One statement can have 65535 arguments on MySQL and 32766 on SQLite. Split a
+  larger `CreateBulk` or `In`.
+
+`WriteMigration` writes the statements that `Migrate` would run, and runs none.
 
 `Migrate` also takes over a database that ent created. Rows keep their values,
 with these changes:
 
-- NULL in a column that is not `optional` in proto becomes the default, usually
-  the zero value.
+- NULL in a column that no longer accepts it becomes the default, usually the zero
+  value. Columns of `optional`, `Timestamp` and message fields keep it.
 - Foreign keys are dropped. Their indexes stay.
 - On MySQL and MariaDB, an `ENUM` column becomes `varchar(255)` and a
   `timestamp` column becomes `datetime(6)`.
+
+## Security
+
+- Predicates, setters and `Raw` pass values as arguments. `protent.Asc` and `Desc`
+  check the names of columns.
+- **Paths of package `sqljson` are written into the statement as they are.** Never
+  build one from a request. `hasAttribute` in the shop example passes the path as an
+  argument.
+- Printing a message, or logging it, prints its sensitive fields. Clear them with
+  the generated `Redact`, or with `protent.RedactDeep` for messages around it.
+- The arguments that `Debug` and `WrapDriver` see are not cleared either.
 
 ## Transactions
 
@@ -124,6 +221,11 @@ err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 	tx.OnCommit(func() { cache.Delete(id) })
 	return nil
 }, protent.Retry(3))
+
+// With a result:
+order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client) (*shopdb.Order, error) {
+	return tx.Order.Create().SetOrder(o).Save(ctx)
+})
 ```
 
 - `protent.Isolation(level)` and `protent.ReadOnly()` set how it starts. SQLite
@@ -136,8 +238,9 @@ err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
   there is a transaction: without one, `OnCommit` runs at once and `OnRollback`
   never.
 - After a deadlock, MySQL and MariaDB have rolled back the whole transaction, and
-  would run the next statements outside of it. Here those statements and the
-  commit fail, even if the function ignores the error.
+  would run the next statements outside of it. SQLite does the same when a write is
+  cancelled. Here those statements and the commit fail, even if the function ignores
+  the error.
 - Transactions do not nest: starting one on `tx` returns `protent.ErrTxStarted`.
   Pass `tx` on instead.
 
@@ -146,10 +249,18 @@ err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 - Names follow `protoc-gen-go`: `FieldUid` and `.Id`, not `FieldUID` and `.ID`.
 - There are no edges. `references` generates predicates such as `HasUidWith`, but
   no foreign key and no index.
+- `Select` still returns messages, in which the other fields are zero. Read the
+  distinct values of a column with `GroupBy(field).Scan(ctx, &values)`.
+- There is no predicate without an operator, `admin.Username("bob")`, and no
+  `SetNillableX`: write `UsernameEQ`, and an `if`.
+- A negative `Limit` or `Offset` is an error. In ent it means no limit on SQLite.
+- The predicates of an update or a delete can only add conditions. In ent, a limit
+  or a join in them is ignored.
 - `Limit(0)` and `Or()` match no rows. In ent they match all.
 - `Count` ignores `Limit` and `Offset`, so it gives the total of a page.
-- `UpdateNewValues` changes only the columns that were set on the builder. This
-  also holds for each row of `CreateBulk(...).OnConflictColumns(...)`.
+- `UpdateNewValues` changes the columns that were set on the builder and those with
+  `AUTO_TIME_UPDATE`, but never the primary key, an `immutable` column or one with
+  `AUTO_TIME_CREATE`. This also holds for each row of `CreateBulk(...).OnConflictColumns(...)`.
 - An upsert does not return the row or its ID. Query it by the unique column.
 - `Asc`, `Desc` and the aggregates are in package `protent`, not in the generated
   one: `protent.Desc(admin.FieldCreatedAt)`. As in ent, a column the table does
@@ -162,8 +273,11 @@ err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 - `OnCommit` and `OnRollback` take a `func()` that runs afterwards. They cannot
   stop the commit, as the hooks of ent can. `Retry`, and the failure of a
   transaction that continues after a deadlock, are not in ent.
-- Sensitive columns are read like the others. Clear them with the generated
-  `Redact`, or with `protent.RedactDeep` where responses leave the service.
+- Sensitive columns are read like the others, and ent does not print them. See
+  Security.
+- A message in a column is stored as `protojson` writes it, with the names of the
+  proto fields and enum values. An `int64` in it is a string: compare it with one in
+  `sqljson`.
 
 ## Layout
 
@@ -172,9 +286,9 @@ err = client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
 | `proto/sphere/protent` | The options |
 | `sphere/protent` | Their Go code, package `protentpb` |
 | `cmd/protoc-gen-protent`, `internal/plugin` | The generator |
-| `.` | What services use next to the generated client: options, aggregates, sorting by name, `QueryAs`, errors, transactions, `Migrate`, `RedactDeep` |
-| `runtime` | The builders behind the generated client. Only generated code should call its functions |
-| `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh`; do not edit |
+| `.` | What services use next to the generated client: options, aggregates, sorting by name, `InTx`, `QueryAs`, errors, `WrapDriver`, `RedactDeep` |
+| `runtime` | What only the generated client calls: builders, transactions, migration. It imports the root package, never the reverse |
+| `ent` | The `dialect` packages of ent, copied by `scripts/sync-ent.sh` with the fixes in `scripts/ent.patch`; do not edit |
 | `internal/example` | Example tables, the client generated from them, and the contract tests. A module of its own, because it needs database drivers and ent |
 | `examples/shop` | An example project, also a module of its own |
 
@@ -188,14 +302,17 @@ make sync-ent ENT_VERSION=latest  # move ent/ to another version of ent
 ```
 
 The tests of the generator compare its output with `internal/example/db`, and
-need `buf`. After a change to the generator, run `make generate` and review the
-diff there.
+need `buf`; the versions of the other plugins come from `go.mod`. CI runs
+`make generate` and fails if a file changes. After a change to the generator, run
+`make generate` and review the diff there.
 
 `go test ./...` in the root reports a failed build in `ent/dialect/sql/schema`:
 the code of ent does not pass `go vet`, which `go test` runs. `make test` leaves
 `ent/` out. After `make sync-ent`, run `make check` and `make test-databases`.
-`make check` also fails if `ent/` was edited by hand.
+`make check` also fails if `ent/` was edited by hand: a fix goes into
+`scripts/ent.patch`, and out of it once ent has it.
 
-To run the tests of the examples on a server of your own, set
-`PROTENT_TEST_MYSQL='user:password@tcp(host:3306)/'`. Every test creates and drops
-its own database.
+To run the tests of the examples on a server of your own, use
+`PROTENT_TEST_MYSQL='user:password@tcp(host:3306)/' go test -count=1 ./...` in their
+directory. Without `-count=1`, Go can report the result of an earlier run on SQLite.
+Every test creates and drops its own database.

@@ -7,14 +7,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/sqltime"
 	protentpb "github.com/go-sphere/protent/sphere/protent"
 )
 
@@ -23,8 +24,9 @@ import (
 //
 //	rows, err := protent.QueryAs[shopv1.CategorySales](ctx, client, selector)
 //
-// conn is a generated client, a driver or a transaction. The query is a
-// *sql.Selector, or sql.Expr(query, args...) for one written by hand.
+// The client is a generated one, also that of a transaction. The query is a
+// *sql.Selector, a GroupBy of the client whose aggregates are named with As, or sql.Expr(query, args...) for one
+// written by hand. A selector made without a dialect gets that of the client.
 //
 // A column goes to the field with its name, in the form a table stores it:
 // enum_string and the column name of the options apply, ignore does not. NULL
@@ -33,21 +35,23 @@ import (
 func QueryAs[T any, PT interface {
 	*T
 	proto.Message
-}](ctx context.Context, conn interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*stdsql.Rows, error)
-}, query sql.Querier) (_ []PT, err error) {
+}](ctx context.Context, client interface{ Driver() dialect.Driver }, query sql.Querier) (_ []PT, err error) {
 	desc := PT(new(T)).ProtoReflect().Descriptor()
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("protent: query %s: %w", desc.FullName(), err)
 		}
 	}()
+	drv := client.Driver()
+	if s, ok := query.(*sql.Selector); ok && s.Dialect() == "" {
+		s.SetDialect(drv.Dialect())
+	}
 	text, args := query.Query()
 	if q, ok := query.(interface{ Err() error }); ok && q.Err() != nil {
 		return nil, q.Err()
 	}
-	rows, err := conn.QueryContext(ctx, text, args...)
-	if err != nil {
+	var rows sql.Rows
+	if err := drv.Query(ctx, text, args, &rows); err != nil {
 		return nil, err
 	}
 	defer rows.Close() //nolint:errcheck // rows.Err reports a failed read
@@ -61,13 +65,15 @@ func QueryAs[T any, PT interface {
 		if fields[i].desc = fieldOfColumn(desc, name); fields[i].desc == nil {
 			return nil, fmt.Errorf("the message has no field for the column %q", name)
 		}
+		fields[i].enum = enumStrings(fields[i].desc)
 		dests[i] = &fields[i]
 	}
 	out := []PT{}
 	for rows.Next() {
 		m := PT(new(T))
+		msg := m.ProtoReflect()
 		for i := range fields {
-			fields[i].msg = m.ProtoReflect()
+			fields[i].msg = msg
 		}
 		if err := rows.Scan(dests...); err != nil {
 			return nil, err
@@ -91,6 +97,7 @@ func fieldOfColumn(m protoreflect.MessageDescriptor, column string) protoreflect
 // resultField is the scan destination of one column.
 type resultField struct {
 	desc protoreflect.FieldDescriptor
+	enum map[string]protoreflect.EnumNumber // of an enum stored as strings
 	msg  protoreflect.Message
 }
 
@@ -105,14 +112,14 @@ func (f *resultField) Scan(src any) error {
 		if f.desc.Message().FullName() != "google.protobuf.Timestamp" {
 			return f.scanJSON(src)
 		}
-		t, err := scanTime(src)
+		t, err := sqltime.Parse(src)
 		if err != nil {
 			return err
 		}
 		f.msg.Set(f.desc, protoreflect.ValueOfMessage(timestamppb.New(t).ProtoReflect()))
 		return nil
 	}
-	v, err := scanScalar(f.desc, src)
+	v, err := f.scanScalar(src)
 	if err != nil {
 		return err
 	}
@@ -120,70 +127,46 @@ func (f *resultField) Scan(src any) error {
 	return nil
 }
 
-func scanScalar(fd protoreflect.FieldDescriptor, src any) (protoreflect.Value, error) {
-	switch fd.Kind() {
+func (f *resultField) scanScalar(src any) (protoreflect.Value, error) {
+	switch f.desc.Kind() {
 	case protoreflect.BoolKind:
-		return scanAs[bool](src)
+		return scanAs(src, protoreflect.ValueOfBool)
 	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
-		return scanAs[int32](src)
+		return scanAs(src, protoreflect.ValueOfInt32)
 	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
-		return scanAs[int64](src)
+		return scanAs(src, protoreflect.ValueOfInt64)
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
-		return scanAs[uint32](src)
+		return scanAs(src, protoreflect.ValueOfUint32)
 	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		return scanAs[uint64](src)
+		return scanAs(src, protoreflect.ValueOfUint64)
 	case protoreflect.FloatKind:
-		return scanAs[float32](src)
+		return scanAs(src, protoreflect.ValueOfFloat32)
 	case protoreflect.DoubleKind:
-		return scanAs[float64](src)
+		return scanAs(src, protoreflect.ValueOfFloat64)
 	case protoreflect.StringKind:
-		return scanAs[string](src)
+		return scanAs(src, protoreflect.ValueOfString)
 	case protoreflect.EnumKind:
-		if !hasEnumStrings(fd.Enum()) {
-			v, err := scanAs[int32](src)
-			if err != nil {
-				return v, err
-			}
-			return protoreflect.ValueOfEnum(protoreflect.EnumNumber(v.Int())), nil
+		if f.enum == nil {
+			return scanAs(src, func(n int32) protoreflect.Value {
+				return protoreflect.ValueOfEnum(protoreflect.EnumNumber(n))
+			})
 		}
 		var s stdsql.Null[string]
 		if err := s.Scan(src); err != nil {
 			return protoreflect.Value{}, err
 		}
-		n, err := parseEnum(fd.Enum(), s.V)
+		n, err := f.parseEnum(s.V)
 		return protoreflect.ValueOfEnum(n), err
 	}
-	return scanAs[[]byte](src)
+	return scanAs(src, protoreflect.ValueOfBytes)
 }
 
-func scanAs[T any](src any) (protoreflect.Value, error) {
+func scanAs[T any](src any, value func(T) protoreflect.Value) (protoreflect.Value, error) {
 	var n stdsql.Null[T]
 	if err := n.Scan(src); err != nil {
 		return protoreflect.Value{}, err
 	}
-	return protoreflect.ValueOf(n.V), nil
-}
-
-// scanTime also reads text: SQLite does not know that an expression such as
-// MAX(created_at) is a time.
-func scanTime(src any) (time.Time, error) {
-	var text string
-	switch v := src.(type) {
-	case []byte:
-		text = string(v)
-	case string:
-		text = v
-	default:
-		var n stdsql.NullTime
-		err := n.Scan(src)
-		return n.Time, err
-	}
-	for _, layout := range []string{"2006-01-02 15:04:05.999999999 -0700 MST", time.RFC3339Nano, time.DateTime} {
-		if t, err := time.Parse(layout, text); err == nil {
-			return t, nil
-		}
-	}
-	return time.Time{}, fmt.Errorf("%q is not a time", text)
+	return value(n.V), nil
 }
 
 // scanJSON reads a field that a table stores as JSON.
@@ -196,23 +179,25 @@ func (f *resultField) scanJSON(src any) error {
 	if len(value) == 0 || string(value) == "null" {
 		return nil
 	}
-	enum := f.desc.Enum()
-	if f.desc.IsMap() {
-		enum = f.desc.MapValue().Enum()
-	}
-	if enum != nil && hasEnumStrings(enum) {
+	if f.enum != nil {
 		var err error
-		if value, err = enumNumbers(enum, f.desc.IsMap(), value); err != nil {
+		if value, err = f.enumNumbers(value); err != nil {
 			return err
 		}
 	}
-	// protojson reads messages only: put the value into one.
-	object, err := json.Marshal(map[string]json.RawMessage{string(f.desc.Name()): value})
-	if err != nil {
-		return err
+	options := protojson.UnmarshalOptions{DiscardUnknown: true}
+	if !f.desc.IsList() && !f.desc.IsMap() {
+		m := f.msg.NewField(f.desc)
+		if err := options.Unmarshal(value, m.Message().Interface()); err != nil {
+			return err
+		}
+		f.msg.Set(f.desc, m)
+		return nil
 	}
+	// protojson reads messages only: put the value into one.
+	object := slices.Concat([]byte(`{"`+string(f.desc.Name())+`":`), value, []byte("}"))
 	m := f.msg.New()
-	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(object, m.Interface()); err != nil {
+	if err := options.Unmarshal(object, m.Interface()); err != nil {
 		return err
 	}
 	if m.Has(f.desc) {
@@ -222,12 +207,12 @@ func (f *resultField) scanJSON(src any) error {
 }
 
 // enumNumbers replaces the stored strings in a JSON array or object.
-func enumNumbers(enum protoreflect.EnumDescriptor, object bool, value []byte) ([]byte, error) {
-	if object {
+func (f *resultField) enumNumbers(value []byte) ([]byte, error) {
+	if f.desc.IsMap() {
 		return convertJSON(value, func(in map[string]string) (map[string]protoreflect.EnumNumber, error) {
 			out := make(map[string]protoreflect.EnumNumber, len(in))
 			for k, s := range in {
-				n, err := parseEnum(enum, s)
+				n, err := f.parseEnum(s)
 				if err != nil {
 					return nil, err
 				}
@@ -240,7 +225,7 @@ func enumNumbers(enum protoreflect.EnumDescriptor, object bool, value []byte) ([
 		out := make([]protoreflect.EnumNumber, len(in))
 		for i, s := range in {
 			var err error
-			if out[i], err = parseEnum(enum, s); err != nil {
+			if out[i], err = f.parseEnum(s); err != nil {
 				return nil, err
 			}
 		}
@@ -260,29 +245,41 @@ func convertJSON[A, B any](value []byte, convert func(A) (B, error)) ([]byte, er
 	return json.Marshal(out)
 }
 
-func enumText(v protoreflect.EnumValueDescriptor) string {
-	return proto.GetExtension(v.Options(), protentpb.E_EnumString).(string)
-}
-
-func enumValues(e protoreflect.EnumDescriptor) []protoreflect.EnumValueDescriptor {
-	vs := make([]protoreflect.EnumValueDescriptor, e.Values().Len())
-	for i := range vs {
-		vs[i] = e.Values().Get(i)
+// enumStrings returns the stored strings of an enum, or nil if the field, or the
+// values of the map, are not stored as strings. The zero value may have no
+// string of its own, and is then stored as an empty one.
+func enumStrings(fd protoreflect.FieldDescriptor) map[string]protoreflect.EnumNumber {
+	if fd.IsMap() {
+		fd = fd.MapValue()
 	}
-	return vs
-}
-
-func hasEnumStrings(e protoreflect.EnumDescriptor) bool {
-	return slices.ContainsFunc(enumValues(e), func(v protoreflect.EnumValueDescriptor) bool { return enumText(v) != "" })
-}
-
-// parseEnum returns the value stored as s. The zero value may have no string of
-// its own, and is then stored as an empty one.
-func parseEnum(e protoreflect.EnumDescriptor, s string) (protoreflect.EnumNumber, error) {
-	for _, v := range enumValues(e) {
-		if enumText(v) == s && (s != "" || v.Number() == 0) {
-			return v.Number(), nil
+	if fd.Enum() == nil {
+		return nil
+	}
+	var out map[string]protoreflect.EnumNumber
+	values := fd.Enum().Values()
+	for i := range values.Len() {
+		v := values.Get(i)
+		if s := proto.GetExtension(v.Options(), protentpb.E_EnumString).(string); s != "" {
+			if out == nil {
+				out = map[string]protoreflect.EnumNumber{"": 0}
+			}
+			out[s] = v.Number()
+			if v.Number() == 0 {
+				delete(out, "")
+			}
 		}
 	}
-	return 0, fmt.Errorf("%q is not a stored value of %s", s, e.FullName())
+	return out
+}
+
+func (f *resultField) parseEnum(s string) (protoreflect.EnumNumber, error) {
+	n, ok := f.enum[s]
+	if !ok {
+		fd := f.desc
+		if fd.IsMap() {
+			fd = fd.MapValue()
+		}
+		return 0, fmt.Errorf("%q is not a stored value of %s", s, fd.Enum().FullName())
+	}
+	return n, nil
 }

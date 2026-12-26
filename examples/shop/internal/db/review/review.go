@@ -36,12 +36,12 @@ func And(ps ...predicate.Review) predicate.Review {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Review) predicate.Review {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Review) predicate.Review {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Review {
@@ -305,11 +305,11 @@ func ContentHasSuffix(v string) predicate.Review {
 }
 
 func ContentEqualFold(v string) predicate.Review {
-	return sql.FieldEqualFold(FieldContent, v)
+	return runtime.EqualFold(FieldContent, v)
 }
 
 func ContentContainsFold(v string) predicate.Review {
-	return sql.FieldContainsFold(FieldContent, v)
+	return runtime.ContainsFold(FieldContent, v)
 }
 
 func ContentIn(vs ...string) predicate.Review {
@@ -362,11 +362,11 @@ func ReplyHasSuffix(v string) predicate.Review {
 }
 
 func ReplyEqualFold(v string) predicate.Review {
-	return sql.FieldEqualFold(FieldReply, v)
+	return runtime.EqualFold(FieldReply, v)
 }
 
 func ReplyContainsFold(v string) predicate.Review {
-	return sql.FieldContainsFold(FieldReply, v)
+	return runtime.ContainsFold(FieldReply, v)
 }
 
 func ReplyIn(vs ...string) predicate.Review {

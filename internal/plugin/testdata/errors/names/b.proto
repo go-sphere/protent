@@ -7,7 +7,13 @@ import "sphere/protent/protent.proto";
 
 option go_package = "example.com/names2";
 
+enum State { // want "enums.State is already used by names.State"
+  STATE_UNSPECIFIED = 0;
+  STATE_ON = 1 [(sphere.protent.enum_string) = "on"];
+}
+
 message Item { // want "package item is already used by names.Item"
   option (sphere.protent.table) = {name: "items2"};
   int64 id = 1;
+  State state = 2;
 }

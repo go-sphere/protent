@@ -35,12 +35,12 @@ func And(ps ...predicate.Session) predicate.Session {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Session) predicate.Session {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Session) predicate.Session {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v string) predicate.Session {
@@ -80,11 +80,11 @@ func IdHasSuffix(v string) predicate.Session {
 }
 
 func IdEqualFold(v string) predicate.Session {
-	return sql.FieldEqualFold(FieldId, v)
+	return runtime.EqualFold(FieldId, v)
 }
 
 func IdContainsFold(v string) predicate.Session {
-	return sql.FieldContainsFold(FieldId, v)
+	return runtime.ContainsFold(FieldId, v)
 }
 
 func IdIn(vs ...string) predicate.Session {
@@ -187,11 +187,11 @@ func TokenHashHasSuffix(v string) predicate.Session {
 }
 
 func TokenHashEqualFold(v string) predicate.Session {
-	return sql.FieldEqualFold(FieldTokenHash, v)
+	return runtime.EqualFold(FieldTokenHash, v)
 }
 
 func TokenHashContainsFold(v string) predicate.Session {
-	return sql.FieldContainsFold(FieldTokenHash, v)
+	return runtime.ContainsFold(FieldTokenHash, v)
 }
 
 func TokenHashIn(vs ...string) predicate.Session {

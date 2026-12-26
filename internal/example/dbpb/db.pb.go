@@ -478,6 +478,7 @@ type Sample struct {
 	Computed      string                 `protobuf:"bytes,32,opt,name=computed,proto3" json:"computed,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,33,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt     int64                  `protobuf:"varint,34,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	AnyJson       *structpb.Value        `protobuf:"bytes,35,opt,name=any_json,json=anyJson,proto3" json:"any_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -750,6 +751,13 @@ func (x *Sample) GetUpdatedAt() int64 {
 	return 0
 }
 
+func (x *Sample) GetAnyJson() *structpb.Value {
+	if x != nil {
+		return x.AnyJson
+	}
+	return nil
+}
+
 // AdminList is a response that holds tables, for RedactDeep.
 type AdminList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -858,7 +866,7 @@ const file_dbpb_db_proto_rawDesc = "" +
 	"\x03bio\x18\x01 \x01(\tR\x03bio\x12\x14\n" +
 	"\x05score\x18\x02 \x01(\x03R\x05score\x12 \n" +
 	"\x06secret\x18\x03 \x01(\tB\b\x92\xa3\xa6\x89\x04\x02(\x01R\x06secret\x12%\n" +
-	"\x06friend\x18\x04 \x01(\v2\r.dbpb.ProfileR\x06friend\"\xf8\v\n" +
+	"\x06friend\x18\x04 \x01(\v2\r.dbpb.ProfileR\x06friend\"\xab\f\n" +
 	"\x06Sample\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12 \n" +
 	"\x04code\x18\x02 \x01(\tB\f\x92\xa3\xa6\x89\x04\x06\x18\x010\x018 R\x04code\x12\x1c\n" +
@@ -903,7 +911,8 @@ const file_dbpb_db_proto_rawDesc = "" +
 	"created_at\x18! \x01(\v2\x1a.google.protobuf.TimestampB\b\x92\xa3\xa6\x89\x04\x02X\x01R\tcreatedAt\x12)\n" +
 	"\n" +
 	"updated_at\x18\" \x01(\x03B\n" +
-	"\x92\xa3\xa6\x89\x04\x04X\x02`\x02R\tupdatedAt\x1a9\n" +
+	"\x92\xa3\xa6\x89\x04\x04X\x02`\x02R\tupdatedAt\x121\n" +
+	"\bany_json\x18# \x01(\v2\x16.google.protobuf.ValueR\aanyJson\x1a9\n" +
 	"\vCountsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1aK\n" +
@@ -973,6 +982,7 @@ var file_dbpb_db_proto_goTypes = []any{
 	nil,                           // 11: dbpb.AdminList.ByNameEntry
 	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 	(*structpb.Struct)(nil),       // 13: google.protobuf.Struct
+	(*structpb.Value)(nil),        // 14: google.protobuf.Value
 }
 var file_dbpb_db_proto_depIdxs = []int32{
 	5,  // 0: dbpb.Profile.friend:type_name -> dbpb.Profile
@@ -989,17 +999,18 @@ var file_dbpb_db_proto_depIdxs = []int32{
 	9,  // 11: dbpb.Sample.status_by_id:type_name -> dbpb.Sample.StatusByIdEntry
 	10, // 12: dbpb.Sample.profile_by_name:type_name -> dbpb.Sample.ProfileByNameEntry
 	12, // 13: dbpb.Sample.created_at:type_name -> google.protobuf.Timestamp
-	2,  // 14: dbpb.AdminList.admins:type_name -> dbpb.Admin
-	11, // 15: dbpb.AdminList.by_name:type_name -> dbpb.AdminList.ByNameEntry
-	3,  // 16: dbpb.AdminList.session:type_name -> dbpb.AdminSession
-	1,  // 17: dbpb.Sample.StatusByIdEntry.value:type_name -> dbpb.Status
-	5,  // 18: dbpb.Sample.ProfileByNameEntry.value:type_name -> dbpb.Profile
-	2,  // 19: dbpb.AdminList.ByNameEntry.value:type_name -> dbpb.Admin
-	20, // [20:20] is the sub-list for method output_type
-	20, // [20:20] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	14, // 14: dbpb.Sample.any_json:type_name -> google.protobuf.Value
+	2,  // 15: dbpb.AdminList.admins:type_name -> dbpb.Admin
+	11, // 16: dbpb.AdminList.by_name:type_name -> dbpb.AdminList.ByNameEntry
+	3,  // 17: dbpb.AdminList.session:type_name -> dbpb.AdminSession
+	1,  // 18: dbpb.Sample.StatusByIdEntry.value:type_name -> dbpb.Status
+	5,  // 19: dbpb.Sample.ProfileByNameEntry.value:type_name -> dbpb.Profile
+	2,  // 20: dbpb.AdminList.ByNameEntry.value:type_name -> dbpb.Admin
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_dbpb_db_proto_init() }

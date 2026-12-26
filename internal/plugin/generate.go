@@ -41,7 +41,7 @@ func Generate(p *protogen.Plugin, cfg *Config) error {
 		fmt.Fprintln(os.Stderr, "protoc-gen-protent: no message has the option sphere.protent.table, so nothing is generated")
 		return nil
 	}
-	g := &generator{plugin: p, cfg: cfg, parser: parsed, declared: make(map[string]bool)}
+	g := &generator{plugin: p, parser: parsed, declared: make(map[string]bool)}
 	g.run()
 	return errors.Join(g.errs...)
 }
@@ -49,7 +49,6 @@ func Generate(p *protogen.Plugin, cfg *Config) error {
 type generator struct {
 	*parser
 	plugin   *protogen.Plugin
-	cfg      *Config
 	declared map[string]bool
 }
 
@@ -94,19 +93,6 @@ func funcVar(name string) string {
 	return b.String()
 }
 
-func (g *generator) usedEnums() []*enumStrings {
-	var out []*enumStrings
-	for _, e := range g.enums {
-		if e != nil {
-			out = append(out, e)
-		}
-	}
-	slices.SortFunc(out, func(a, b *enumStrings) int {
-		return strings.Compare(string(a.Enum.Desc.FullName()), string(b.Enum.Desc.FullName()))
-	})
-	return out
-}
-
 // file writes one Go file of the subpackage, or of the package itself.
 func (g *generator) file(name, sub, tmpl string, data any) {
 	f := &goFile{generator: g, out: g.plugin.NewGeneratedFile(name, protogen.GoImportPath(path.Join(g.cfg.ImportPath, sub)))}
@@ -148,7 +134,16 @@ func (g *generator) checkNames(name, sub string, out *protogen.GeneratedFile) {
 	}
 	locals := localNames(file)
 	for _, imp := range file.Imports {
-		if locals[imp.Name.Name] {
+		if !locals[imp.Name.Name] {
+			continue
+		}
+		importPath, _ := strconv.Unquote(imp.Path.Value)
+		if i := slices.IndexFunc(g.tables, func(t *table) bool { return importPath == path.Join(g.cfg.ImportPath, t.Pkg) }); i >= 0 {
+			if hidden := g.tables[i]; !g.declared[importPath] {
+				g.declared[importPath] = true
+				g.nameConflict(hidden)
+			}
+		} else {
 			g.errs = append(g.errs, fmt.Errorf("%s: the generated code has a variable %s, which hides the package %s: rename the last element of its path", name, imp.Name.Name, imp.Path.Value))
 		}
 	}
@@ -240,7 +235,7 @@ func (f *goFile) funcs() template.FuncMap {
 		"dialect":   from("github.com/go-sphere/protent/ent/dialect"),
 		"schema":    from("github.com/go-sphere/protent/ent/dialect/sql/schema"),
 		"context":   from("context"),
-		"time":      from("time"),
+		"io":        from("io"),
 		"ident":     f.out.QualifiedGoIdent,
 		"predicate": func(t *table) string { return f.local("predicate", t.GoName) },
 		"migrate":   func(name string) string { return f.local("migrate", name) },
@@ -256,6 +251,7 @@ func (f *goFile) funcs() template.FuncMap {
 		"onUpdate":  f.onUpdate,
 		"param":     f.param,
 		"paramExpr": f.paramExpr,
+		"operator":  f.operator,
 		"clearing":  f.clearing,
 		"dbColumn":  f.dbColumn,
 		"adders":    adders,
@@ -269,14 +265,20 @@ func (f *goFile) local(sub, name string) string {
 // doc returns the proto comment, without directives of buf, as Go comment
 // lines after an empty one, or nothing.
 func doc(c protogen.CommentSet) string {
-	var b strings.Builder
+	var lines []string
 	for line := range strings.Lines(string(c.Leading)) {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "buf:") {
-			b.WriteString(strings.TrimSpace("// "+line) + "\n")
+			lines = append(lines, strings.TrimSpace("// "+line))
 		}
 	}
-	return strings.TrimSpace(strings.TrimPrefix(b.String(), "//"))
+	for len(lines) > 0 && lines[0] == "//" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && lines[len(lines)-1] == "//" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.TrimPrefix(strings.Join(lines, "\n"), "// ")
 }
 
 // valueType returns the Go type of a field without regard to repeated and
@@ -373,11 +375,8 @@ func (f *goFile) onCreate(c *column) string {
 	if c.Kind == kindScalar && c.Optional {
 		value = c.GoKind() + "(" + value + ")"
 	}
-	if c.Kind != kindScalar {
-		i := slices.IndexFunc(c.Field.Enum.Values, func(v *protogen.EnumValue) bool {
-			return string(v.Desc.Name()) == c.Opts.GetDefault()
-		})
-		value = f.out.QualifiedGoIdent(c.Field.Enum.Values[i].GoIdent)
+	if c.EnumDefault != nil {
+		value = f.out.QualifiedGoIdent(c.EnumDefault.GoIdent)
 	}
 	return f.fill(c, "_", value)
 }
@@ -406,7 +405,7 @@ func (f *goFile) fill(c *column, now, value string) string {
 
 // Predicates returns the operators that take one value.
 func (c *column) Predicates() []string {
-	if c.IsJSON() || c.Kind == kindBytes {
+	if c.IsJSON() {
 		return nil
 	}
 	ops := []string{"EQ", "NEQ"}
@@ -417,6 +416,15 @@ func (c *column) Predicates() []string {
 		ops = append(ops, "Contains", "HasPrefix", "HasSuffix", "EqualFold", "ContainsFold")
 	}
 	return ops
+}
+
+// operator returns the function behind a predicate. Those of ent that ignore case
+// are wrong on SQLite.
+func (f *goFile) operator(op string) string {
+	if op == "EqualFold" || op == "ContainsFold" {
+		return f.out.QualifiedGoIdent(runtimePath.Ident(op))
+	}
+	return f.out.QualifiedGoIdent(protogen.GoImportPath("github.com/go-sphere/protent/ent/dialect/sql").Ident("Field" + op))
 }
 
 // param returns the type a predicate takes.
@@ -432,10 +440,11 @@ func (f *goFile) paramExpr(c *column, list bool) string {
 	one, many := "v", "vs..."
 	switch c.Kind {
 	case kindTimestamp:
-		if list {
-			return f.out.QualifiedGoIdent(protentPath.Ident("Times")) + "(vs...)..."
-		}
-		return f.out.QualifiedGoIdent(protentPath.Ident("Time")) + "(v)"
+		time := f.out.QualifiedGoIdent(protentPath.Ident("Time"))
+		one, many = time+"(v)", time+"s(vs...)..."
+	case kindBytes:
+		blob := f.out.QualifiedGoIdent(runtimePath.Ident("Blob"))
+		one, many = blob+"(v)", blob+"s(vs...)..."
 	case kindEnumString:
 		enum := f.local("enums", c.Enum.Enum.GoIdent.GoName)
 		one, many = enum+".String(v)", enum+".Strings(vs...)..."
@@ -510,7 +519,7 @@ func (f *goFile) dbColumn(c *column) string {
 	case kindBytes:
 		typ, zero = "TypeBytes", `""`
 	case kindEnumString:
-		typ, zero = "TypeString", `""`
+		typ, zero = "TypeString", strconv.Quote(c.Enum.text(0))
 	case kindEnum:
 		typ, zero = "TypeInt32", "0"
 	case kindTimestamp:

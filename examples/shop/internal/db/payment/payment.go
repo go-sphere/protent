@@ -6,7 +6,6 @@
 package payment
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -35,12 +34,12 @@ func And(ps ...predicate.Payment) predicate.Payment {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Payment) predicate.Payment {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Payment) predicate.Payment {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Payment {
@@ -188,11 +187,11 @@ func TradeNoHasSuffix(v string) predicate.Payment {
 }
 
 func TradeNoEqualFold(v string) predicate.Payment {
-	return sql.FieldEqualFold(FieldTradeNo, v)
+	return runtime.EqualFold(FieldTradeNo, v)
 }
 
 func TradeNoContainsFold(v string) predicate.Payment {
-	return sql.FieldContainsFold(FieldTradeNo, v)
+	return runtime.ContainsFold(FieldTradeNo, v)
 }
 
 func TradeNoIn(vs ...string) predicate.Payment {
@@ -243,6 +242,27 @@ func AmountNotIn(vs ...int64) predicate.Payment {
 // ByAmount sorts by amount.
 func ByAmount(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldAmount, opts...).ToFunc()
+}
+
+func PayloadEQ(v []byte) predicate.Payment {
+	return sql.FieldEQ(FieldPayload, runtime.Blob(v))
+}
+
+func PayloadNEQ(v []byte) predicate.Payment {
+	return sql.FieldNEQ(FieldPayload, runtime.Blob(v))
+}
+
+func PayloadIn(vs ...[]byte) predicate.Payment {
+	return sql.FieldIn(FieldPayload, runtime.Blobs(vs...)...)
+}
+
+func PayloadNotIn(vs ...[]byte) predicate.Payment {
+	return sql.FieldNotIn(FieldPayload, runtime.Blobs(vs...)...)
+}
+
+// ByPayload sorts by payload.
+func ByPayload(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldPayload, opts...).ToFunc()
 }
 
 // Redact clears the sensitive fields of m in place and returns m.

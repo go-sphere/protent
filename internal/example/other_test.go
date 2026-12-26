@@ -10,6 +10,7 @@ import (
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/internal/example/db/admin"
+	"github.com/go-sphere/protent/internal/example/db/booking"
 	"github.com/go-sphere/protent/internal/example/db/smsoutbox"
 	"github.com/go-sphere/protent/internal/example/dbpb"
 	"github.com/go-sphere/protent/internal/example/other"
@@ -37,6 +38,24 @@ func TestDefaults(t *testing.T) {
 	row := must[*other.SMSOutbox](t)(client.SMSOutbox.Query().Where(smsoutbox.PhoneEQ("+2")).Only(ctx))
 	want = proto.CloneOf(want)
 	want.Id, want.Phone, want.Trace, want.SentAt, want.SeenAt = row.Id, "+2", "", nil, nil
+	equal(t, "Only", row, want)
+}
+
+// TestOwnTypes: TestMigrateTwice covers the tables of columns with an own type.
+func TestOwnTypes(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	want := must[*other.Booking](t)(client.Booking.Create().SetAmount("1.50").SetStatus(dbpb.Status_STATUS_PAID).
+		SetPaid(true).SetHash([]byte("hash")).Save(ctx))
+	if want.Note != "none" || want.Size != "s" || !want.Open {
+		t.Errorf("defaults: %v", want)
+	}
+	equal(t, "Get", must[*other.Booking](t)(client.Booking.Get(ctx, want.Id)), want)
+	if _, err := client.ExecContext(ctx, "INSERT INTO bookings (amount, note, status, paid, hash, open, terms) VALUES ('1.50', 'none', 'paid', 1, 'hash', 1, 'standard')"); err != nil {
+		t.Fatal(err)
+	}
+	row := must[*other.Booking](t)(client.Booking.Query().Where(booking.IdNEQ(want.Id)).Only(ctx))
+	row.Id = want.Id
 	equal(t, "Only", row, want)
 }
 

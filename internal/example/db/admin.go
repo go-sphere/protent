@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	admin "github.com/go-sphere/protent/internal/example/db/admin"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
@@ -24,20 +25,24 @@ var adminTable = runtime.NewTable(admin.Table, func(m *dbpb.Admin) *int64 { retu
 		Name:     admin.FieldUsername,
 		Codec:    runtime.Scalar(func(m *dbpb.Admin) *string { return &m.Username }),
 		Required: true,
+		Size:     255,
 	},
 	&runtime.Column[dbpb.Admin]{
 		Name:  admin.FieldNickname,
 		Codec: runtime.Scalar(func(m *dbpb.Admin) *string { return &m.Nickname }),
+		Size:  255,
 	},
 	&runtime.Column[dbpb.Admin]{
 		Name:  admin.FieldAvatar,
 		Codec: runtime.Scalar(func(m *dbpb.Admin) *string { return &m.Avatar }),
+		Size:  255,
 	},
 	&runtime.Column[dbpb.Admin]{
 		Name:      admin.FieldPassword,
 		Codec:     runtime.Scalar(func(m *dbpb.Admin) *string { return &m.Password }),
 		Sensitive: true,
 		Required:  true,
+		Size:      255,
 	},
 	&runtime.Column[dbpb.Admin]{
 		Name:  admin.FieldRoles,
@@ -76,14 +81,15 @@ type AdminClient struct {
 	drv dialect.Driver
 }
 
-func newAdminClient(drv dialect.Driver) *AdminClient {
+func adminClientOf(drv dialect.Driver) *AdminClient {
 	return &AdminClient{adminClient: runtime.NewTableClient[dbpb.Admin, predicate.Admin](drv, adminTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *AdminClient) Create() *AdminCreate {
-	b := &AdminCreate{adminCreate: runtime.NewCreate(c.drv, adminTable)}
-	b.adminSetters = adminSetters[*AdminCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, adminTable)
+	b := &AdminCreate{adminCreate: create}
+	b.adminSetters = adminSetters[*AdminCreate]{mu, b}
 	return b
 }
 
@@ -98,15 +104,17 @@ func (c *AdminClient) CreateBulk(builders ...*AdminCreate) *AdminCreateBulk {
 
 // Update starts an UPDATE of every row that matches.
 func (c *AdminClient) Update() *AdminUpdate {
-	b := &AdminUpdate{adminUpdate: runtime.NewUpdate[dbpb.Admin, predicate.Admin](c.drv, adminTable)}
-	b.adminSetters = adminSetters[*AdminUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[dbpb.Admin, predicate.Admin](c.drv, adminTable)
+	b := &AdminUpdate{adminUpdate: update}
+	b.adminSetters = adminSetters[*AdminUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *AdminClient) UpdateOneID(id int64) *AdminUpdateOne {
-	b := &AdminUpdateOne{adminUpdateOne: runtime.NewUpdateOne[dbpb.Admin, predicate.Admin](c.drv, adminTable, id)}
-	b.adminSetters = adminSetters[*AdminUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[dbpb.Admin, predicate.Admin](c.drv, adminTable, id)
+	b := &AdminUpdateOne{adminUpdateOne: update}
+	b.adminSetters = adminSetters[*AdminUpdateOne]{mu, b}
 	return b
 }
 
@@ -118,7 +126,7 @@ type AdminCreate struct {
 
 // SetId sets id.
 func (b *AdminCreate) SetId(v int64) *AdminCreate {
-	b.Mutation().Set(admin.FieldId, func(m *dbpb.Admin) { m.Id = v })
+	b.mu.Set(admin.FieldId, func(m *dbpb.Admin) { m.Id = v })
 	return b
 }
 
@@ -126,7 +134,7 @@ func (b *AdminCreate) SetId(v int64) *AdminCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *AdminCreate) OnConflictColumns(columns ...string) *AdminUpsert {
-	return newAdminUpsert(runtime.NewUpsert(b.adminCreate, columns...))
+	return adminUpsertOf(runtime.NewUpsert(b.adminCreate, columns...))
 }
 
 // AdminCreateBulk builds one INSERT of several rows.
@@ -136,12 +144,12 @@ type AdminCreateBulk struct {
 
 // OnConflictColumns is AdminCreate.OnConflictColumns for every row.
 func (b *AdminCreateBulk) OnConflictColumns(columns ...string) *AdminUpsert {
-	return newAdminUpsert(runtime.NewBulkUpsert(b.adminCreateBulk, columns...))
+	return adminUpsertOf(runtime.NewBulkUpsert(b.adminCreateBulk, columns...))
 }
 
-func newAdminUpsert(upsert *adminUpsert) *AdminUpsert {
+func adminUpsertOf(upsert *adminUpsert, mu *runtime.Mutation[dbpb.Admin]) *AdminUpsert {
 	u := &AdminUpsert{adminUpsert: upsert}
-	u.adminSetters = adminSetters[*AdminUpsert]{u.Mutation(), u}
+	u.adminSetters = adminSetters[*AdminUpsert]{mu, u}
 	return u
 }
 
@@ -151,16 +159,17 @@ type AdminUpsert struct {
 	adminSetters[*AdminUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *AdminUpsert) UpdateNewValues() *AdminUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.adminUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *AdminUpsert) Ignore() *AdminUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.adminUpsert)
 	return u
 }
 
@@ -172,7 +181,15 @@ type AdminUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *AdminUpdate) Where(ps ...predicate.Admin) *AdminUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.adminUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *AdminUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *AdminUpdate {
+	runtime.Modify(b.adminUpdate, modifiers...)
 	return b
 }
 
@@ -184,7 +201,16 @@ type AdminUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *AdminUpdateOne) Where(ps ...predicate.Admin) *AdminUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.adminUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *AdminUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *AdminUpdateOne {
+	runtime.Modify(b.adminUpdateOne, modifiers...)
 	return b
 }
 

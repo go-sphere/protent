@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"context"
-	stdsql "database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -57,15 +56,12 @@ type columns[M any] struct {
 	table  string
 	list   []*Column[M] // list[0] is the primary key
 	byName map[string]*Column[M]
+	names  []string
+	quoted []string // the names for a select list, with the table
 }
 
-func (cs *columns[M]) names() []string {
-	names := make([]string, len(cs.list))
-	for i, c := range cs.list {
-		names[i] = c.Name
-	}
-	return names
-}
+// quote returns the names for a select list.
+func (cs *columns[M]) quote(names ...string) []string { return sql.Table(cs.table).Columns(names...) }
 
 func (cs *columns[M]) known(names ...string) error {
 	for _, name := range names {
@@ -92,29 +88,53 @@ func NewTable[M any, K Key](name string, id func(*M) *K, list ...*Column[M]) *Ta
 	}
 	for _, c := range list {
 		t.byName[c.Name] = c
+		t.names = append(t.names, c.Name)
 	}
+	t.quoted = t.quote(t.names...)
 	return t
 }
 
 func (t *Table[M, K]) key() *Column[M] { return t.list[0] }
 
-// selector returns SELECT <names> FROM the table with the predicates applied.
-func selector[M any, P ~func(*sql.Selector)](ctx context.Context, drv dialect.Driver, table *columns[M], names []string, preds []P) *sql.Selector {
+// selector returns SELECT <columns> FROM the table with the predicates applied.
+// The columns are quoted.
+func selector[M any, P ~func(*sql.Selector)](ctx context.Context, drv dialect.Driver, table *columns[M], quoted []string, preds []P) *sql.Selector {
 	b := sql.Dialect(drv.Dialect())
-	s := b.Select().From(b.Table(table.table)).WithContext(tablectx.With(ctx, table.table, table.known))
-	s.Select(s.Columns(names...)...)
+	s := b.Select(quoted...).From(b.Table(table.table)).WithContext(tablectx.With(ctx, table.table, table.known))
 	for _, p := range preds {
 		p(s)
 	}
 	return s
 }
 
-// buildError returns the error a predicate or another function left on s.
-func buildError(op, table string, s *sql.Selector) error {
+// render returns the statement of s, or the error a predicate or another function
+// left on it. The errors of a subquery only appear while it is written.
+func render(op, table string, s *sql.Selector) (string, []any, error) {
+	query, args := s.Query()
 	if err := tablectx.Err(s); err != nil {
+		return "", nil, err
+	}
+	if err := s.Err(); err != nil {
+		return "", nil, wrapError(op, table, err)
+	}
+	return query, args, nil
+}
+
+// checkMatch returns the error of the predicates of an UPDATE or DELETE, also if
+// they did more to s than add conditions. Those are all it takes: it would ignore
+// a join or a limit, and change more rows than a query with the same predicates
+// returns.
+func (cs *columns[M]) checkMatch(op string, s *sql.Selector) error {
+	query, _, err := render(op, cs.table, s)
+	if err != nil {
 		return err
 	}
-	return wrapError(op, table, s.Err())
+	b := sql.Dialect(s.Dialect())
+	plain, _ := b.Select(s.SelectedColumns()...).From(b.Table(cs.table)).SetP(s.P()).Query()
+	if query != plain {
+		return &protent.ValidationError{Table: cs.table, Err: errors.New("a predicate of an update or delete can only add conditions, not a join, an order or a limit")}
+	}
+	return nil
 }
 
 // read runs a query and scans each row into a new message by column name.
@@ -131,7 +151,7 @@ func (t *Table[M, K]) read(ctx context.Context, conn dialect.ExecQuerier, query 
 		return nil, err
 	}
 	dests := make([]any, len(names))
-	fields := make([]field[M], len(names))
+	fields := make([]scanField[M], len(names))
 	for i, name := range names {
 		fields[i].column = t.byName[name]
 		dests[i] = &fields[i]
@@ -150,34 +170,17 @@ func (t *Table[M, K]) read(ctx context.Context, conn dialect.ExecQuerier, query 
 	return out, rows.Err()
 }
 
-// field is the scan destination of one column.
-type field[M any] struct {
+// scanField is the scan destination of one column.
+type scanField[M any] struct {
 	column *Column[M] // nil for a column the table does not have
 	m      *M
 }
 
-func (f *field[M]) Scan(src any) error {
+func (f *scanField[M]) Scan(src any) error {
 	if f.column == nil {
 		return nil
 	}
 	return f.column.Codec.scan(f.m, src)
-}
-
-// inTx runs fn in a transaction, or in the one that drv already is.
-func inTx(ctx context.Context, drv dialect.Driver, op, table string, fn func(tx dialect.Tx) error) error {
-	tx, err := drv.Tx(ctx)
-	if err != nil {
-		return wrapError(op, table, err)
-	}
-	if err := fn(tx); err != nil {
-		// A transaction that ended by itself, with its context, is not another
-		// error.
-		if rerr := tx.Rollback(); rerr != nil && !errors.Is(rerr, stdsql.ErrTxDone) {
-			err = errors.Join(err, wrapError("roll back", table, rerr))
-		}
-		return err
-	}
-	return wrapError(op, table, tx.Commit())
 }
 
 // exec runs a statement and returns its result.

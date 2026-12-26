@@ -6,7 +6,6 @@
 package orderitem
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -35,12 +34,12 @@ func And(ps ...predicate.OrderItem) predicate.OrderItem {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.OrderItem) predicate.OrderItem {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.OrderItem) predicate.OrderItem {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.OrderItem {
@@ -267,11 +266,11 @@ func TitleHasSuffix(v string) predicate.OrderItem {
 }
 
 func TitleEqualFold(v string) predicate.OrderItem {
-	return sql.FieldEqualFold(FieldTitle, v)
+	return runtime.EqualFold(FieldTitle, v)
 }
 
 func TitleContainsFold(v string) predicate.OrderItem {
-	return sql.FieldContainsFold(FieldTitle, v)
+	return runtime.ContainsFold(FieldTitle, v)
 }
 
 func TitleIn(vs ...string) predicate.OrderItem {
@@ -361,15 +360,15 @@ func ByQuantity(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldQuantity, opts...).ToFunc()
 }
 
-var refReviewOrderItemId = runtime.Reference{Table: "reviews", Key: "id", Column: "order_item_id", RefTable: Table, RefKey: FieldId}
+var refReviewByOrderItemId = runtime.Reference{Table: "reviews", Key: "id", Column: "order_item_id", RefTable: Table, RefKey: FieldId}
 
 // HasReviewByOrderItemId matches the rows that the order_item_id of a Review points to.
 func HasReviewByOrderItemId() predicate.OrderItem {
-	return runtime.HasReferencing[predicate.Review](refReviewOrderItemId)
+	return runtime.HasReferencing[predicate.Review](refReviewByOrderItemId)
 }
 
 // HasReviewByOrderItemIdWith matches the rows that the order_item_id of a Review matching
 // all predicates points to.
 func HasReviewByOrderItemIdWith(ps ...predicate.Review) predicate.OrderItem {
-	return runtime.HasReferencing(refReviewOrderItemId, ps...)
+	return runtime.HasReferencing(refReviewByOrderItemId, ps...)
 }

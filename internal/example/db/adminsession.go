@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	adminsession "github.com/go-sphere/protent/internal/example/db/adminsession"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
@@ -74,14 +75,15 @@ type AdminSessionClient struct {
 	drv dialect.Driver
 }
 
-func newAdminSessionClient(drv dialect.Driver) *AdminSessionClient {
+func adminSessionClientOf(drv dialect.Driver) *AdminSessionClient {
 	return &AdminSessionClient{adminSessionClient: runtime.NewTableClient[dbpb.AdminSession, predicate.AdminSession](drv, adminSessionTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *AdminSessionClient) Create() *AdminSessionCreate {
-	b := &AdminSessionCreate{adminSessionCreate: runtime.NewCreate(c.drv, adminSessionTable)}
-	b.adminSessionSetters = adminSessionSetters[*AdminSessionCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, adminSessionTable)
+	b := &AdminSessionCreate{adminSessionCreate: create}
+	b.adminSessionSetters = adminSessionSetters[*AdminSessionCreate]{mu, b}
 	return b
 }
 
@@ -96,15 +98,17 @@ func (c *AdminSessionClient) CreateBulk(builders ...*AdminSessionCreate) *AdminS
 
 // Update starts an UPDATE of every row that matches.
 func (c *AdminSessionClient) Update() *AdminSessionUpdate {
-	b := &AdminSessionUpdate{adminSessionUpdate: runtime.NewUpdate[dbpb.AdminSession, predicate.AdminSession](c.drv, adminSessionTable)}
-	b.adminSessionSetters = adminSessionSetters[*AdminSessionUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[dbpb.AdminSession, predicate.AdminSession](c.drv, adminSessionTable)
+	b := &AdminSessionUpdate{adminSessionUpdate: update}
+	b.adminSessionSetters = adminSessionSetters[*AdminSessionUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *AdminSessionClient) UpdateOneID(id int64) *AdminSessionUpdateOne {
-	b := &AdminSessionUpdateOne{adminSessionUpdateOne: runtime.NewUpdateOne[dbpb.AdminSession, predicate.AdminSession](c.drv, adminSessionTable, id)}
-	b.adminSessionSetters = adminSessionSetters[*AdminSessionUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[dbpb.AdminSession, predicate.AdminSession](c.drv, adminSessionTable, id)
+	b := &AdminSessionUpdateOne{adminSessionUpdateOne: update}
+	b.adminSessionSetters = adminSessionSetters[*AdminSessionUpdateOne]{mu, b}
 	return b
 }
 
@@ -116,25 +120,25 @@ type AdminSessionCreate struct {
 
 // SetId sets id.
 func (b *AdminSessionCreate) SetId(v int64) *AdminSessionCreate {
-	b.Mutation().Set(adminsession.FieldId, func(m *dbpb.AdminSession) { m.Id = v })
+	b.mu.Set(adminsession.FieldId, func(m *dbpb.AdminSession) { m.Id = v })
 	return b
 }
 
 // SetUid sets uid.
 func (b *AdminSessionCreate) SetUid(v int64) *AdminSessionCreate {
-	b.Mutation().Set(adminsession.FieldUid, func(m *dbpb.AdminSession) { m.Uid = v })
+	b.mu.Set(adminsession.FieldUid, func(m *dbpb.AdminSession) { m.Uid = v })
 	return b
 }
 
 // SetSessionKey sets session_key.
 func (b *AdminSessionCreate) SetSessionKey(v string) *AdminSessionCreate {
-	b.Mutation().Set(adminsession.FieldSessionKey, func(m *dbpb.AdminSession) { m.SessionKey = v })
+	b.mu.Set(adminsession.FieldSessionKey, func(m *dbpb.AdminSession) { m.SessionKey = v })
 	return b
 }
 
 // SetExpires sets expires.
 func (b *AdminSessionCreate) SetExpires(v int64) *AdminSessionCreate {
-	b.Mutation().Set(adminsession.FieldExpires, func(m *dbpb.AdminSession) { m.Expires = v })
+	b.mu.Set(adminsession.FieldExpires, func(m *dbpb.AdminSession) { m.Expires = v })
 	return b
 }
 
@@ -142,7 +146,7 @@ func (b *AdminSessionCreate) SetExpires(v int64) *AdminSessionCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *AdminSessionCreate) OnConflictColumns(columns ...string) *AdminSessionUpsert {
-	return newAdminSessionUpsert(runtime.NewUpsert(b.adminSessionCreate, columns...))
+	return adminSessionUpsertOf(runtime.NewUpsert(b.adminSessionCreate, columns...))
 }
 
 // AdminSessionCreateBulk builds one INSERT of several rows.
@@ -152,12 +156,12 @@ type AdminSessionCreateBulk struct {
 
 // OnConflictColumns is AdminSessionCreate.OnConflictColumns for every row.
 func (b *AdminSessionCreateBulk) OnConflictColumns(columns ...string) *AdminSessionUpsert {
-	return newAdminSessionUpsert(runtime.NewBulkUpsert(b.adminSessionCreateBulk, columns...))
+	return adminSessionUpsertOf(runtime.NewBulkUpsert(b.adminSessionCreateBulk, columns...))
 }
 
-func newAdminSessionUpsert(upsert *adminSessionUpsert) *AdminSessionUpsert {
+func adminSessionUpsertOf(upsert *adminSessionUpsert, mu *runtime.Mutation[dbpb.AdminSession]) *AdminSessionUpsert {
 	u := &AdminSessionUpsert{adminSessionUpsert: upsert}
-	u.adminSessionSetters = adminSessionSetters[*AdminSessionUpsert]{u.Mutation(), u}
+	u.adminSessionSetters = adminSessionSetters[*AdminSessionUpsert]{mu, u}
 	return u
 }
 
@@ -167,16 +171,17 @@ type AdminSessionUpsert struct {
 	adminSessionSetters[*AdminSessionUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *AdminSessionUpsert) UpdateNewValues() *AdminSessionUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.adminSessionUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *AdminSessionUpsert) Ignore() *AdminSessionUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.adminSessionUpsert)
 	return u
 }
 
@@ -188,7 +193,15 @@ type AdminSessionUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *AdminSessionUpdate) Where(ps ...predicate.AdminSession) *AdminSessionUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.adminSessionUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *AdminSessionUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *AdminSessionUpdate {
+	runtime.Modify(b.adminSessionUpdate, modifiers...)
 	return b
 }
 
@@ -200,7 +213,16 @@ type AdminSessionUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *AdminSessionUpdateOne) Where(ps ...predicate.AdminSession) *AdminSessionUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.adminSessionUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *AdminSessionUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *AdminSessionUpdateOne {
+	runtime.Modify(b.adminSessionUpdateOne, modifiers...)
 	return b
 }
 

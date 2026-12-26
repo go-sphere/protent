@@ -8,17 +8,21 @@
 - Queries, aggregates, creates, bulk creates, updates, deletes, upserts,
   relation predicates, transactions, migration, and `RedactDeep` for sensitive
   fields. Package `runtime` holds what only the generated client needs.
+- `Modify` on queries and updates changes the statement, `GetMany` reads rows by
+  their keys, and `WriteMigration` writes the statements of a migration without
+  running them.
 - Upserts of several rows: `CreateBulk(...).OnConflictColumns(...)`.
 - Transactions: `Retry` repeats one that lost against another, `ReadOnly`, and
   `OnCommit` and `OnRollback` on the client. Once the database has rolled back a
   transaction, after a deadlock for example, its later statements and its commit
-  fail instead of taking effect outside of it.
-- `QueryAs` reads the result of a join, a report or a hand-written query into any
-  message, with enums, times and JSON in the form the tables store them.
+  fail instead of taking effect outside of it. `InTx` is `WithTx` with a result.
+- `QueryAs` reads the result of a join, a report, a `GroupBy` or a hand-written query
+  into any message, with enums, times and JSON in the form the tables store them.
 - `examples/shop`: a project that uses every option.
 - `Asc` and `Desc` sort by a column name that is only known at run time. They and
   the aggregates reject a name the table does not have.
 - `ent/`: a copy of the `dialect` packages of ent v0.14.6, so that projects do
-  not depend on ent. Import them from `github.com/go-sphere/protent/ent`.
+  not depend on ent. `scripts/ent.patch` fixes the copy: cloned selectors keep their
+  comparison operators, and an error in a subquery is reported. Import them from `github.com/go-sphere/protent/ent`.
 - `Migrate` takes over a database that ent created, including columns with NULL
   that no longer accept it.

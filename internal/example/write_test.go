@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/ent/dialect/sql/sqljson"
 	"github.com/go-sphere/protent/internal/example/db"
 	"github.com/go-sphere/protent/internal/example/db/admin"
 	"github.com/go-sphere/protent/internal/example/db/adminsession"
@@ -237,6 +238,76 @@ func TestUpdate(t *testing.T) {
 			t.Errorf("an update without changes reports %d rows", n)
 		}
 	})
+	t.Run("exec does not read the row", func(t *testing.T) {
+		if _, err := client.ExecContext(ctx, "UPDATE samples SET opt_status = 'gone' WHERE code = 'e'"); err != nil {
+			t.Fatal(err)
+		}
+		e := must[int64](t)(client.Sample.Query().Where(sample.CodeEQ("e")).OnlyID(ctx))
+		if err := client.Sample.UpdateOneID(e).SetNote("x").Exec(ctx); err != nil {
+			t.Error(err)
+		}
+		if err := client.Sample.UpdateOneID(e).ClearOptStatus().Exec(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Run("modify", func(t *testing.T) {
+		m := must[*dbpb.Sample](t)(client.Sample.UpdateOneID(id).SetNote("m").Modify(func(b *sql.UpdateBuilder) {
+			b.Set(sample.FieldI64, sql.Expr("i64 * 2 + ?", 40))
+			sqljson.Append(b, sample.FieldTags, []string{"new"})
+		}).Save(ctx))
+		if m.Note != "m" || m.I64 != 42 || !slices.Equal(m.Tags, []string{"a", "all", "new"}) {
+			t.Errorf("got %v", m)
+		}
+		n := must[int](t)(client.Setting.Update().Modify(func(b *sql.UpdateBuilder) { b.Set(setting.FieldValue, "all") }).Save(ctx))
+		if n != 1 {
+			t.Errorf("updated %d settings with a modifier only", n)
+		}
+	})
+	t.Run("too long for the default size", func(t *testing.T) {
+		long := strings.Repeat("ä", 256)
+		if err := client.Sample.UpdateOneID(id).SetLang(long).Exec(ctx); !protent.IsValidationError(err) {
+			t.Errorf("256 characters: %v", err)
+		}
+		if err := client.Sample.UpdateOneID(id).SetLang(long[2:]).SetNote(long).Exec(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Run("condition in a modifier", func(t *testing.T) {
+		if mysqlServer != "" {
+			t.Skip("MySQL does not tell a condition that failed from values that were already there")
+		}
+		update := func() *db.SampleUpdateOne {
+			return client.Sample.UpdateOneID(id).SetNote("never").Modify(func(b *sql.UpdateBuilder) {
+				b.Where(sql.EQ(sample.FieldCode, "nobody"))
+			})
+		}
+		if m, err := update().Save(ctx); !protent.IsNotFound(err) {
+			t.Errorf("Save = %v, %v", m, err)
+		}
+		if err := update().Exec(ctx); !protent.IsNotFound(err) {
+			t.Errorf("Exec: %v", err)
+		}
+	})
+	t.Run("predicates that are more than conditions", func(t *testing.T) {
+		n := must[int](t)(client.Sample.Query().Count(ctx))
+		for name, p := range map[string]func(*sql.Selector){
+			"limit": func(s *sql.Selector) { s.Limit(1) },
+			"order": func(s *sql.Selector) { s.OrderBy(s.C(sample.FieldId)) },
+			"join": func(s *sql.Selector) {
+				a := sql.Table(admin.Table)
+				s.Join(a).On(s.C(sample.FieldId), a.C(admin.FieldId))
+			},
+		} {
+			_, err1 := client.Sample.Update().Where(p).SetNote("x").Save(ctx)
+			_, err2 := client.Sample.Delete().Where(p).Exec(ctx)
+			if !protent.IsValidationError(err1) || !protent.IsValidationError(err2) {
+				t.Errorf("%s: update %v, delete %v", name, err1, err2)
+			}
+		}
+		if got := must[int](t)(client.Sample.Query().Where(sample.NoteNEQ("x")).Count(ctx)); got != n-1 {
+			t.Errorf("%d of %d rows are unchanged, want all but e", got, n)
+		}
+	})
 	t.Run("selector error", func(t *testing.T) {
 		bad := func(s *sql.Selector) { s.AddError(errors.New("bad predicate")) }
 		_, err1 := client.Sample.Update().Where(bad).SetNote("x").Save(ctx)
@@ -271,6 +342,40 @@ func TestOptimisticLock(t *testing.T) {
 	})
 	if !protent.IsNotFound(err) {
 		t.Errorf("err = %v, want a NotFoundError", err)
+	}
+}
+
+// TestUpdateReturnsTheLatestRow: the update sees what others committed after
+// the snapshot of the transaction, so the returned row must show it as well.
+func TestUpdateReturnsTheLatestRow(t *testing.T) {
+	if mysqlServer == "" {
+		t.Skip("SQLite does not let another connection write during the transaction")
+	}
+	client := open(t)
+	m := must[*dbpb.Sample](t)(client.Sample.Create().SetCode("a").SetNote("old").Save(t.Context()))
+	err := client.WithTx(t.Context(), func(ctx context.Context, tx *db.Client) error {
+		if _, err := tx.ExecContext(ctx, "SET SESSION innodb_snapshot_isolation = OFF"); err != nil && !strings.Contains(err.Error(), "Unknown system variable") {
+			return err
+		}
+		if _, err := tx.Sample.Get(ctx, m.Id); err != nil { // takes the snapshot
+			return err
+		}
+		if err := client.Sample.UpdateOneID(m.Id).SetNote("new").SetFlag(true).Exec(ctx); err != nil {
+			return err
+		}
+		for _, flag := range []bool{true, false} { // the first one changes nothing
+			got, err := tx.Sample.UpdateOneID(m.Id).SetFlag(flag).SetUpdatedAt(1).Save(ctx)
+			if err != nil {
+				return err
+			}
+			if got.Note != "new" || got.Flag != flag {
+				t.Errorf("Save returned note %q, flag %v", got.Note, got.Flag)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
 	}
 }
 

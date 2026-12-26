@@ -46,12 +46,12 @@ func And(ps ...predicate.User) predicate.User {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.User) predicate.User {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.User) predicate.User {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.User {
@@ -128,11 +128,11 @@ func EmailHasSuffix(v string) predicate.User {
 }
 
 func EmailEqualFold(v string) predicate.User {
-	return sql.FieldEqualFold(FieldEmail, v)
+	return runtime.EqualFold(FieldEmail, v)
 }
 
 func EmailContainsFold(v string) predicate.User {
-	return sql.FieldContainsFold(FieldEmail, v)
+	return runtime.ContainsFold(FieldEmail, v)
 }
 
 func EmailIn(vs ...string) predicate.User {
@@ -185,11 +185,11 @@ func PhoneHasSuffix(v string) predicate.User {
 }
 
 func PhoneEqualFold(v string) predicate.User {
-	return sql.FieldEqualFold(FieldPhone, v)
+	return runtime.EqualFold(FieldPhone, v)
 }
 
 func PhoneContainsFold(v string) predicate.User {
-	return sql.FieldContainsFold(FieldPhone, v)
+	return runtime.ContainsFold(FieldPhone, v)
 }
 
 func PhoneIn(vs ...string) predicate.User {
@@ -250,11 +250,11 @@ func PasswordHasSuffix(v string) predicate.User {
 }
 
 func PasswordEqualFold(v string) predicate.User {
-	return sql.FieldEqualFold(FieldPassword, v)
+	return runtime.EqualFold(FieldPassword, v)
 }
 
 func PasswordContainsFold(v string) predicate.User {
-	return sql.FieldContainsFold(FieldPassword, v)
+	return runtime.ContainsFold(FieldPassword, v)
 }
 
 func PasswordIn(vs ...string) predicate.User {
@@ -307,11 +307,11 @@ func NicknameHasSuffix(v string) predicate.User {
 }
 
 func NicknameEqualFold(v string) predicate.User {
-	return sql.FieldEqualFold(FieldNickname, v)
+	return runtime.EqualFold(FieldNickname, v)
 }
 
 func NicknameContainsFold(v string) predicate.User {
-	return sql.FieldContainsFold(FieldNickname, v)
+	return runtime.ContainsFold(FieldNickname, v)
 }
 
 func NicknameIn(vs ...string) predicate.User {
@@ -607,95 +607,95 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
-var refUserInviterId = runtime.Reference{Table: "users", Key: "id", Column: "inviter_id", RefTable: Table, RefKey: FieldId}
+var refUserByInviterId = runtime.Reference{Table: "users", Key: "id", Column: "inviter_id", RefTable: Table, RefKey: FieldId}
 
 // HasUserByInviterId matches the rows that the inviter_id of a User points to.
 func HasUserByInviterId() predicate.User {
-	return runtime.HasReferencing[predicate.User](refUserInviterId)
+	return runtime.HasReferencing[predicate.User](refUserByInviterId)
 }
 
 // HasUserByInviterIdWith matches the rows that the inviter_id of a User matching
 // all predicates points to.
 func HasUserByInviterIdWith(ps ...predicate.User) predicate.User {
-	return runtime.HasReferencing(refUserInviterId, ps...)
+	return runtime.HasReferencing(refUserByInviterId, ps...)
 }
 
-var refSessionUserId = runtime.Reference{Table: "user_sessions", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
+var refSessionByUserId = runtime.Reference{Table: "user_sessions", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
 
 // HasSessionByUserId matches the rows that the user_id of a Session points to.
 func HasSessionByUserId() predicate.User {
-	return runtime.HasReferencing[predicate.Session](refSessionUserId)
+	return runtime.HasReferencing[predicate.Session](refSessionByUserId)
 }
 
 // HasSessionByUserIdWith matches the rows that the user_id of a Session matching
 // all predicates points to.
 func HasSessionByUserIdWith(ps ...predicate.Session) predicate.User {
-	return runtime.HasReferencing(refSessionUserId, ps...)
+	return runtime.HasReferencing(refSessionByUserId, ps...)
 }
 
-var refAddressUserId = runtime.Reference{Table: "addresses", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
+var refAddressByUserId = runtime.Reference{Table: "addresses", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
 
 // HasAddressByUserId matches the rows that the user_id of a Address points to.
 func HasAddressByUserId() predicate.User {
-	return runtime.HasReferencing[predicate.Address](refAddressUserId)
+	return runtime.HasReferencing[predicate.Address](refAddressByUserId)
 }
 
 // HasAddressByUserIdWith matches the rows that the user_id of a Address matching
 // all predicates points to.
 func HasAddressByUserIdWith(ps ...predicate.Address) predicate.User {
-	return runtime.HasReferencing(refAddressUserId, ps...)
+	return runtime.HasReferencing(refAddressByUserId, ps...)
 }
 
-var refReviewUserId = runtime.Reference{Table: "reviews", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
+var refReviewByUserId = runtime.Reference{Table: "reviews", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
 
 // HasReviewByUserId matches the rows that the user_id of a Review points to.
 func HasReviewByUserId() predicate.User {
-	return runtime.HasReferencing[predicate.Review](refReviewUserId)
+	return runtime.HasReferencing[predicate.Review](refReviewByUserId)
 }
 
 // HasReviewByUserIdWith matches the rows that the user_id of a Review matching
 // all predicates points to.
 func HasReviewByUserIdWith(ps ...predicate.Review) predicate.User {
-	return runtime.HasReferencing(refReviewUserId, ps...)
+	return runtime.HasReferencing(refReviewByUserId, ps...)
 }
 
-var refOrderUserId = runtime.Reference{Table: "orders", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
+var refOrderByUserId = runtime.Reference{Table: "orders", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
 
 // HasOrderByUserId matches the rows that the user_id of a Order points to.
 func HasOrderByUserId() predicate.User {
-	return runtime.HasReferencing[predicate.Order](refOrderUserId)
+	return runtime.HasReferencing[predicate.Order](refOrderByUserId)
 }
 
 // HasOrderByUserIdWith matches the rows that the user_id of a Order matching
 // all predicates points to.
 func HasOrderByUserIdWith(ps ...predicate.Order) predicate.User {
-	return runtime.HasReferencing(refOrderUserId, ps...)
+	return runtime.HasReferencing(refOrderByUserId, ps...)
 }
 
-var refUserCouponUserId = runtime.Reference{Table: "user_coupons", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
+var refUserCouponByUserId = runtime.Reference{Table: "user_coupons", Key: "id", Column: "user_id", RefTable: Table, RefKey: FieldId}
 
 // HasUserCouponByUserId matches the rows that the user_id of a UserCoupon points to.
 func HasUserCouponByUserId() predicate.User {
-	return runtime.HasReferencing[predicate.UserCoupon](refUserCouponUserId)
+	return runtime.HasReferencing[predicate.UserCoupon](refUserCouponByUserId)
 }
 
 // HasUserCouponByUserIdWith matches the rows that the user_id of a UserCoupon matching
 // all predicates points to.
 func HasUserCouponByUserIdWith(ps ...predicate.UserCoupon) predicate.User {
-	return runtime.HasReferencing(refUserCouponUserId, ps...)
+	return runtime.HasReferencing(refUserCouponByUserId, ps...)
 }
 
-var refAuditLogActorId = runtime.Reference{Table: "audit_logs", Key: "id", Column: "actor_id", RefTable: Table, RefKey: FieldId}
+var refAuditLogByActorId = runtime.Reference{Table: "audit_logs", Key: "id", Column: "actor_id", RefTable: Table, RefKey: FieldId}
 
 // HasAuditLogByActorId matches the rows that the actor_id of a AuditLog points to.
 func HasAuditLogByActorId() predicate.User {
-	return runtime.HasReferencing[predicate.AuditLog](refAuditLogActorId)
+	return runtime.HasReferencing[predicate.AuditLog](refAuditLogByActorId)
 }
 
 // HasAuditLogByActorIdWith matches the rows that the actor_id of a AuditLog matching
 // all predicates points to.
 func HasAuditLogByActorIdWith(ps ...predicate.AuditLog) predicate.User {
-	return runtime.HasReferencing(refAuditLogActorId, ps...)
+	return runtime.HasReferencing(refAuditLogByActorId, ps...)
 }
 
 // Redact clears the sensitive fields of m in place and returns m.

@@ -12,6 +12,11 @@ enum Color {
   COLOR_RED = 1;
 }
 
+enum Slash {
+  SLASH_UNSPECIFIED = 0 [(sphere.protent.enum_string) = "\\"];
+  SLASH_A = 1 [(sphere.protent.enum_string) = "a"];
+}
+
 message Item {
   option (sphere.protent.table) = {};
   int64 id = 1 [(sphere.protent.column) = {default_func: "known"}];
@@ -23,10 +28,21 @@ message Item {
   repeated string f = 7 [(sphere.protent.column) = {default: "[]"}]; // want "only for scalars and enums"
   bytes g = 8 [(sphere.protent.column) = {default: "x"}]; // want "only for scalars and enums"
   google.protobuf.Timestamp h = 9 [(sphere.protent.column) = {default: "now"}]; // want "only for scalars and enums"
-  string i = 10 [(sphere.protent.column) = {default: "abcd", size: 3}]; // want "longer than size"
+  string i = 10 [(sphere.protent.column) = {default: "abcd", size: 3}]; // want "longer than the 3 characters"
   string j = 11 [(sphere.protent.column) = {default: "x", required: true}]; // want "required and default"
   int64 k = 12 [(sphere.protent.column) = {default: "1", auto_time: AUTO_TIME_CREATE}]; // want "exclude each other"
   int64 l = 13 [(sphere.protent.column) = {default_func: "unknown"}]; // want "add the plugin parameter func.unknown="
   string m = 14 [(sphere.protent.column) = {default_func: "known"}]; // want "already returns the type of defaults.Item.id"
   sfixed64 n = 15 [(sphere.protent.column) = {default_func: "known"}];
+  string o = 16 [(sphere.protent.column) = {default: "a\\b"}]; // want "a backslash, a line break"
+  string p = 17 [(sphere.protent.column) = {default: "a\nb"}]; // want "a backslash, a line break"
+  string q = 18 [(sphere.protent.column) = {default: "'a'"}]; // want "is in quotes"
+  string r = 19 [(sphere.protent.column) = {default: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]; // want "longer than the 255 characters"
+  string s = 20 [(sphere.protent.column) = {default: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", text: true}];
+  Slash t = 21; // want "a backslash, a line break"
+  string v = 23 [(sphere.protent.column) = {default: "☕🍵"}]; // want "an emoji"
+  string w = 24 [(sphere.protent.column) = {default: "it's", text: true}]; // want "a single quote or a control character"
+  string x = 25 [(sphere.protent.column) = {default: "a\tb", text: true}]; // want "a single quote or a control character"
+  string y = 26 [(sphere.protent.column) = {default: "it's ☕\t"}];
+  int64 u = 22 [(sphere.protent.column) = {auto_time: AUTO_TIME_UPDATE, immutable: true}]; // want "immutable"
 }

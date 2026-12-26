@@ -1,6 +1,6 @@
 # shop
 
-A small online shop: 17 tables, their services, and reports with joins. It is
+A small online shop: 18 tables, their services, and reports with joins. It is
 laid out as a project of its own would be, with a `replace` that points to this
 checkout.
 
@@ -26,15 +26,21 @@ buf generate                   # after a change in proto/
 |---|---|
 | Fields of a table that are filled from other tables (`ignore`), without a query per row | `loadProducts` |
 | JSON columns: `map`, `repeated`, a message, `Struct`, a copy of another table | `Product`, `Order.ship_to` |
-| A partial update from a `FieldMask` | `UpdateUser` |
+| A partial update from a `FieldMask`, with a list of what users may change | `UpdateUser` |
 | Clearing sensitive fields, also inside of JSON | `TestAccount`, `TestOrder` |
+| Keeping a sensitive field inside of JSON when a cleared message comes back | `UpdateUser` |
 | Search with optional conditions, relations and a sort order from the request | `ListProducts` |
-| Many-to-many, and an upsert of several rows | `saveSkus`, `saveTags` |
+| Sorting and filtering by a name from the request, safely | `orderBy`, `hasAttribute` |
+| Many-to-many, and an upsert of several rows | `tagIDs`, `saveTags`, `saveSkus` |
+| A column that is computed from another table | `updateMinPrice`, with `Modify` |
+| A value that every concurrent write must count | `AddReview`, `TestConcurrentReviews` |
+| Rows that are locked in the same order everywhere | `lockProducts`, `inLockOrder`, `TestConcurrentEdits`, `TestConcurrentImports` |
 | Stock without overselling | `PlaceOrder`, `TestConcurrentOrders` |
 | A transaction that runs again after a deadlock | `PlaceOrder` |
 | A notification that arrives twice | `Pay` |
 | Optimistic lock | `EditSku` |
 | Tree with a recursive query | `Invited`, `categoryTree` |
+| Groups without a join | `OrdersByStatus` |
 | Join of four tables with groups | `SalesByCategory` |
 | Left join, `HAVING` and `RANK()` | `TopCustomers` |
 | A table joined with itself | `BoughtTogether` |

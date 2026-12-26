@@ -6,7 +6,7 @@
 #   scripts/sync-ent.sh v0.14.6    move to another version; latest works too
 #   scripts/sync-ent.sh --check    fail if ent/ is not what the script writes
 #
-# Only the import paths change. Which packages are needed follows from the
+# Only the import paths change, and what scripts/ent.patch fixes. Which packages are needed follows from the
 # imports of the ones named below. Tests are left out.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -67,10 +67,11 @@ while read -r import; do
 	done
 done <"$work/deps"
 gofmt -w "$out"
+patch -s -p1 -d "$out" <scripts/ent.patch
 
 if [ "$check" -eq 1 ]; then
 	if ! diff -r "$out" ent; then
-		echo "ent/ differs from ent $version: run scripts/sync-ent.sh" >&2
+		echo "ent/ differs from ent $version with scripts/ent.patch: run scripts/sync-ent.sh" >&2
 		exit 1
 	fi
 	exit 0

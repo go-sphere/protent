@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 
@@ -90,14 +91,17 @@ func (q *Query[M, P, K]) Clone() *Query[M, P, K] {
 // All returns the matching rows. The slice is empty, not nil, if there are
 // none.
 func (q *Query[M, P, K]) All(ctx context.Context) ([]*M, error) {
-	names := q.table.names()
+	if err := q.checkPage(); err != nil {
+		return nil, err
+	}
+	columns := q.table.quoted
 	if q.fields != nil {
 		if err := q.table.known(q.fields...); err != nil {
 			return nil, err
 		}
-		names = append([]string{q.table.key().Name}, q.fields...)
+		columns = q.table.quote(append([]string{q.table.key().Name}, q.fields...)...)
 	}
-	s := selector(ctx, q.drv, &q.table.columns, names, q.preds)
+	s := selector(ctx, q.drv, &q.table.columns, columns, q.preds)
 	q.page(s)
 	return q.run(ctx, s)
 }
@@ -134,9 +138,13 @@ func (q *Query[M, P, K]) Only(ctx context.Context) (*M, error) {
 // Offset and Select have no effect, so it can give the total of a page.
 func (q *Query[M, P, K]) Count(ctx context.Context) (int, error) {
 	s := selector(ctx, q.drv, &q.table.columns, nil, q.preds)
-	s.Count()
 	q.modify(s)
-	return scanNumber[int](ctx, q.drv, q.table.table, s)
+	s.Count()
+	query, args, err := render("query", q.table.table, s)
+	if err != nil {
+		return 0, err
+	}
+	return scanNumber[int](ctx, q.drv, q.table.table, query, args)
 }
 
 // Exist reports whether any row matches.
@@ -178,6 +186,14 @@ func (q *Query[M, P, K]) idOf(m *M, err error) (K, error) {
 	return *q.table.id(m), nil
 }
 
+// checkPage rejects negative numbers: SQLite reads them as no limit.
+func (q *Query[M, P, K]) checkPage() error {
+	if q.limit != nil && *q.limit < 0 || q.offset < 0 {
+		return &protent.ValidationError{Table: q.table.table, Err: errors.New("a limit or an offset is negative")}
+	}
+	return nil
+}
+
 // page applies the order, the limit and the offset, then the modifiers.
 func (q *Query[M, P, K]) page(s *sql.Selector) {
 	for _, o := range q.order {
@@ -190,7 +206,7 @@ func (q *Query[M, P, K]) page(s *sql.Selector) {
 		s.Offset(q.offset)
 		if q.limit == nil {
 			// MySQL and SQLite have no OFFSET without LIMIT.
-			s.Limit(math.MaxInt64)
+			s.Limit(math.MaxInt)
 		}
 	}
 	q.modify(s)
@@ -203,9 +219,9 @@ func (q *Query[M, P, K]) modify(s *sql.Selector) {
 }
 
 func (q *Query[M, P, K]) run(ctx context.Context, s *sql.Selector) ([]*M, error) {
-	if err := buildError("query", q.table.table, s); err != nil {
+	query, args, err := render("query", q.table.table, s)
+	if err != nil {
 		return nil, err
 	}
-	query, args := s.Query()
 	return q.table.read(ctx, q.drv, query, args)
 }

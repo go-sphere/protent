@@ -222,6 +222,24 @@ message Item {
 	}
 }
 
+// TestHiddenTable: a parameter of the generated code has the name of the package
+// of a table.
+func TestHiddenTable(t *testing.T) {
+	files := compileFile(t, []byte(`syntax = "proto3";
+package test;
+import "sphere/protent/protent.proto";
+option go_package = "example.com/test";
+message Opts {
+  option (sphere.protent.table) = {};
+  int64 id = 1;
+}
+`))
+	_, msg := generate(t, files, "test.proto", "import_path=example.com/db")
+	if !strings.Contains(msg, "test.proto:5:1: test.Opts: the name Opts conflicts with the generated code") {
+		t.Errorf("error = %q", msg)
+	}
+}
+
 func TestParameters(t *testing.T) {
 	files := compileFile(t, []byte(`syntax = "proto3";
 package test;

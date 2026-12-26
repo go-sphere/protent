@@ -1,4 +1,4 @@
-package protent_test
+package runtime_test
 
 import (
 	"os/exec"
@@ -9,7 +9,7 @@ import (
 // A service that uses the runtime or the generator chooses its own database
 // driver, and does not get ent with its code generator.
 func TestDependencies(t *testing.T) {
-	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", "-test", "./...").Output()
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", "-test", "github.com/go-sphere/protent/...").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

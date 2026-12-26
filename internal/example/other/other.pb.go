@@ -73,7 +73,170 @@ func (x SMSOutbox_Channel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SMSOutbox_Channel.Descriptor instead.
 func (SMSOutbox_Channel) EnumDescriptor() ([]byte, []int) {
-	return file_other_other_proto_rawDescGZIP(), []int{0, 0}
+	return file_other_other_proto_rawDescGZIP(), []int{2, 0}
+}
+
+// Booking has columns with types of their own in MySQL, most of which do not accept
+// the zero value as their default in the database.
+type Booking struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Amount        string                 `protobuf:"bytes,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	Note          string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	Size          string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
+	Status        dbpb.Status            `protobuf:"varint,5,opt,name=status,proto3,enum=dbpb.Status" json:"status,omitempty"`
+	Paid          bool                   `protobuf:"varint,6,opt,name=paid,proto3" json:"paid,omitempty"`
+	Hash          []byte                 `protobuf:"bytes,7,opt,name=hash,proto3" json:"hash,omitempty"`
+	Country       string                 `protobuf:"bytes,8,opt,name=country,proto3" json:"country,omitempty"`
+	Open          bool                   `protobuf:"varint,9,opt,name=open,proto3" json:"open,omitempty"`
+	Terms         string                 `protobuf:"bytes,10,opt,name=terms,proto3" json:"terms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Booking) Reset() {
+	*x = Booking{}
+	mi := &file_other_other_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Booking) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Booking) ProtoMessage() {}
+
+func (x *Booking) ProtoReflect() protoreflect.Message {
+	mi := &file_other_other_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Booking.ProtoReflect.Descriptor instead.
+func (*Booking) Descriptor() ([]byte, []int) {
+	return file_other_other_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Booking) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *Booking) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
+func (x *Booking) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *Booking) GetSize() string {
+	if x != nil {
+		return x.Size
+	}
+	return ""
+}
+
+func (x *Booking) GetStatus() dbpb.Status {
+	if x != nil {
+		return x.Status
+	}
+	return dbpb.Status(0)
+}
+
+func (x *Booking) GetPaid() bool {
+	if x != nil {
+		return x.Paid
+	}
+	return false
+}
+
+func (x *Booking) GetHash() []byte {
+	if x != nil {
+		return x.Hash
+	}
+	return nil
+}
+
+func (x *Booking) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *Booking) GetOpen() bool {
+	if x != nil {
+		return x.Open
+	}
+	return false
+}
+
+func (x *Booking) GetTerms() string {
+	if x != nil {
+		return x.Terms
+	}
+	return ""
+}
+
+// Conn has a name that the generated code uses as well.
+type Conn struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Conn) Reset() {
+	*x = Conn{}
+	mi := &file_other_other_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Conn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Conn) ProtoMessage() {}
+
+func (x *Conn) ProtoReflect() protoreflect.Message {
+	mi := &file_other_other_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Conn.ProtoReflect.Descriptor instead.
+func (*Conn) Descriptor() ([]byte, []int) {
+	return file_other_other_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Conn) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
 }
 
 // SMSOutbox holds the messages to send.
@@ -114,7 +277,7 @@ type SMSOutbox struct {
 
 func (x *SMSOutbox) Reset() {
 	*x = SMSOutbox{}
-	mi := &file_other_other_proto_msgTypes[0]
+	mi := &file_other_other_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -126,7 +289,7 @@ func (x *SMSOutbox) String() string {
 func (*SMSOutbox) ProtoMessage() {}
 
 func (x *SMSOutbox) ProtoReflect() protoreflect.Message {
-	mi := &file_other_other_proto_msgTypes[0]
+	mi := &file_other_other_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -139,7 +302,7 @@ func (x *SMSOutbox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SMSOutbox.ProtoReflect.Descriptor instead.
 func (*SMSOutbox) Descriptor() ([]byte, []int) {
-	return file_other_other_proto_rawDescGZIP(), []int{0}
+	return file_other_other_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *SMSOutbox) GetId() uint32 {
@@ -341,7 +504,30 @@ var File_other_other_proto protoreflect.FileDescriptor
 
 const file_other_other_proto_rawDesc = "" +
 	"\n" +
-	"\x11other/other.proto\x12\x05other\x1a\rdbpb/db.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\xbc\v\n" +
+	"\x11other/other.proto\x12\x05other\x1a\rdbpb/db.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\x95\x04\n" +
+	"\aBooking\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x126\n" +
+	"\x06amount\x18\x02 \x01(\tB\x1e\x92\xa3\xa6\x89\x04\x18r\x16\n" +
+	"\x05mysql\x12\rdecimal(10,2)R\x06amount\x125\n" +
+	"\x04note\x18\x03 \x01(\tB!\x92\xa3\xa6\x89\x04\x1bJ\x04noner\x13\n" +
+	"\x05mysql\x12\n" +
+	"mediumtextR\x04note\x125\n" +
+	"\x04size\x18\x04 \x01(\tB!\x92\xa3\xa6\x89\x04\x1bJ\x01sr\x16\n" +
+	"\x05mysql\x12\renum('s','l')R\x04size\x12[\n" +
+	"\x06status\x18\x05 \x01(\x0e2\f.dbpb.StatusB5\x92\xa3\xa6\x89\x04/J\rSTATUS_CLOSEDr\x1e\n" +
+	"\x05mysql\x12\x15ENUM('paid','closed')R\x06status\x12,\n" +
+	"\x04paid\x18\x06 \x01(\bB\x18\x92\xa3\xa6\x89\x04\x12r\x10\n" +
+	"\x05mysql\x12\atinyintR\x04paid\x12.\n" +
+	"\x04hash\x18\a \x01(\fB\x1a\x92\xa3\xa6\x89\x04\x14r\x12\n" +
+	"\x05mysql\x12\tbinary(4)R\x04hash\x122\n" +
+	"\acountry\x18\b \x01(\tB\x18\x92\xa3\xa6\x89\x04\x12r\x10\n" +
+	"\x05mysql\x12\achar(2)R\acountry\x123\n" +
+	"\x04open\x18\t \x01(\bB\x1f\x92\xa3\xa6\x89\x04\x19J\x04truer\x11\n" +
+	"\x05mysql\x12\bsmallintR\x04open\x12(\n" +
+	"\x05terms\x18\n" +
+	" \x01(\tB\x12\x92\xa3\xa6\x89\x04\f@\x01J\bstandardR\x05terms:\x06¢\xa6\x89\x04\x00\"\x1e\n" +
+	"\x04Conn\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id:\x06¢\xa6\x89\x04\x00\"\xbc\v\n" +
 	"\tSMSOutbox\x12\x1e\n" +
 	"\x02id\x18\x01 \x01(\rB\x0e\x92\xa3\xa6\x89\x04\b\n" +
 	"\x06sms_idR\x02id\x12.\n" +
@@ -415,31 +601,34 @@ func file_other_other_proto_rawDescGZIP() []byte {
 }
 
 var file_other_other_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_other_other_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_other_other_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_other_other_proto_goTypes = []any{
 	(SMSOutbox_Channel)(0),        // 0: other.SMSOutbox.Channel
-	(*SMSOutbox)(nil),             // 1: other.SMSOutbox
-	nil,                           // 2: other.SMSOutbox.WeightsEntry
-	nil,                           // 3: other.SMSOutbox.MarksEntry
-	nil,                           // 4: other.SMSOutbox.BlobsEntry
-	(dbpb.Status)(0),              // 5: dbpb.Status
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
+	(*Booking)(nil),               // 1: other.Booking
+	(*Conn)(nil),                  // 2: other.Conn
+	(*SMSOutbox)(nil),             // 3: other.SMSOutbox
+	nil,                           // 4: other.SMSOutbox.WeightsEntry
+	nil,                           // 5: other.SMSOutbox.MarksEntry
+	nil,                           // 6: other.SMSOutbox.BlobsEntry
+	(dbpb.Status)(0),              // 7: dbpb.Status
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_other_other_proto_depIdxs = []int32{
-	0, // 0: other.SMSOutbox.channel:type_name -> other.SMSOutbox.Channel
-	5, // 1: other.SMSOutbox.status:type_name -> dbpb.Status
-	6, // 2: other.SMSOutbox.sent_at:type_name -> google.protobuf.Timestamp
-	6, // 3: other.SMSOutbox.attempts:type_name -> google.protobuf.Timestamp
-	0, // 4: other.SMSOutbox.channels:type_name -> other.SMSOutbox.Channel
-	2, // 5: other.SMSOutbox.weights:type_name -> other.SMSOutbox.WeightsEntry
-	3, // 6: other.SMSOutbox.marks:type_name -> other.SMSOutbox.MarksEntry
-	4, // 7: other.SMSOutbox.blobs:type_name -> other.SMSOutbox.BlobsEntry
-	6, // 8: other.SMSOutbox.MarksEntry.value:type_name -> google.protobuf.Timestamp
-	9, // [9:9] is the sub-list for method output_type
-	9, // [9:9] is the sub-list for method input_type
-	9, // [9:9] is the sub-list for extension type_name
-	9, // [9:9] is the sub-list for extension extendee
-	0, // [0:9] is the sub-list for field type_name
+	7,  // 0: other.Booking.status:type_name -> dbpb.Status
+	0,  // 1: other.SMSOutbox.channel:type_name -> other.SMSOutbox.Channel
+	7,  // 2: other.SMSOutbox.status:type_name -> dbpb.Status
+	8,  // 3: other.SMSOutbox.sent_at:type_name -> google.protobuf.Timestamp
+	8,  // 4: other.SMSOutbox.attempts:type_name -> google.protobuf.Timestamp
+	0,  // 5: other.SMSOutbox.channels:type_name -> other.SMSOutbox.Channel
+	4,  // 6: other.SMSOutbox.weights:type_name -> other.SMSOutbox.WeightsEntry
+	5,  // 7: other.SMSOutbox.marks:type_name -> other.SMSOutbox.MarksEntry
+	6,  // 8: other.SMSOutbox.blobs:type_name -> other.SMSOutbox.BlobsEntry
+	8,  // 9: other.SMSOutbox.MarksEntry.value:type_name -> google.protobuf.Timestamp
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_other_other_proto_init() }
@@ -447,7 +636,7 @@ func file_other_other_proto_init() {
 	if File_other_other_proto != nil {
 		return
 	}
-	file_other_other_proto_msgTypes[0].OneofWrappers = []any{
+	file_other_other_proto_msgTypes[2].OneofWrappers = []any{
 		(*SMSOutbox_Text)(nil),
 		(*SMSOutbox_Raw)(nil),
 	}
@@ -457,7 +646,7 @@ func file_other_other_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_other_other_proto_rawDesc), len(file_other_other_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

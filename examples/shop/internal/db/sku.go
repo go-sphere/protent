@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	sku "github.com/go-sphere/protent/examples/shop/internal/db/sku"
@@ -21,8 +22,9 @@ var skuTable = runtime.NewTable(sku.Table, func(m *shopdb.Sku) *int64 { return &
 		OnCreate: func(m *shopdb.Sku, _ time.Time) { m.Id = defaultNextId() },
 	},
 	&runtime.Column[shopdb.Sku]{
-		Name:  sku.FieldProductId,
-		Codec: runtime.Scalar(func(m *shopdb.Sku) *int64 { return &m.ProductId }),
+		Name:      sku.FieldProductId,
+		Codec:     runtime.Scalar(func(m *shopdb.Sku) *int64 { return &m.ProductId }),
+		Immutable: true,
 	},
 	&runtime.Column[shopdb.Sku]{
 		Name:     sku.FieldCode,
@@ -96,14 +98,15 @@ type SkuClient struct {
 	drv dialect.Driver
 }
 
-func newSkuClient(drv dialect.Driver) *SkuClient {
+func skuClientOf(drv dialect.Driver) *SkuClient {
 	return &SkuClient{skuClient: runtime.NewTableClient[shopdb.Sku, predicate.Sku](drv, skuTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *SkuClient) Create() *SkuCreate {
-	b := &SkuCreate{skuCreate: runtime.NewCreate(c.drv, skuTable)}
-	b.skuSetters = skuSetters[*SkuCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, skuTable)
+	b := &SkuCreate{skuCreate: create}
+	b.skuSetters = skuSetters[*SkuCreate]{mu, b}
 	return b
 }
 
@@ -118,17 +121,19 @@ func (c *SkuClient) CreateBulk(builders ...*SkuCreate) *SkuCreateBulk {
 
 // Update starts an UPDATE of every row that matches.
 func (c *SkuClient) Update() *SkuUpdate {
-	b := &SkuUpdate{skuUpdate: runtime.NewUpdate[shopdb.Sku, predicate.Sku](c.drv, skuTable)}
-	b.skuSetters = skuSetters[*SkuUpdate]{b.Mutation(), b}
-	b.skuAdders = skuAdders[*SkuUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Sku, predicate.Sku](c.drv, skuTable)
+	b := &SkuUpdate{skuUpdate: update}
+	b.skuSetters = skuSetters[*SkuUpdate]{mu, b}
+	b.skuAdders = skuAdders[*SkuUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *SkuClient) UpdateOneID(id int64) *SkuUpdateOne {
-	b := &SkuUpdateOne{skuUpdateOne: runtime.NewUpdateOne[shopdb.Sku, predicate.Sku](c.drv, skuTable, id)}
-	b.skuSetters = skuSetters[*SkuUpdateOne]{b.Mutation(), b}
-	b.skuAdders = skuAdders[*SkuUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Sku, predicate.Sku](c.drv, skuTable, id)
+	b := &SkuUpdateOne{skuUpdateOne: update}
+	b.skuSetters = skuSetters[*SkuUpdateOne]{mu, b}
+	b.skuAdders = skuAdders[*SkuUpdateOne]{mu, b}
 	return b
 }
 
@@ -140,7 +145,13 @@ type SkuCreate struct {
 
 // SetId sets id.
 func (b *SkuCreate) SetId(v int64) *SkuCreate {
-	b.Mutation().Set(sku.FieldId, func(m *shopdb.Sku) { m.Id = v })
+	b.mu.Set(sku.FieldId, func(m *shopdb.Sku) { m.Id = v })
+	return b
+}
+
+// SetProductId sets product_id.
+func (b *SkuCreate) SetProductId(v int64) *SkuCreate {
+	b.mu.Set(sku.FieldProductId, func(m *shopdb.Sku) { m.ProductId = v })
 	return b
 }
 
@@ -148,7 +159,7 @@ func (b *SkuCreate) SetId(v int64) *SkuCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SkuCreate) OnConflictColumns(columns ...string) *SkuUpsert {
-	return newSkuUpsert(runtime.NewUpsert(b.skuCreate, columns...))
+	return skuUpsertOf(runtime.NewUpsert(b.skuCreate, columns...))
 }
 
 // SkuCreateBulk builds one INSERT of several rows.
@@ -158,13 +169,13 @@ type SkuCreateBulk struct {
 
 // OnConflictColumns is SkuCreate.OnConflictColumns for every row.
 func (b *SkuCreateBulk) OnConflictColumns(columns ...string) *SkuUpsert {
-	return newSkuUpsert(runtime.NewBulkUpsert(b.skuCreateBulk, columns...))
+	return skuUpsertOf(runtime.NewBulkUpsert(b.skuCreateBulk, columns...))
 }
 
-func newSkuUpsert(upsert *skuUpsert) *SkuUpsert {
+func skuUpsertOf(upsert *skuUpsert, mu *runtime.Mutation[shopdb.Sku]) *SkuUpsert {
 	u := &SkuUpsert{skuUpsert: upsert}
-	u.skuSetters = skuSetters[*SkuUpsert]{u.Mutation(), u}
-	u.skuAdders = skuAdders[*SkuUpsert]{u.Mutation(), u}
+	u.skuSetters = skuSetters[*SkuUpsert]{mu, u}
+	u.skuAdders = skuAdders[*SkuUpsert]{mu, u}
 	return u
 }
 
@@ -175,16 +186,17 @@ type SkuUpsert struct {
 	skuAdders[*SkuUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *SkuUpsert) UpdateNewValues() *SkuUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.skuUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *SkuUpsert) Ignore() *SkuUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.skuUpsert)
 	return u
 }
 
@@ -197,7 +209,15 @@ type SkuUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *SkuUpdate) Where(ps ...predicate.Sku) *SkuUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.skuUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *SkuUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *SkuUpdate {
+	runtime.Modify(b.skuUpdate, modifiers...)
 	return b
 }
 
@@ -210,7 +230,16 @@ type SkuUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *SkuUpdateOne) Where(ps ...predicate.Sku) *SkuUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.skuUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *SkuUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *SkuUpdateOne {
+	runtime.Modify(b.skuUpdateOne, modifiers...)
 	return b
 }
 
@@ -224,12 +253,6 @@ type skuSetters[B any] struct {
 // See runtime.Mutation.SetMessage for the fields that are left out.
 func (s skuSetters[B]) SetSku(m *shopdb.Sku, opts ...protent.SetOption) B {
 	s.mu.SetMessage(m, opts...)
-	return s.b
-}
-
-// SetProductId sets product_id.
-func (s skuSetters[B]) SetProductId(v int64) B {
-	s.mu.Set(sku.FieldProductId, func(m *shopdb.Sku) { m.ProductId = v })
 	return s.b
 }
 
@@ -297,12 +320,6 @@ func (s skuSetters[B]) SetUpdatedAt(v int64) B {
 type skuAdders[B any] struct {
 	mu *runtime.Mutation[shopdb.Sku]
 	b  B
-}
-
-// AddProductId adds v to product_id. NULL counts as 0.
-func (s skuAdders[B]) AddProductId(v int64) B {
-	s.mu.AddInt(sku.FieldProductId, v)
-	return s.b
 }
 
 // AddPrice adds v to price. NULL counts as 0.

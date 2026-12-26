@@ -6,7 +6,6 @@
 package producttag
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -30,12 +29,12 @@ func And(ps ...predicate.ProductTag) predicate.ProductTag {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.ProductTag) predicate.ProductTag {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.ProductTag) predicate.ProductTag {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.ProductTag {

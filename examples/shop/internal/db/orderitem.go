@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	orderitem "github.com/go-sphere/protent/examples/shop/internal/db/orderitem"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -37,6 +38,7 @@ var orderItemTable = runtime.NewTable(orderitem.Table, func(m *shopdb.OrderItem)
 		Name:      orderitem.FieldTitle,
 		Codec:     runtime.Scalar(func(m *shopdb.OrderItem) *string { return &m.Title }),
 		Immutable: true,
+		Size:      255,
 	},
 	&runtime.Column[shopdb.OrderItem]{
 		Name:      orderitem.FieldSpecs,
@@ -74,14 +76,15 @@ type OrderItemClient struct {
 	drv dialect.Driver
 }
 
-func newOrderItemClient(drv dialect.Driver) *OrderItemClient {
+func orderItemClientOf(drv dialect.Driver) *OrderItemClient {
 	return &OrderItemClient{orderItemClient: runtime.NewTableClient[shopdb.OrderItem, predicate.OrderItem](drv, orderItemTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *OrderItemClient) Create() *OrderItemCreate {
-	b := &OrderItemCreate{orderItemCreate: runtime.NewCreate(c.drv, orderItemTable)}
-	b.orderItemSetters = orderItemSetters[*OrderItemCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, orderItemTable)
+	b := &OrderItemCreate{orderItemCreate: create}
+	b.orderItemSetters = orderItemSetters[*OrderItemCreate]{mu, b}
 	return b
 }
 
@@ -96,15 +99,17 @@ func (c *OrderItemClient) CreateBulk(builders ...*OrderItemCreate) *OrderItemCre
 
 // Update starts an UPDATE of every row that matches.
 func (c *OrderItemClient) Update() *OrderItemUpdate {
-	b := &OrderItemUpdate{orderItemUpdate: runtime.NewUpdate[shopdb.OrderItem, predicate.OrderItem](c.drv, orderItemTable)}
-	b.orderItemSetters = orderItemSetters[*OrderItemUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.OrderItem, predicate.OrderItem](c.drv, orderItemTable)
+	b := &OrderItemUpdate{orderItemUpdate: update}
+	b.orderItemSetters = orderItemSetters[*OrderItemUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *OrderItemClient) UpdateOneID(id int64) *OrderItemUpdateOne {
-	b := &OrderItemUpdateOne{orderItemUpdateOne: runtime.NewUpdateOne[shopdb.OrderItem, predicate.OrderItem](c.drv, orderItemTable, id)}
-	b.orderItemSetters = orderItemSetters[*OrderItemUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.OrderItem, predicate.OrderItem](c.drv, orderItemTable, id)
+	b := &OrderItemUpdateOne{orderItemUpdateOne: update}
+	b.orderItemSetters = orderItemSetters[*OrderItemUpdateOne]{mu, b}
 	return b
 }
 
@@ -116,49 +121,49 @@ type OrderItemCreate struct {
 
 // SetId sets id.
 func (b *OrderItemCreate) SetId(v int64) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldId, func(m *shopdb.OrderItem) { m.Id = v })
+	b.mu.Set(orderitem.FieldId, func(m *shopdb.OrderItem) { m.Id = v })
 	return b
 }
 
 // SetOrderId sets order_id.
 func (b *OrderItemCreate) SetOrderId(v int64) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldOrderId, func(m *shopdb.OrderItem) { m.OrderId = v })
+	b.mu.Set(orderitem.FieldOrderId, func(m *shopdb.OrderItem) { m.OrderId = v })
 	return b
 }
 
 // SetProductId sets product_id.
 func (b *OrderItemCreate) SetProductId(v int64) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldProductId, func(m *shopdb.OrderItem) { m.ProductId = v })
+	b.mu.Set(orderitem.FieldProductId, func(m *shopdb.OrderItem) { m.ProductId = v })
 	return b
 }
 
 // SetSkuId sets sku_id.
 func (b *OrderItemCreate) SetSkuId(v int64) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldSkuId, func(m *shopdb.OrderItem) { m.SkuId = v })
+	b.mu.Set(orderitem.FieldSkuId, func(m *shopdb.OrderItem) { m.SkuId = v })
 	return b
 }
 
 // SetTitle sets title.
 func (b *OrderItemCreate) SetTitle(v string) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldTitle, func(m *shopdb.OrderItem) { m.Title = v })
+	b.mu.Set(orderitem.FieldTitle, func(m *shopdb.OrderItem) { m.Title = v })
 	return b
 }
 
 // SetSpecs sets specs.
 func (b *OrderItemCreate) SetSpecs(v map[string]string) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldSpecs, func(m *shopdb.OrderItem) { m.Specs = v })
+	b.mu.Set(orderitem.FieldSpecs, func(m *shopdb.OrderItem) { m.Specs = v })
 	return b
 }
 
 // SetPrice sets price.
 func (b *OrderItemCreate) SetPrice(v int64) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldPrice, func(m *shopdb.OrderItem) { m.Price = v })
+	b.mu.Set(orderitem.FieldPrice, func(m *shopdb.OrderItem) { m.Price = v })
 	return b
 }
 
 // SetQuantity sets quantity.
 func (b *OrderItemCreate) SetQuantity(v uint32) *OrderItemCreate {
-	b.Mutation().Set(orderitem.FieldQuantity, func(m *shopdb.OrderItem) { m.Quantity = v })
+	b.mu.Set(orderitem.FieldQuantity, func(m *shopdb.OrderItem) { m.Quantity = v })
 	return b
 }
 
@@ -166,7 +171,7 @@ func (b *OrderItemCreate) SetQuantity(v uint32) *OrderItemCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *OrderItemCreate) OnConflictColumns(columns ...string) *OrderItemUpsert {
-	return newOrderItemUpsert(runtime.NewUpsert(b.orderItemCreate, columns...))
+	return orderItemUpsertOf(runtime.NewUpsert(b.orderItemCreate, columns...))
 }
 
 // OrderItemCreateBulk builds one INSERT of several rows.
@@ -176,12 +181,12 @@ type OrderItemCreateBulk struct {
 
 // OnConflictColumns is OrderItemCreate.OnConflictColumns for every row.
 func (b *OrderItemCreateBulk) OnConflictColumns(columns ...string) *OrderItemUpsert {
-	return newOrderItemUpsert(runtime.NewBulkUpsert(b.orderItemCreateBulk, columns...))
+	return orderItemUpsertOf(runtime.NewBulkUpsert(b.orderItemCreateBulk, columns...))
 }
 
-func newOrderItemUpsert(upsert *orderItemUpsert) *OrderItemUpsert {
+func orderItemUpsertOf(upsert *orderItemUpsert, mu *runtime.Mutation[shopdb.OrderItem]) *OrderItemUpsert {
 	u := &OrderItemUpsert{orderItemUpsert: upsert}
-	u.orderItemSetters = orderItemSetters[*OrderItemUpsert]{u.Mutation(), u}
+	u.orderItemSetters = orderItemSetters[*OrderItemUpsert]{mu, u}
 	return u
 }
 
@@ -191,16 +196,17 @@ type OrderItemUpsert struct {
 	orderItemSetters[*OrderItemUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *OrderItemUpsert) UpdateNewValues() *OrderItemUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.orderItemUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *OrderItemUpsert) Ignore() *OrderItemUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.orderItemUpsert)
 	return u
 }
 
@@ -212,7 +218,15 @@ type OrderItemUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *OrderItemUpdate) Where(ps ...predicate.OrderItem) *OrderItemUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.orderItemUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *OrderItemUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *OrderItemUpdate {
+	runtime.Modify(b.orderItemUpdate, modifiers...)
 	return b
 }
 
@@ -224,7 +238,16 @@ type OrderItemUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *OrderItemUpdateOne) Where(ps ...predicate.OrderItem) *OrderItemUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.orderItemUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *OrderItemUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *OrderItemUpdateOne {
+	runtime.Modify(b.orderItemUpdateOne, modifiers...)
 	return b
 }
 

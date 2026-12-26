@@ -6,7 +6,6 @@
 package sku
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -29,7 +28,7 @@ const (
 	FieldStock = "stock"
 	// weight is in kilograms.
 	FieldWeight = "weight"
-	// spec_hash finds the variant with given specs. It is signed, because SQLite
+	// spec_hash finds the variant with given specs, and is 0 without any. It is signed, because SQLite
 	// has no integers from 2^63 on.
 	FieldSpecHash = "spec_hash"
 	// version counts the changes, for optimistic locks.
@@ -45,12 +44,12 @@ func And(ps ...predicate.Sku) predicate.Sku {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Sku) predicate.Sku {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Sku) predicate.Sku {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Sku {
@@ -177,11 +176,11 @@ func CodeHasSuffix(v string) predicate.Sku {
 }
 
 func CodeEqualFold(v string) predicate.Sku {
-	return sql.FieldEqualFold(FieldCode, v)
+	return runtime.EqualFold(FieldCode, v)
 }
 
 func CodeContainsFold(v string) predicate.Sku {
-	return sql.FieldContainsFold(FieldCode, v)
+	return runtime.ContainsFold(FieldCode, v)
 }
 
 func CodeIn(vs ...string) predicate.Sku {
@@ -477,30 +476,30 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
-var refOrderItemSkuId = runtime.Reference{Table: "order_items", Key: "id", Column: "sku_id", RefTable: Table, RefKey: FieldId}
+var refOrderItemBySkuId = runtime.Reference{Table: "order_items", Key: "id", Column: "sku_id", RefTable: Table, RefKey: FieldId}
 
 // HasOrderItemBySkuId matches the rows that the sku_id of a OrderItem points to.
 func HasOrderItemBySkuId() predicate.Sku {
-	return runtime.HasReferencing[predicate.OrderItem](refOrderItemSkuId)
+	return runtime.HasReferencing[predicate.OrderItem](refOrderItemBySkuId)
 }
 
 // HasOrderItemBySkuIdWith matches the rows that the sku_id of a OrderItem matching
 // all predicates points to.
 func HasOrderItemBySkuIdWith(ps ...predicate.OrderItem) predicate.Sku {
-	return runtime.HasReferencing(refOrderItemSkuId, ps...)
+	return runtime.HasReferencing(refOrderItemBySkuId, ps...)
 }
 
-var refStockLogSkuId = runtime.Reference{Table: "stock_logs", Key: "id", Column: "sku_id", RefTable: Table, RefKey: FieldId}
+var refStockLogBySkuId = runtime.Reference{Table: "stock_logs", Key: "id", Column: "sku_id", RefTable: Table, RefKey: FieldId}
 
 // HasStockLogBySkuId matches the rows that the sku_id of a StockLog points to.
 func HasStockLogBySkuId() predicate.Sku {
-	return runtime.HasReferencing[predicate.StockLog](refStockLogSkuId)
+	return runtime.HasReferencing[predicate.StockLog](refStockLogBySkuId)
 }
 
 // HasStockLogBySkuIdWith matches the rows that the sku_id of a StockLog matching
 // all predicates points to.
 func HasStockLogBySkuIdWith(ps ...predicate.StockLog) predicate.Sku {
-	return runtime.HasReferencing(refStockLogSkuId, ps...)
+	return runtime.HasReferencing(refStockLogBySkuId, ps...)
 }
 
 // Redact clears the sensitive fields of m in place and returns m.

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"google.golang.org/protobuf/compiler/protogen"
@@ -22,11 +23,17 @@ import (
 )
 
 const (
-	// maxVarchar and maxIndexed are limits of MySQL with utf8mb4, in characters.
-	maxVarchar = 16383
+	// maxVarchar and maxIndexed are limits of MySQL with utf8mb4, in characters. A
+	// row has 65535 bytes, and the primary key takes some.
+	maxVarchar = 16381
 	maxIndexed = 768
-	// maxEnumString is the size of the column of a string enum.
-	maxEnumString = 255
+	// maxKeyBytes is the limit of MySQL for all columns of an index.
+	maxKeyBytes = 4 * maxIndexed
+	// defaultSize is the size of a string column without the option, and of a
+	// string enum.
+	defaultSize = 255
+	// maxKeyColumns is the limit of MySQL for the columns of an index.
+	maxKeyColumns = 16
 	maxIdent      = 64
 )
 
@@ -72,6 +79,7 @@ func parse(files []*protogen.File, cfg *Config) (*parser, error) {
 		}
 	}
 	p.checkTableNames()
+	p.checkEnumNames()
 	for _, t := range p.tables {
 		p.resolveReferences(t)
 	}
@@ -271,8 +279,8 @@ func (p *parser) enumStrings(enum *protogen.Enum) *enumStrings {
 		case s == "":
 			p.failf(v.Desc, "enum_string cannot be empty")
 			continue
-		case utf8.RuneCountInString(s) > maxEnumString:
-			p.failf(v.Desc, "enum_string is longer than %d characters", maxEnumString)
+		case utf8.RuneCountInString(s) > defaultSize:
+			p.failf(v.Desc, "enum_string is longer than %d characters", defaultSize)
 		case ok && other != s:
 			p.failf(v.Desc, "enum_string %q differs from %q of another name of the number %d", s, other, n)
 			continue
@@ -310,8 +318,16 @@ func (p *parser) checkOptions(c *column) {
 	if c.IsString() && o.GetSize() > maxVarchar && o.GetSqlType()["mysql"] == "" {
 		p.failf(d, "size is more than the %d characters a MySQL varchar can hold: use text", maxVarchar)
 	}
-	if o.GetUnique() && !c.IsKey() {
+	switch {
+	case c.IsKey():
+		if c.IsString() {
+			p.checkIndexable(c, d, "the primary key")
+		}
+	case o.GetUnique():
 		p.checkIndexable(c, d, "unique")
+	}
+	if o.GetImmutable() && o.GetAutoTime() == protentpb.AutoTime_AUTO_TIME_UPDATE {
+		p.failf(d, "immutable and AUTO_TIME_UPDATE exclude each other: use AUTO_TIME_CREATE")
 	}
 	if o.GetRequired() && c.Kind == kindScalar && c.GoKind() == "bool" && !c.Optional {
 		p.failf(d, "required on a bool would reject false: remove it, or make the field optional")
@@ -370,6 +386,9 @@ func (p *parser) parseDefault(c *column) {
 	}
 	raw := c.Opts.GetDefault()
 	if raw == "" {
+		if c.Kind == kindEnumString && !c.Optional {
+			p.checkText(c, c.Enum.text(0)) // the default in the database
+		}
 		return
 	}
 	var err error
@@ -381,18 +400,22 @@ func (p *parser) parseDefault(c *column) {
 			return
 		}
 		v := c.Field.Enum.Values[i]
+		c.EnumDefault = v
 		c.DBLiteral = strconv.Itoa(int(v.Desc.Number()))
 		if c.Kind == kindEnumString {
-			c.DBLiteral = strconv.Quote(c.Enum.text(v.Desc.Number()))
+			text := c.Enum.text(v.Desc.Number())
+			p.checkText(c, text)
+			c.DBLiteral = strconv.Quote(text)
 		}
 		return
 	case c.Kind != kindScalar:
 		p.failf(d, "default is only for scalars and enums: use default_func")
 		return
 	case c.IsString():
-		if n := c.Opts.GetSize(); n != 0 && utf8.RuneCountInString(raw) > int(n) {
-			p.failf(d, "default is longer than size")
+		if n := c.MaxLength(); n != 0 && utf8.RuneCountInString(raw) > n {
+			p.failf(d, "default is longer than the %d characters of the column", n)
 		}
+		p.checkText(c, raw)
 		c.Literal = strconv.Quote(raw)
 	case c.GoKind() == "bool":
 		var v bool
@@ -424,6 +447,20 @@ func (p *parser) parseDefault(c *column) {
 	if c.GoKind() == "uint64" {
 		// It may not fit into an int, the type of an untyped constant.
 		c.DBLiteral = "uint64(" + c.Literal + ")"
+	}
+}
+
+// checkText rejects a database default that MySQL or MariaDB would store
+// differently, or change again in every migration: ent does not escape it for
+// them, and they do not report it as it was written.
+func (p *parser) checkText(c *column, text string) {
+	quoted := len(text) > 1 && text[0] == text[len(text)-1] && (text[0] == '\'' || text[0] == '"')
+	lost := func(r rune) bool {
+		// The default of a text column is an expression, with fewer escapes.
+		return r == '\\' || r == '\n' || r == '\r' || r > 0xFFFF || c.Opts.GetText() && (r == '\'' || unicode.IsControl(r))
+	}
+	if quoted || strings.ContainsFunc(text, lost) {
+		p.failf(c.Field.Desc, "MySQL cannot keep the default %q: it has a backslash, a line break or an emoji, is in quotes, or has a single quote or a control character in a text column; use default_func", text)
 	}
 }
 
@@ -485,56 +522,149 @@ func (p *parser) parseIndex(t *table, opts *protentpb.Index) {
 		idx.Columns = append(idx.Columns, c)
 		parts = append(parts, c.Name)
 	}
+	if n := len(idx.Columns); n > maxKeyColumns {
+		p.failf(d, "the index on %s has %d fields, and MySQL allows %d", strings.Join(parts, ", "), n, maxKeyColumns)
+	}
+	if n := keyBytes(idx.Columns); n > maxKeyBytes {
+		p.failf(d, "the index on %s has %d bytes, and MySQL allows %d: set a smaller size, or index fewer fields", strings.Join(parts, ", "), n, maxKeyBytes)
+	}
 	idx.Name = cmp.Or(opts.GetName(), strings.Join(parts, "_"))
 	p.checkIdent(d, "index", idx.Name)
+	if strings.EqualFold(idx.Name, "primary") {
+		p.failf(d, "the index name %q is reserved by MySQL: set another name", idx.Name)
+	}
 	t.Indexes = append(t.Indexes, idx)
+}
+
+// keyBytes returns the size of an index in MySQL, or 0 if a column has a type of
+// its own, which is trusted.
+func keyBytes(columns []*column) int {
+	n := 0
+	for _, c := range columns {
+		switch {
+		case c.Opts.GetSqlType()["mysql"] != "":
+			return 0
+		case c.IsString() || c.Kind == kindEnumString:
+			n += 4 * cmp.Or(int(c.Opts.GetSize()), defaultSize)
+		case c.Kind == kindTimestamp || c.IsFloat() || strings.HasSuffix(c.GoKind(), "64"):
+			n += 8
+		case c.GoKind() == "bool":
+			n++
+		default:
+			n += 4
+		}
+	}
+	return n
 }
 
 func (p *parser) checkIdent(d protoreflect.Descriptor, what, name string) {
 	if !identifier.MatchString(name) {
 		p.failf(d, "the %s name %q may only have letters, digits and underscores", what, name)
 	}
+	if strings.HasPrefix(strings.ToLower(name), "sqlite_") {
+		p.failf(d, "the %s name %q is reserved by SQLite: set another name", what, name)
+	}
 	if len(name) > maxIdent {
 		p.failf(d, "the %s name %q is longer than %d characters: set a shorter name", what, name, maxIdent)
 	}
 }
 
-// reservedPackages are the names a subpackage cannot have: directories and
-// files of the generated package, names Go treats specially, and the variables
-// of the generated code that would hide the package.
-var reservedPackages = []string{"client", "enums", "migrate", "predicate", "init", "internal", "main", "testdata", "vendor", "b", "s", "v"}
+// reservedPackages are the names a subpackage cannot have: directories, files
+// and a type of the generated package, and names Go treats specially.
+var reservedPackages = []string{"client", "documentation", "enums", "migrate", "predicate", "init", "internal", "main", "testdata", "vendor"}
 
 // reservedMessages are the methods of the client, which has a field per table.
-var reservedMessages = []string{"BeginTx", "Close", "Commit", "Debug", "ExecContext", "OnCommit", "OnRollback", "QueryContext", "Rollback", "WithTx"}
+var reservedMessages = []string{
+	"BeginTx", "Close", "Commit", "Debug", "Driver", "ExecContext", "OnCommit", "OnRollback", "QueryContext",
+	"Rollback", "WithTx", "WriteMigration",
+}
+
+// nameConflict reports a table whose message has a name the generated code needs.
+func (p *parser) nameConflict(t *table) {
+	p.failf(t.Msg.Desc, "the name %s conflicts with the generated code: rename the message, and set table.Name to keep the table", t.GoName)
+}
 
 func (p *parser) checkTableNames() {
 	byPkg := make(map[string]*table)
+	// SQLite has one namespace for tables and the indexes of all tables, and no
+	// database is case-sensitive everywhere.
 	byName := make(map[string]*table)
-	byIndex := make(map[string]*table)
+	take := func(t *table, d protoreflect.Descriptor, what, name string) {
+		if other := byName[strings.ToLower(name)]; other != nil {
+			p.failf(d, "the %s name %q is already used by %s: set another name", what, name, other.Msg.Desc.FullName())
+			return
+		}
+		byName[strings.ToLower(name)] = t
+	}
 	for _, t := range p.tables {
 		d := t.Msg.Desc
 		if slices.Contains(reservedPackages, t.Pkg) || token.IsKeyword(t.Pkg) || types.Universe.Lookup(t.Pkg) != nil || slices.Contains(reservedMessages, t.GoName) {
-			p.failf(d, "the name %s conflicts with the generated code: rename the message, and set table.Name to keep the table", t.GoName)
+			p.nameConflict(t)
 		}
 		if other := byPkg[t.Pkg]; other != nil {
 			p.failf(d, "the generated package %s is already used by %s: rename one of the messages", t.Pkg, other.Msg.Desc.FullName())
 		} else {
 			byPkg[t.Pkg] = t
 		}
-		if other := byName[strings.ToLower(t.Name)]; other != nil {
-			p.failf(d, "the table name %q is already used by %s: set another name", t.Name, other.Msg.Desc.FullName())
-		} else {
-			byName[strings.ToLower(t.Name)] = t
-		}
-		for _, idx := range t.Indexes {
-			// SQLite has one namespace for the indexes of all tables.
-			if other := byIndex[strings.ToLower(idx.Name)]; other != nil {
-				p.failf(d, "the index name %q is already used by %s: set another name", idx.Name, other.Msg.Desc.FullName())
-			} else {
-				byIndex[strings.ToLower(idx.Name)] = t
+		take(t, d, "table", t.Name)
+	}
+	for _, t := range p.tables {
+		var unique []string
+		for _, c := range t.Columns {
+			if c.Opts.GetUnique() {
+				unique = append(unique, strings.ToLower(c.Name))
+				take(t, c.Field.Desc, "index", t.Name+"_"+c.Name+"_key")
 			}
 		}
+		for _, idx := range t.Indexes {
+			if c := implicitIndex(unique, idx); c != "" {
+				p.failf(t.Msg.Desc, "the index name %q is one that MySQL gives the unique column %s: set another name", idx.Name, c)
+				continue
+			}
+			take(t, t.Msg.Desc, "index", idx.Name)
+		}
 	}
+}
+
+// implicitIndex returns the unique column whose index in MySQL could have the name
+// of idx, or "". It is the column name, or that and a number: tag, tag_2. The
+// migration takes such an index for the one of the column, and leaves it out.
+func implicitIndex(unique []string, idx index) string {
+	name := strings.ToLower(idx.Name)
+	for _, c := range unique {
+		rest, ok := strings.CutPrefix(name, c+"_")
+		// The migration cuts off all these characters, not only the prefix.
+		_, err := strconv.Atoi(strings.TrimLeft(rest, c+"_"))
+		if name == c || idx.Unique && ok && err == nil {
+			return c
+		}
+	}
+	return ""
+}
+
+// checkEnumNames reports enums that need the same variable in package enums.
+func (p *parser) checkEnumNames() {
+	byName := make(map[string]*enumStrings)
+	for _, e := range p.usedEnums() {
+		name := e.Enum.GoIdent.GoName
+		if other := byName[name]; other != nil {
+			p.failf(e.Enum.Desc, "the generated name enums.%s is already used by %s: rename one of the enums", name, other.Enum.Desc.FullName())
+			continue
+		}
+		byName[name] = e
+	}
+}
+
+// usedEnums returns the enums of the tables that are stored as strings.
+func (p *parser) usedEnums() []*enumStrings {
+	var out []*enumStrings
+	for _, e := range p.enums {
+		if e != nil {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b *enumStrings) int { return cmp.Compare(a.Enum.Desc.FullName(), b.Enum.Desc.FullName()) })
+	return out
 }
 
 func (p *parser) resolveReferences(t *table) {

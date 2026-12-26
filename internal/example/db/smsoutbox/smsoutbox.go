@@ -53,12 +53,12 @@ func And(ps ...predicate.SMSOutbox) predicate.SMSOutbox {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.SMSOutbox) predicate.SMSOutbox {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.SMSOutbox) predicate.SMSOutbox {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v uint32) predicate.SMSOutbox {
@@ -135,11 +135,11 @@ func PhoneHasSuffix(v string) predicate.SMSOutbox {
 }
 
 func PhoneEqualFold(v string) predicate.SMSOutbox {
-	return sql.FieldEqualFold(FieldPhone, v)
+	return runtime.EqualFold(FieldPhone, v)
 }
 
 func PhoneContainsFold(v string) predicate.SMSOutbox {
-	return sql.FieldContainsFold(FieldPhone, v)
+	return runtime.ContainsFold(FieldPhone, v)
 }
 
 func PhoneIn(vs ...string) predicate.SMSOutbox {
@@ -374,11 +374,11 @@ func QuoteHasSuffix(v string) predicate.SMSOutbox {
 }
 
 func QuoteEqualFold(v string) predicate.SMSOutbox {
-	return sql.FieldEqualFold(FieldQuote, v)
+	return runtime.EqualFold(FieldQuote, v)
 }
 
 func QuoteContainsFold(v string) predicate.SMSOutbox {
-	return sql.FieldContainsFold(FieldQuote, v)
+	return runtime.ContainsFold(FieldQuote, v)
 }
 
 func QuoteIn(vs ...string) predicate.SMSOutbox {
@@ -608,11 +608,11 @@ func TraceHasSuffix(v string) predicate.SMSOutbox {
 }
 
 func TraceEqualFold(v string) predicate.SMSOutbox {
-	return sql.FieldEqualFold(FieldTrace, v)
+	return runtime.EqualFold(FieldTrace, v)
 }
 
 func TraceContainsFold(v string) predicate.SMSOutbox {
-	return sql.FieldContainsFold(FieldTrace, v)
+	return runtime.ContainsFold(FieldTrace, v)
 }
 
 func TraceIn(vs ...string) predicate.SMSOutbox {
@@ -626,6 +626,27 @@ func TraceNotIn(vs ...string) predicate.SMSOutbox {
 // ByTrace sorts by trace.
 func ByTrace(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldTrace, opts...).ToFunc()
+}
+
+func TokenEQ(v []byte) predicate.SMSOutbox {
+	return sql.FieldEQ(FieldToken, runtime.Blob(v))
+}
+
+func TokenNEQ(v []byte) predicate.SMSOutbox {
+	return sql.FieldNEQ(FieldToken, runtime.Blob(v))
+}
+
+func TokenIn(vs ...[]byte) predicate.SMSOutbox {
+	return sql.FieldIn(FieldToken, runtime.Blobs(vs...)...)
+}
+
+func TokenNotIn(vs ...[]byte) predicate.SMSOutbox {
+	return sql.FieldNotIn(FieldToken, runtime.Blobs(vs...)...)
+}
+
+// ByToken sorts by token.
+func ByToken(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldToken, opts...).ToFunc()
 }
 
 func NickEQ(v string) predicate.SMSOutbox {
@@ -665,11 +686,11 @@ func NickHasSuffix(v string) predicate.SMSOutbox {
 }
 
 func NickEqualFold(v string) predicate.SMSOutbox {
-	return sql.FieldEqualFold(FieldNick, v)
+	return runtime.EqualFold(FieldNick, v)
 }
 
 func NickContainsFold(v string) predicate.SMSOutbox {
-	return sql.FieldContainsFold(FieldNick, v)
+	return runtime.ContainsFold(FieldNick, v)
 }
 
 func NickIn(vs ...string) predicate.SMSOutbox {

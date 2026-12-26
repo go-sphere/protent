@@ -6,9 +6,9 @@
 package setting
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
+	runtime "github.com/go-sphere/protent/runtime"
 )
 
 // Table is the name of the table.
@@ -27,12 +27,12 @@ func And(ps ...predicate.Setting) predicate.Setting {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Setting) predicate.Setting {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Setting) predicate.Setting {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v string) predicate.Setting {
@@ -72,11 +72,11 @@ func IdHasSuffix(v string) predicate.Setting {
 }
 
 func IdEqualFold(v string) predicate.Setting {
-	return sql.FieldEqualFold(FieldId, v)
+	return runtime.EqualFold(FieldId, v)
 }
 
 func IdContainsFold(v string) predicate.Setting {
-	return sql.FieldContainsFold(FieldId, v)
+	return runtime.ContainsFold(FieldId, v)
 }
 
 func IdIn(vs ...string) predicate.Setting {
@@ -90,4 +90,25 @@ func IdNotIn(vs ...string) predicate.Setting {
 // ById sorts by id.
 func ById(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldId, opts...).ToFunc()
+}
+
+func ValueEQ(v []byte) predicate.Setting {
+	return sql.FieldEQ(FieldValue, runtime.Blob(v))
+}
+
+func ValueNEQ(v []byte) predicate.Setting {
+	return sql.FieldNEQ(FieldValue, runtime.Blob(v))
+}
+
+func ValueIn(vs ...[]byte) predicate.Setting {
+	return sql.FieldIn(FieldValue, runtime.Blobs(vs...)...)
+}
+
+func ValueNotIn(vs ...[]byte) predicate.Setting {
+	return sql.FieldNotIn(FieldValue, runtime.Blobs(vs...)...)
+}
+
+// ByValue sorts by value.
+func ByValue(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldValue, opts...).ToFunc()
 }

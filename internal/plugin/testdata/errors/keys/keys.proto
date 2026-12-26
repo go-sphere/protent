@@ -52,6 +52,16 @@ message DefaultKey {
   int64 id = 1 [(sphere.protent.column) = {default: "1"}]; // want "use default_func"
 }
 
+message LongKey {
+  option (sphere.protent.table) = {};
+  string id = 1 [(sphere.protent.column) = {size: 1000}]; // want "more than 768"
+}
+
+message TextKey {
+  option (sphere.protent.table) = {};
+  string id = 1 [(sphere.protent.column) = {text: true}]; // want "cannot index the JSON, bytes or text column"
+}
+
 message Outer {
   message Nested { // want "move it to the top level"
     option (sphere.protent.table) = {};

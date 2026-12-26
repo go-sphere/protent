@@ -199,6 +199,9 @@ message UserCoupon {
           "coupon_id"
         ]
         unique: true
+      },
+      {
+        fields: ["order_id"]
       }
     ]
   };

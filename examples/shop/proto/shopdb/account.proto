@@ -32,6 +32,10 @@ message User {
           "status",
           "created_at"
         ]
+      },
+      {
+        // references does not create an index.
+        fields: ["inviter_id"]
       }
     ]
   };
@@ -83,7 +87,14 @@ message User {
 
 // Session is a login. Its key is a string.
 message Session {
-  option (sphere.protent.table) = {name: "user_sessions"};
+  option (sphere.protent.table) = {
+    name: "user_sessions"
+    indexes: [
+      {
+        fields: ["user_id"]
+      }
+    ]
+  };
 
   string id = 1 [(sphere.protent.column) = {
     default_func: "session_id"

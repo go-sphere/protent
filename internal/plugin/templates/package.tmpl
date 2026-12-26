@@ -22,17 +22,17 @@ func And(ps ...{{$p}}) {{$p}} {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...{{$p}}) {{$p}} {
-	return {{protent "Or"}}(ps...)
+	return {{runtime "Or"}}(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p {{$p}}) {{$p}} {
-	return {{sql "NotPredicates"}}(p)
+	return {{runtime "Not"}}(p)
 }
 {{range $c := $t.Columns}}{{$name := .Field.GoName}}{{$ops := .Predicates}}
 {{- range $ops}}
 func {{$name}}{{.}}(v {{param $c}}) {{$p}} {
-	return {{sql (printf "Field%s" .)}}(Field{{$name}}, {{paramExpr $c false}})
+	return {{operator .}}(Field{{$name}}, {{paramExpr $c false}})
 }
 {{end}}
 {{- if $ops}}
@@ -73,7 +73,7 @@ func Has{{$name}}With(ps ...{{predicate .}}) {{$p}} {
 	return {{runtime "HasReferenced"}}(ref{{$name}}, ps...)
 }
 {{end}}{{end}}
-{{- range $t.ReferencedBy}}{{$ref := printf "ref%s%s" .Table.GoName .Field.GoName}}{{$has := printf "Has%sBy%s" .Table.GoName .Field.GoName}}
+{{- range $t.ReferencedBy}}{{$ref := printf "ref%sBy%s" .Table.GoName .Field.GoName}}{{$has := printf "Has%sBy%s" .Table.GoName .Field.GoName}}
 var {{$ref}} = {{runtime "Reference"}}{Table: {{quote .Table.Name}}, Key: {{quote .Table.Key.Name}}, Column: {{quote .Name}}, RefTable: Table, RefKey: Field{{$t.Key.Field.GoName}}}
 
 // {{$has}} matches the rows that the {{.Name}} of a {{.Table.GoName}} points to.

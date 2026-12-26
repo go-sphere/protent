@@ -6,7 +6,6 @@
 package admin
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
@@ -35,12 +34,12 @@ func And(ps ...predicate.Admin) predicate.Admin {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Admin) predicate.Admin {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Admin) predicate.Admin {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Admin {
@@ -117,11 +116,11 @@ func UsernameHasSuffix(v string) predicate.Admin {
 }
 
 func UsernameEqualFold(v string) predicate.Admin {
-	return sql.FieldEqualFold(FieldUsername, v)
+	return runtime.EqualFold(FieldUsername, v)
 }
 
 func UsernameContainsFold(v string) predicate.Admin {
-	return sql.FieldContainsFold(FieldUsername, v)
+	return runtime.ContainsFold(FieldUsername, v)
 }
 
 func UsernameIn(vs ...string) predicate.Admin {
@@ -174,11 +173,11 @@ func NicknameHasSuffix(v string) predicate.Admin {
 }
 
 func NicknameEqualFold(v string) predicate.Admin {
-	return sql.FieldEqualFold(FieldNickname, v)
+	return runtime.EqualFold(FieldNickname, v)
 }
 
 func NicknameContainsFold(v string) predicate.Admin {
-	return sql.FieldContainsFold(FieldNickname, v)
+	return runtime.ContainsFold(FieldNickname, v)
 }
 
 func NicknameIn(vs ...string) predicate.Admin {
@@ -231,11 +230,11 @@ func AvatarHasSuffix(v string) predicate.Admin {
 }
 
 func AvatarEqualFold(v string) predicate.Admin {
-	return sql.FieldEqualFold(FieldAvatar, v)
+	return runtime.EqualFold(FieldAvatar, v)
 }
 
 func AvatarContainsFold(v string) predicate.Admin {
-	return sql.FieldContainsFold(FieldAvatar, v)
+	return runtime.ContainsFold(FieldAvatar, v)
 }
 
 func AvatarIn(vs ...string) predicate.Admin {
@@ -288,11 +287,11 @@ func PasswordHasSuffix(v string) predicate.Admin {
 }
 
 func PasswordEqualFold(v string) predicate.Admin {
-	return sql.FieldEqualFold(FieldPassword, v)
+	return runtime.EqualFold(FieldPassword, v)
 }
 
 func PasswordContainsFold(v string) predicate.Admin {
-	return sql.FieldContainsFold(FieldPassword, v)
+	return runtime.ContainsFold(FieldPassword, v)
 }
 
 func PasswordIn(vs ...string) predicate.Admin {
@@ -382,30 +381,30 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
-var refAdminSessionUid = runtime.Reference{Table: "admin_sessions", Key: "id", Column: "uid", RefTable: Table, RefKey: FieldId}
+var refAdminSessionByUid = runtime.Reference{Table: "admin_sessions", Key: "id", Column: "uid", RefTable: Table, RefKey: FieldId}
 
 // HasAdminSessionByUid matches the rows that the uid of a AdminSession points to.
 func HasAdminSessionByUid() predicate.Admin {
-	return runtime.HasReferencing[predicate.AdminSession](refAdminSessionUid)
+	return runtime.HasReferencing[predicate.AdminSession](refAdminSessionByUid)
 }
 
 // HasAdminSessionByUidWith matches the rows that the uid of a AdminSession matching
 // all predicates points to.
 func HasAdminSessionByUidWith(ps ...predicate.AdminSession) predicate.Admin {
-	return runtime.HasReferencing(refAdminSessionUid, ps...)
+	return runtime.HasReferencing(refAdminSessionByUid, ps...)
 }
 
-var refSMSOutboxAdminId = runtime.Reference{Table: "sms_outboxes", Key: "sms_id", Column: "admin_id", RefTable: Table, RefKey: FieldId}
+var refSMSOutboxByAdminId = runtime.Reference{Table: "sms_outboxes", Key: "sms_id", Column: "admin_id", RefTable: Table, RefKey: FieldId}
 
 // HasSMSOutboxByAdminId matches the rows that the admin_id of a SMSOutbox points to.
 func HasSMSOutboxByAdminId() predicate.Admin {
-	return runtime.HasReferencing[predicate.SMSOutbox](refSMSOutboxAdminId)
+	return runtime.HasReferencing[predicate.SMSOutbox](refSMSOutboxByAdminId)
 }
 
 // HasSMSOutboxByAdminIdWith matches the rows that the admin_id of a SMSOutbox matching
 // all predicates points to.
 func HasSMSOutboxByAdminIdWith(ps ...predicate.SMSOutbox) predicate.Admin {
-	return runtime.HasReferencing(refSMSOutboxAdminId, ps...)
+	return runtime.HasReferencing(refSMSOutboxByAdminId, ps...)
 }
 
 // Redact clears the sensitive fields of m in place and returns m.

@@ -16,6 +16,7 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
 	"github.com/go-sphere/protent/internal/plugin"
@@ -30,7 +31,11 @@ func main() {
 	}
 	var cfg plugin.Config
 	protogen.Options{ParamFunc: cfg.Set}.Run(func(p *protogen.Plugin) error {
-		p.SupportedFeatures = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
+		// Only a table must be in a proto3 file, and the plugin gets all files.
+		p.SupportedFeatures = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL |
+			pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)
+		p.SupportedEditionsMinimum = descriptorpb.Edition_EDITION_PROTO2
+		p.SupportedEditionsMaximum = descriptorpb.Edition_EDITION_2024
 		return plugin.Generate(p, &cfg)
 	})
 }

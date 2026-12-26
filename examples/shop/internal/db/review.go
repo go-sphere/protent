@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	review "github.com/go-sphere/protent/examples/shop/internal/db/review"
@@ -78,14 +79,15 @@ type ReviewClient struct {
 	drv dialect.Driver
 }
 
-func newReviewClient(drv dialect.Driver) *ReviewClient {
+func reviewClientOf(drv dialect.Driver) *ReviewClient {
 	return &ReviewClient{reviewClient: runtime.NewTableClient[shopdb.Review, predicate.Review](drv, reviewTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *ReviewClient) Create() *ReviewCreate {
-	b := &ReviewCreate{reviewCreate: runtime.NewCreate(c.drv, reviewTable)}
-	b.reviewSetters = reviewSetters[*ReviewCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, reviewTable)
+	b := &ReviewCreate{reviewCreate: create}
+	b.reviewSetters = reviewSetters[*ReviewCreate]{mu, b}
 	return b
 }
 
@@ -100,17 +102,19 @@ func (c *ReviewClient) CreateBulk(builders ...*ReviewCreate) *ReviewCreateBulk {
 
 // Update starts an UPDATE of every row that matches.
 func (c *ReviewClient) Update() *ReviewUpdate {
-	b := &ReviewUpdate{reviewUpdate: runtime.NewUpdate[shopdb.Review, predicate.Review](c.drv, reviewTable)}
-	b.reviewSetters = reviewSetters[*ReviewUpdate]{b.Mutation(), b}
-	b.reviewAdders = reviewAdders[*ReviewUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Review, predicate.Review](c.drv, reviewTable)
+	b := &ReviewUpdate{reviewUpdate: update}
+	b.reviewSetters = reviewSetters[*ReviewUpdate]{mu, b}
+	b.reviewAdders = reviewAdders[*ReviewUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *ReviewClient) UpdateOneID(id int64) *ReviewUpdateOne {
-	b := &ReviewUpdateOne{reviewUpdateOne: runtime.NewUpdateOne[shopdb.Review, predicate.Review](c.drv, reviewTable, id)}
-	b.reviewSetters = reviewSetters[*ReviewUpdateOne]{b.Mutation(), b}
-	b.reviewAdders = reviewAdders[*ReviewUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Review, predicate.Review](c.drv, reviewTable, id)
+	b := &ReviewUpdateOne{reviewUpdateOne: update}
+	b.reviewSetters = reviewSetters[*ReviewUpdateOne]{mu, b}
+	b.reviewAdders = reviewAdders[*ReviewUpdateOne]{mu, b}
 	return b
 }
 
@@ -122,25 +126,25 @@ type ReviewCreate struct {
 
 // SetId sets id.
 func (b *ReviewCreate) SetId(v int64) *ReviewCreate {
-	b.Mutation().Set(review.FieldId, func(m *shopdb.Review) { m.Id = v })
+	b.mu.Set(review.FieldId, func(m *shopdb.Review) { m.Id = v })
 	return b
 }
 
 // SetOrderItemId sets order_item_id.
 func (b *ReviewCreate) SetOrderItemId(v int64) *ReviewCreate {
-	b.Mutation().Set(review.FieldOrderItemId, func(m *shopdb.Review) { m.OrderItemId = v })
+	b.mu.Set(review.FieldOrderItemId, func(m *shopdb.Review) { m.OrderItemId = v })
 	return b
 }
 
 // SetProductId sets product_id.
 func (b *ReviewCreate) SetProductId(v int64) *ReviewCreate {
-	b.Mutation().Set(review.FieldProductId, func(m *shopdb.Review) { m.ProductId = v })
+	b.mu.Set(review.FieldProductId, func(m *shopdb.Review) { m.ProductId = v })
 	return b
 }
 
 // SetUserId sets user_id.
 func (b *ReviewCreate) SetUserId(v int64) *ReviewCreate {
-	b.Mutation().Set(review.FieldUserId, func(m *shopdb.Review) { m.UserId = v })
+	b.mu.Set(review.FieldUserId, func(m *shopdb.Review) { m.UserId = v })
 	return b
 }
 
@@ -148,7 +152,7 @@ func (b *ReviewCreate) SetUserId(v int64) *ReviewCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *ReviewCreate) OnConflictColumns(columns ...string) *ReviewUpsert {
-	return newReviewUpsert(runtime.NewUpsert(b.reviewCreate, columns...))
+	return reviewUpsertOf(runtime.NewUpsert(b.reviewCreate, columns...))
 }
 
 // ReviewCreateBulk builds one INSERT of several rows.
@@ -158,13 +162,13 @@ type ReviewCreateBulk struct {
 
 // OnConflictColumns is ReviewCreate.OnConflictColumns for every row.
 func (b *ReviewCreateBulk) OnConflictColumns(columns ...string) *ReviewUpsert {
-	return newReviewUpsert(runtime.NewBulkUpsert(b.reviewCreateBulk, columns...))
+	return reviewUpsertOf(runtime.NewBulkUpsert(b.reviewCreateBulk, columns...))
 }
 
-func newReviewUpsert(upsert *reviewUpsert) *ReviewUpsert {
+func reviewUpsertOf(upsert *reviewUpsert, mu *runtime.Mutation[shopdb.Review]) *ReviewUpsert {
 	u := &ReviewUpsert{reviewUpsert: upsert}
-	u.reviewSetters = reviewSetters[*ReviewUpsert]{u.Mutation(), u}
-	u.reviewAdders = reviewAdders[*ReviewUpsert]{u.Mutation(), u}
+	u.reviewSetters = reviewSetters[*ReviewUpsert]{mu, u}
+	u.reviewAdders = reviewAdders[*ReviewUpsert]{mu, u}
 	return u
 }
 
@@ -175,16 +179,17 @@ type ReviewUpsert struct {
 	reviewAdders[*ReviewUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *ReviewUpsert) UpdateNewValues() *ReviewUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.reviewUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *ReviewUpsert) Ignore() *ReviewUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.reviewUpsert)
 	return u
 }
 
@@ -197,7 +202,15 @@ type ReviewUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *ReviewUpdate) Where(ps ...predicate.Review) *ReviewUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.reviewUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *ReviewUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *ReviewUpdate {
+	runtime.Modify(b.reviewUpdate, modifiers...)
 	return b
 }
 
@@ -210,7 +223,16 @@ type ReviewUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *ReviewUpdateOne) Where(ps ...predicate.Review) *ReviewUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.reviewUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *ReviewUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *ReviewUpdateOne {
+	runtime.Modify(b.reviewUpdateOne, modifiers...)
 	return b
 }
 

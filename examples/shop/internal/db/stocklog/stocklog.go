@@ -6,7 +6,6 @@
 package stocklog
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -33,12 +32,12 @@ func And(ps ...predicate.StockLog) predicate.StockLog {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.StockLog) predicate.StockLog {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.StockLog) predicate.StockLog {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.StockLog {

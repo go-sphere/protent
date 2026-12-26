@@ -53,6 +53,7 @@ const (
 	FieldParentId      = "parent_id"
 	FieldCreatedAt     = "created_at"
 	FieldUpdatedAt     = "updated_at"
+	FieldAnyJson       = "any_json"
 )
 
 // And matches the rows that match all predicates.
@@ -62,12 +63,12 @@ func And(ps ...predicate.Sample) predicate.Sample {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Sample) predicate.Sample {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Sample) predicate.Sample {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Sample {
@@ -144,11 +145,11 @@ func CodeHasSuffix(v string) predicate.Sample {
 }
 
 func CodeEqualFold(v string) predicate.Sample {
-	return sql.FieldEqualFold(FieldCode, v)
+	return runtime.EqualFold(FieldCode, v)
 }
 
 func CodeContainsFold(v string) predicate.Sample {
-	return sql.FieldContainsFold(FieldCode, v)
+	return runtime.ContainsFold(FieldCode, v)
 }
 
 func CodeIn(vs ...string) predicate.Sample {
@@ -201,11 +202,11 @@ func NoteHasSuffix(v string) predicate.Sample {
 }
 
 func NoteEqualFold(v string) predicate.Sample {
-	return sql.FieldEqualFold(FieldNote, v)
+	return runtime.EqualFold(FieldNote, v)
 }
 
 func NoteContainsFold(v string) predicate.Sample {
-	return sql.FieldContainsFold(FieldNote, v)
+	return runtime.ContainsFold(FieldNote, v)
 }
 
 func NoteIn(vs ...string) predicate.Sample {
@@ -258,11 +259,11 @@ func LangHasSuffix(v string) predicate.Sample {
 }
 
 func LangEqualFold(v string) predicate.Sample {
-	return sql.FieldEqualFold(FieldLang, v)
+	return runtime.EqualFold(FieldLang, v)
 }
 
 func LangContainsFold(v string) predicate.Sample {
-	return sql.FieldContainsFold(FieldLang, v)
+	return runtime.ContainsFold(FieldLang, v)
 }
 
 func LangIn(vs ...string) predicate.Sample {
@@ -521,6 +522,27 @@ func ByFlag(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldFlag, opts...).ToFunc()
 }
 
+func BlobEQ(v []byte) predicate.Sample {
+	return sql.FieldEQ(FieldBlob, runtime.Blob(v))
+}
+
+func BlobNEQ(v []byte) predicate.Sample {
+	return sql.FieldNEQ(FieldBlob, runtime.Blob(v))
+}
+
+func BlobIn(vs ...[]byte) predicate.Sample {
+	return sql.FieldIn(FieldBlob, runtime.Blobs(vs...)...)
+}
+
+func BlobNotIn(vs ...[]byte) predicate.Sample {
+	return sql.FieldNotIn(FieldBlob, runtime.Blobs(vs...)...)
+}
+
+// ByBlob sorts by blob.
+func ByBlob(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldBlob, opts...).ToFunc()
+}
+
 func KindEQ(v dbpb.Kind) predicate.Sample {
 	return sql.FieldEQ(FieldKind, v)
 }
@@ -600,11 +622,11 @@ func OptStrHasSuffix(v string) predicate.Sample {
 }
 
 func OptStrEqualFold(v string) predicate.Sample {
-	return sql.FieldEqualFold(FieldOptStr, v)
+	return runtime.EqualFold(FieldOptStr, v)
 }
 
 func OptStrContainsFold(v string) predicate.Sample {
-	return sql.FieldContainsFold(FieldOptStr, v)
+	return runtime.ContainsFold(FieldOptStr, v)
 }
 
 func OptStrIn(vs ...string) predicate.Sample {
@@ -702,12 +724,33 @@ func ByOptFlag(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldOptFlag, opts...).ToFunc()
 }
 
+func OptBlobEQ(v []byte) predicate.Sample {
+	return sql.FieldEQ(FieldOptBlob, runtime.Blob(v))
+}
+
+func OptBlobNEQ(v []byte) predicate.Sample {
+	return sql.FieldNEQ(FieldOptBlob, runtime.Blob(v))
+}
+
+func OptBlobIn(vs ...[]byte) predicate.Sample {
+	return sql.FieldIn(FieldOptBlob, runtime.Blobs(vs...)...)
+}
+
+func OptBlobNotIn(vs ...[]byte) predicate.Sample {
+	return sql.FieldNotIn(FieldOptBlob, runtime.Blobs(vs...)...)
+}
+
 func OptBlobIsNil() predicate.Sample {
 	return sql.FieldIsNull(FieldOptBlob)
 }
 
 func OptBlobNotNil() predicate.Sample {
 	return sql.FieldNotNull(FieldOptBlob)
+}
+
+// ByOptBlob sorts by opt_blob.
+func ByOptBlob(opts ...sql.OrderTermOption) func(*sql.Selector) {
+	return sql.OrderByField(FieldOptBlob, opts...).ToFunc()
 }
 
 func OptKindEQ(v dbpb.Kind) predicate.Sample {
@@ -961,15 +1004,23 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
-var refSampleParentId = runtime.Reference{Table: "samples", Key: "id", Column: "parent_id", RefTable: Table, RefKey: FieldId}
+func AnyJsonIsNil() predicate.Sample {
+	return sql.FieldIsNull(FieldAnyJson)
+}
+
+func AnyJsonNotNil() predicate.Sample {
+	return sql.FieldNotNull(FieldAnyJson)
+}
+
+var refSampleByParentId = runtime.Reference{Table: "samples", Key: "id", Column: "parent_id", RefTable: Table, RefKey: FieldId}
 
 // HasSampleByParentId matches the rows that the parent_id of a Sample points to.
 func HasSampleByParentId() predicate.Sample {
-	return runtime.HasReferencing[predicate.Sample](refSampleParentId)
+	return runtime.HasReferencing[predicate.Sample](refSampleByParentId)
 }
 
 // HasSampleByParentIdWith matches the rows that the parent_id of a Sample matching
 // all predicates points to.
 func HasSampleByParentIdWith(ps ...predicate.Sample) predicate.Sample {
-	return runtime.HasReferencing(refSampleParentId, ps...)
+	return runtime.HasReferencing(refSampleByParentId, ps...)
 }

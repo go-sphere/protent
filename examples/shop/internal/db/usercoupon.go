@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	usercoupon "github.com/go-sphere/protent/examples/shop/internal/db/usercoupon"
@@ -54,14 +55,15 @@ type UserCouponClient struct {
 	drv dialect.Driver
 }
 
-func newUserCouponClient(drv dialect.Driver) *UserCouponClient {
+func userCouponClientOf(drv dialect.Driver) *UserCouponClient {
 	return &UserCouponClient{userCouponClient: runtime.NewTableClient[shopdb.UserCoupon, predicate.UserCoupon](drv, userCouponTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *UserCouponClient) Create() *UserCouponCreate {
-	b := &UserCouponCreate{userCouponCreate: runtime.NewCreate(c.drv, userCouponTable)}
-	b.userCouponSetters = userCouponSetters[*UserCouponCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, userCouponTable)
+	b := &UserCouponCreate{userCouponCreate: create}
+	b.userCouponSetters = userCouponSetters[*UserCouponCreate]{mu, b}
 	return b
 }
 
@@ -76,17 +78,19 @@ func (c *UserCouponClient) CreateBulk(builders ...*UserCouponCreate) *UserCoupon
 
 // Update starts an UPDATE of every row that matches.
 func (c *UserCouponClient) Update() *UserCouponUpdate {
-	b := &UserCouponUpdate{userCouponUpdate: runtime.NewUpdate[shopdb.UserCoupon, predicate.UserCoupon](c.drv, userCouponTable)}
-	b.userCouponSetters = userCouponSetters[*UserCouponUpdate]{b.Mutation(), b}
-	b.userCouponAdders = userCouponAdders[*UserCouponUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.UserCoupon, predicate.UserCoupon](c.drv, userCouponTable)
+	b := &UserCouponUpdate{userCouponUpdate: update}
+	b.userCouponSetters = userCouponSetters[*UserCouponUpdate]{mu, b}
+	b.userCouponAdders = userCouponAdders[*UserCouponUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *UserCouponClient) UpdateOneID(id int64) *UserCouponUpdateOne {
-	b := &UserCouponUpdateOne{userCouponUpdateOne: runtime.NewUpdateOne[shopdb.UserCoupon, predicate.UserCoupon](c.drv, userCouponTable, id)}
-	b.userCouponSetters = userCouponSetters[*UserCouponUpdateOne]{b.Mutation(), b}
-	b.userCouponAdders = userCouponAdders[*UserCouponUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.UserCoupon, predicate.UserCoupon](c.drv, userCouponTable, id)
+	b := &UserCouponUpdateOne{userCouponUpdateOne: update}
+	b.userCouponSetters = userCouponSetters[*UserCouponUpdateOne]{mu, b}
+	b.userCouponAdders = userCouponAdders[*UserCouponUpdateOne]{mu, b}
 	return b
 }
 
@@ -98,19 +102,19 @@ type UserCouponCreate struct {
 
 // SetId sets id.
 func (b *UserCouponCreate) SetId(v int64) *UserCouponCreate {
-	b.Mutation().Set(usercoupon.FieldId, func(m *shopdb.UserCoupon) { m.Id = v })
+	b.mu.Set(usercoupon.FieldId, func(m *shopdb.UserCoupon) { m.Id = v })
 	return b
 }
 
 // SetUserId sets user_id.
 func (b *UserCouponCreate) SetUserId(v int64) *UserCouponCreate {
-	b.Mutation().Set(usercoupon.FieldUserId, func(m *shopdb.UserCoupon) { m.UserId = v })
+	b.mu.Set(usercoupon.FieldUserId, func(m *shopdb.UserCoupon) { m.UserId = v })
 	return b
 }
 
 // SetCouponId sets coupon_id.
 func (b *UserCouponCreate) SetCouponId(v int64) *UserCouponCreate {
-	b.Mutation().Set(usercoupon.FieldCouponId, func(m *shopdb.UserCoupon) { m.CouponId = v })
+	b.mu.Set(usercoupon.FieldCouponId, func(m *shopdb.UserCoupon) { m.CouponId = v })
 	return b
 }
 
@@ -118,7 +122,7 @@ func (b *UserCouponCreate) SetCouponId(v int64) *UserCouponCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *UserCouponCreate) OnConflictColumns(columns ...string) *UserCouponUpsert {
-	return newUserCouponUpsert(runtime.NewUpsert(b.userCouponCreate, columns...))
+	return userCouponUpsertOf(runtime.NewUpsert(b.userCouponCreate, columns...))
 }
 
 // UserCouponCreateBulk builds one INSERT of several rows.
@@ -128,13 +132,13 @@ type UserCouponCreateBulk struct {
 
 // OnConflictColumns is UserCouponCreate.OnConflictColumns for every row.
 func (b *UserCouponCreateBulk) OnConflictColumns(columns ...string) *UserCouponUpsert {
-	return newUserCouponUpsert(runtime.NewBulkUpsert(b.userCouponCreateBulk, columns...))
+	return userCouponUpsertOf(runtime.NewBulkUpsert(b.userCouponCreateBulk, columns...))
 }
 
-func newUserCouponUpsert(upsert *userCouponUpsert) *UserCouponUpsert {
+func userCouponUpsertOf(upsert *userCouponUpsert, mu *runtime.Mutation[shopdb.UserCoupon]) *UserCouponUpsert {
 	u := &UserCouponUpsert{userCouponUpsert: upsert}
-	u.userCouponSetters = userCouponSetters[*UserCouponUpsert]{u.Mutation(), u}
-	u.userCouponAdders = userCouponAdders[*UserCouponUpsert]{u.Mutation(), u}
+	u.userCouponSetters = userCouponSetters[*UserCouponUpsert]{mu, u}
+	u.userCouponAdders = userCouponAdders[*UserCouponUpsert]{mu, u}
 	return u
 }
 
@@ -145,16 +149,17 @@ type UserCouponUpsert struct {
 	userCouponAdders[*UserCouponUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *UserCouponUpsert) UpdateNewValues() *UserCouponUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.userCouponUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *UserCouponUpsert) Ignore() *UserCouponUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.userCouponUpsert)
 	return u
 }
 
@@ -167,7 +172,15 @@ type UserCouponUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *UserCouponUpdate) Where(ps ...predicate.UserCoupon) *UserCouponUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.userCouponUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *UserCouponUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *UserCouponUpdate {
+	runtime.Modify(b.userCouponUpdate, modifiers...)
 	return b
 }
 
@@ -180,7 +193,16 @@ type UserCouponUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *UserCouponUpdateOne) Where(ps ...predicate.UserCoupon) *UserCouponUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.userCouponUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *UserCouponUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *UserCouponUpdateOne {
+	runtime.Modify(b.userCouponUpdateOne, modifiers...)
 	return b
 }
 

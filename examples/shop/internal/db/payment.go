@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	payment "github.com/go-sphere/protent/examples/shop/internal/db/payment"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -71,14 +72,15 @@ type PaymentClient struct {
 	drv dialect.Driver
 }
 
-func newPaymentClient(drv dialect.Driver) *PaymentClient {
+func paymentClientOf(drv dialect.Driver) *PaymentClient {
 	return &PaymentClient{paymentClient: runtime.NewTableClient[shopdb.Payment, predicate.Payment](drv, paymentTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *PaymentClient) Create() *PaymentCreate {
-	b := &PaymentCreate{paymentCreate: runtime.NewCreate(c.drv, paymentTable)}
-	b.paymentSetters = paymentSetters[*PaymentCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, paymentTable)
+	b := &PaymentCreate{paymentCreate: create}
+	b.paymentSetters = paymentSetters[*PaymentCreate]{mu, b}
 	return b
 }
 
@@ -93,15 +95,17 @@ func (c *PaymentClient) CreateBulk(builders ...*PaymentCreate) *PaymentCreateBul
 
 // Update starts an UPDATE of every row that matches.
 func (c *PaymentClient) Update() *PaymentUpdate {
-	b := &PaymentUpdate{paymentUpdate: runtime.NewUpdate[shopdb.Payment, predicate.Payment](c.drv, paymentTable)}
-	b.paymentSetters = paymentSetters[*PaymentUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Payment, predicate.Payment](c.drv, paymentTable)
+	b := &PaymentUpdate{paymentUpdate: update}
+	b.paymentSetters = paymentSetters[*PaymentUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *PaymentClient) UpdateOneID(id int64) *PaymentUpdateOne {
-	b := &PaymentUpdateOne{paymentUpdateOne: runtime.NewUpdateOne[shopdb.Payment, predicate.Payment](c.drv, paymentTable, id)}
-	b.paymentSetters = paymentSetters[*PaymentUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Payment, predicate.Payment](c.drv, paymentTable, id)
+	b := &PaymentUpdateOne{paymentUpdateOne: update}
+	b.paymentSetters = paymentSetters[*PaymentUpdateOne]{mu, b}
 	return b
 }
 
@@ -113,31 +117,31 @@ type PaymentCreate struct {
 
 // SetId sets id.
 func (b *PaymentCreate) SetId(v int64) *PaymentCreate {
-	b.Mutation().Set(payment.FieldId, func(m *shopdb.Payment) { m.Id = v })
+	b.mu.Set(payment.FieldId, func(m *shopdb.Payment) { m.Id = v })
 	return b
 }
 
 // SetOrderId sets order_id.
 func (b *PaymentCreate) SetOrderId(v int64) *PaymentCreate {
-	b.Mutation().Set(payment.FieldOrderId, func(m *shopdb.Payment) { m.OrderId = v })
+	b.mu.Set(payment.FieldOrderId, func(m *shopdb.Payment) { m.OrderId = v })
 	return b
 }
 
 // SetProvider sets provider.
 func (b *PaymentCreate) SetProvider(v shopdb.PaymentProvider) *PaymentCreate {
-	b.Mutation().Set(payment.FieldProvider, func(m *shopdb.Payment) { m.Provider = v })
+	b.mu.Set(payment.FieldProvider, func(m *shopdb.Payment) { m.Provider = v })
 	return b
 }
 
 // SetTradeNo sets trade_no.
 func (b *PaymentCreate) SetTradeNo(v string) *PaymentCreate {
-	b.Mutation().Set(payment.FieldTradeNo, func(m *shopdb.Payment) { m.TradeNo = v })
+	b.mu.Set(payment.FieldTradeNo, func(m *shopdb.Payment) { m.TradeNo = v })
 	return b
 }
 
 // SetAmount sets amount.
 func (b *PaymentCreate) SetAmount(v int64) *PaymentCreate {
-	b.Mutation().Set(payment.FieldAmount, func(m *shopdb.Payment) { m.Amount = v })
+	b.mu.Set(payment.FieldAmount, func(m *shopdb.Payment) { m.Amount = v })
 	return b
 }
 
@@ -145,7 +149,7 @@ func (b *PaymentCreate) SetAmount(v int64) *PaymentCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *PaymentCreate) OnConflictColumns(columns ...string) *PaymentUpsert {
-	return newPaymentUpsert(runtime.NewUpsert(b.paymentCreate, columns...))
+	return paymentUpsertOf(runtime.NewUpsert(b.paymentCreate, columns...))
 }
 
 // PaymentCreateBulk builds one INSERT of several rows.
@@ -155,12 +159,12 @@ type PaymentCreateBulk struct {
 
 // OnConflictColumns is PaymentCreate.OnConflictColumns for every row.
 func (b *PaymentCreateBulk) OnConflictColumns(columns ...string) *PaymentUpsert {
-	return newPaymentUpsert(runtime.NewBulkUpsert(b.paymentCreateBulk, columns...))
+	return paymentUpsertOf(runtime.NewBulkUpsert(b.paymentCreateBulk, columns...))
 }
 
-func newPaymentUpsert(upsert *paymentUpsert) *PaymentUpsert {
+func paymentUpsertOf(upsert *paymentUpsert, mu *runtime.Mutation[shopdb.Payment]) *PaymentUpsert {
 	u := &PaymentUpsert{paymentUpsert: upsert}
-	u.paymentSetters = paymentSetters[*PaymentUpsert]{u.Mutation(), u}
+	u.paymentSetters = paymentSetters[*PaymentUpsert]{mu, u}
 	return u
 }
 
@@ -170,16 +174,17 @@ type PaymentUpsert struct {
 	paymentSetters[*PaymentUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *PaymentUpsert) UpdateNewValues() *PaymentUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.paymentUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *PaymentUpsert) Ignore() *PaymentUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.paymentUpsert)
 	return u
 }
 
@@ -191,7 +196,15 @@ type PaymentUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *PaymentUpdate) Where(ps ...predicate.Payment) *PaymentUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.paymentUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *PaymentUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *PaymentUpdate {
+	runtime.Modify(b.paymentUpdate, modifiers...)
 	return b
 }
 
@@ -203,7 +216,16 @@ type PaymentUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *PaymentUpdateOne) Where(ps ...predicate.Payment) *PaymentUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.paymentUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *PaymentUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *PaymentUpdateOne {
+	runtime.Modify(b.paymentUpdateOne, modifiers...)
 	return b
 }
 

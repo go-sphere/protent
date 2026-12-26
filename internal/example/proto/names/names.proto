@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+// Tables whose names come close to those in the generated code: it must compile.
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package names;
+
+import "sphere/protent/protent.proto";
+
+option go_package = "github.com/go-sphere/protent/internal/example/names";
+
+/*
+ * User has a block comment.
+ *
+ * It has a list:
+ *   - indented
+ */
+message User {
+  option (sphere.protent.table) = {name: "names_users"};
+
+  int64 id = 1;
+  /* name has one as well */
+  string name = 2;
+}
+
+message NewUser {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+}
+
+message UserNew {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+}
+
+message UserClient {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+}
+
+message UserCreate {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+}
+
+message Ctx {
+  option (sphere.protent.table) = {name: "names_ctx"};
+
+  int64 id = 1;
+}
+
+// Level has a string for zero, which is the default in the database as well.
+enum Level {
+  LEVEL_UNSPECIFIED = 0 [(sphere.protent.enum_string) = "none"];
+  LEVEL_HIGH = 1 [(sphere.protent.enum_string) = "high"];
+}
+
+message Alert {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+  string title = 2;
+  Level level = 3;
+}

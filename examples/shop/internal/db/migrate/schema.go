@@ -212,12 +212,16 @@ var Tables = []*schema.Table{
 		PrimaryKey: userColumns[:1],
 		Indexes: []*schema.Index{
 			{Name: "user_status_created_at", Columns: []*schema.Column{userColumns[6], userColumns[12]}},
+			{Name: "user_inviter_id", Columns: []*schema.Column{userColumns[10]}},
 		},
 	},
 	{
 		Name:       "user_sessions",
 		Columns:    sessionColumns,
 		PrimaryKey: sessionColumns[:1],
+		Indexes: []*schema.Index{
+			{Name: "session_user_id", Columns: []*schema.Column{sessionColumns[1]}},
+		},
 	},
 	{
 		Name:       "addresses",
@@ -262,7 +266,7 @@ var Tables = []*schema.Table{
 		Columns:    skuColumns,
 		PrimaryKey: skuColumns[:1],
 		Indexes: []*schema.Index{
-			{Name: "sku_product_id_price", Columns: []*schema.Column{skuColumns[1], skuColumns[4]}},
+			{Name: "sku_product_id_enabled_price", Columns: []*schema.Column{skuColumns[1], skuColumns[10], skuColumns[4]}},
 		},
 	},
 	{
@@ -311,6 +315,7 @@ var Tables = []*schema.Table{
 		PrimaryKey: userCouponColumns[:1],
 		Indexes: []*schema.Index{
 			{Name: "usercoupon_user_id_coupon_id", Unique: true, Columns: []*schema.Column{userCouponColumns[1], userCouponColumns[2]}},
+			{Name: "usercoupon_order_id", Columns: []*schema.Column{userCouponColumns[3]}},
 		},
 	},
 	{

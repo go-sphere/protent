@@ -6,7 +6,6 @@
 package category
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -31,12 +30,12 @@ func And(ps ...predicate.Category) predicate.Category {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Category) predicate.Category {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Category) predicate.Category {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Category {
@@ -163,11 +162,11 @@ func NameHasSuffix(v string) predicate.Category {
 }
 
 func NameEqualFold(v string) predicate.Category {
-	return sql.FieldEqualFold(FieldName, v)
+	return runtime.EqualFold(FieldName, v)
 }
 
 func NameContainsFold(v string) predicate.Category {
-	return sql.FieldContainsFold(FieldName, v)
+	return runtime.ContainsFold(FieldName, v)
 }
 
 func NameIn(vs ...string) predicate.Category {
@@ -220,11 +219,11 @@ func SlugHasSuffix(v string) predicate.Category {
 }
 
 func SlugEqualFold(v string) predicate.Category {
-	return sql.FieldEqualFold(FieldSlug, v)
+	return runtime.EqualFold(FieldSlug, v)
 }
 
 func SlugContainsFold(v string) predicate.Category {
-	return sql.FieldContainsFold(FieldSlug, v)
+	return runtime.ContainsFold(FieldSlug, v)
 }
 
 func SlugIn(vs ...string) predicate.Category {
@@ -277,28 +276,28 @@ func BySort(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldSort, opts...).ToFunc()
 }
 
-var refCategoryParentId = runtime.Reference{Table: "categories", Key: "id", Column: "parent_id", RefTable: Table, RefKey: FieldId}
+var refCategoryByParentId = runtime.Reference{Table: "categories", Key: "id", Column: "parent_id", RefTable: Table, RefKey: FieldId}
 
 // HasCategoryByParentId matches the rows that the parent_id of a Category points to.
 func HasCategoryByParentId() predicate.Category {
-	return runtime.HasReferencing[predicate.Category](refCategoryParentId)
+	return runtime.HasReferencing[predicate.Category](refCategoryByParentId)
 }
 
 // HasCategoryByParentIdWith matches the rows that the parent_id of a Category matching
 // all predicates points to.
 func HasCategoryByParentIdWith(ps ...predicate.Category) predicate.Category {
-	return runtime.HasReferencing(refCategoryParentId, ps...)
+	return runtime.HasReferencing(refCategoryByParentId, ps...)
 }
 
-var refProductCategoryId = runtime.Reference{Table: "products", Key: "id", Column: "category_id", RefTable: Table, RefKey: FieldId}
+var refProductByCategoryId = runtime.Reference{Table: "products", Key: "id", Column: "category_id", RefTable: Table, RefKey: FieldId}
 
 // HasProductByCategoryId matches the rows that the category_id of a Product points to.
 func HasProductByCategoryId() predicate.Category {
-	return runtime.HasReferencing[predicate.Product](refProductCategoryId)
+	return runtime.HasReferencing[predicate.Product](refProductByCategoryId)
 }
 
 // HasProductByCategoryIdWith matches the rows that the category_id of a Product matching
 // all predicates points to.
 func HasProductByCategoryIdWith(ps ...predicate.Product) predicate.Category {
-	return runtime.HasReferencing(refProductCategoryId, ps...)
+	return runtime.HasReferencing(refProductByCategoryId, ps...)
 }

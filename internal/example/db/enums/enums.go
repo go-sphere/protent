@@ -7,6 +7,7 @@ package enums
 
 import (
 	dbpb "github.com/go-sphere/protent/internal/example/dbpb"
+	names "github.com/go-sphere/protent/internal/example/names"
 	runtime "github.com/go-sphere/protent/runtime"
 )
 
@@ -14,4 +15,10 @@ import (
 var Status = runtime.NewEnum("dbpb.Status", map[dbpb.Status]string{
 	dbpb.Status_STATUS_PAID:   "paid",
 	dbpb.Status_STATUS_CLOSED: "closed",
+})
+
+// Level maps names.Level.
+var Level = runtime.NewEnum("names.Level", map[names.Level]string{
+	names.Level_LEVEL_UNSPECIFIED: "none",
+	names.Level_LEVEL_HIGH:        "high",
 })

@@ -5,6 +5,8 @@ import (
 	stdsql "database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -27,6 +29,7 @@ import (
 	"github.com/go-sphere/protent/examples/shop/api/shopdb"
 	"github.com/go-sphere/protent/examples/shop/internal/db"
 	"github.com/go-sphere/protent/examples/shop/internal/db/auditlog"
+	"github.com/go-sphere/protent/examples/shop/internal/db/orderitem"
 	"github.com/go-sphere/protent/examples/shop/internal/db/sku"
 	"github.com/go-sphere/protent/examples/shop/internal/service"
 	protentpb "github.com/go-sphere/protent/sphere/protent"
@@ -171,8 +174,15 @@ func TestAccount(t *testing.T) {
 	if s.ann.Role != shopdb.Role_ROLE_CUSTOMER || s.ann.Nickname != "guest" || s.ann.Status != shopdb.UserStatus_USER_STATUS_ACTIVE {
 		t.Errorf("defaults: %v", s.ann)
 	}
-	if _, err := s.Register(ctx, &shopdb.User{Email: s.ann.Email, Password: "x"}); !errors.Is(err, service.ErrEmailTaken) {
+	if _, err := s.Register(ctx, &shopdb.User{Email: s.ann.Email, Password: "x"}); !errors.Is(err, service.ErrAccountExists) {
 		t.Errorf("err = %v", err)
+	}
+	if _, err := s.Register(ctx, &shopdb.User{Email: "new@example.com"}); !errors.Is(err, service.ErrNoPassword) {
+		t.Errorf("no password: %v", err)
+	}
+	greedy := must[*shopdb.User](t)(s.Register(ctx, &shopdb.User{Email: "new@example.com", Password: "x", Balance: 100, Labels: []string{"vip"}, LastLoginAt: timestamppb.Now()}))
+	if greedy.Balance != 0 || greedy.Labels != nil || greedy.LastLoginAt != nil {
+		t.Errorf("a client chose the balance, the labels or the login: %v", greedy)
 	}
 	if _, err := s.Register(ctx, &shopdb.User{Password: "x"}); !protent.IsValidationError(err) {
 		t.Errorf("no email: %v", err)
@@ -193,7 +203,7 @@ func TestAccount(t *testing.T) {
 		t.Errorf("a blocked user is let in: %v", err)
 	}
 	entry := must[*shopdb.AuditLog](t)(s.db.AuditLog.Query().Where(auditlog.ActorIdEQ(s.bob.Id)).Only(ctx))
-	if entry.Action != "user.block" || entry.Detail.Fields["sessions"].GetNumberValue() != 1 {
+	if entry.Action != "user.block" || entry.Detail.Fields["user_id"].GetStringValue() != fmt.Sprint(s.ann.Id) || entry.Detail.Fields["sessions"].GetNumberValue() != 1 {
 		t.Errorf("audit: %v", entry)
 	}
 
@@ -205,12 +215,28 @@ func TestAccount(t *testing.T) {
 	if u.Nickname != "guest" || u.GetPhone() != "+39" || !proto.Equal(u.Profile, profile) || u.Email != s.bob.Email {
 		t.Errorf("updated: %v", u)
 	}
-	if clean := protent.RedactDeep(u).(*shopdb.User); clean.Password != "" || clean.Profile.IdCard != "" || clean.Profile.RealName != "Bob" {
+	if clean := protent.RedactDeep(u); clean.Password != "" || clean.Profile.IdCard != "" || clean.Profile.RealName != "Bob" {
 		t.Errorf("redacted: %v", clean)
 	}
-	_, err := s.UpdateUser(ctx, &shopv1.UpdateUserRequest{User: u, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"nope"}}})
-	if !protent.IsValidationError(err) {
-		t.Errorf("unknown path: %v", err)
+	// A form shows the cleared user, and sends it back with another name.
+	form := protent.RedactDeep(u)
+	form.Profile.RealName = "Robert"
+	u = must[*shopdb.User](t)(s.UpdateUser(ctx, &shopv1.UpdateUserRequest{User: form, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"profile"}}}))
+	if u.Profile.RealName != "Robert" || u.Profile.IdCard != "123" || form.Profile.IdCard != "" {
+		t.Errorf("profile: %v", u.Profile)
+	}
+	_, err := s.UpdateUser(ctx, &shopv1.UpdateUserRequest{User: &shopdb.User{Id: s.ann.Id, Phone: new("+39")}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"phone"}}})
+	if !errors.Is(err, service.ErrAccountExists) {
+		t.Errorf("phone of another user: %v", err)
+	}
+	if _, err := s.UpdateUser(ctx, &shopv1.UpdateUserRequest{UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"phone"}}}); !protent.IsValidationError(err) {
+		t.Errorf("no user: %v", err)
+	}
+	for _, path := range []string{"nope", "role", "balance", "password"} {
+		_, err := s.UpdateUser(ctx, &shopv1.UpdateUserRequest{User: u, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"phone", path}}})
+		if !errors.Is(err, service.ErrNotEditable) {
+			t.Errorf("%s: %v", path, err)
+		}
 	}
 
 	second := must[*shopdb.Address](t)(s.db.Address.Create().SetUserId(s.ann.Id).SetReceiver("Ann").Save(ctx))
@@ -250,7 +276,7 @@ func TestSaveProduct(t *testing.T) {
 	form := proto.CloneOf(p)
 	form.Title = "Shirt"
 	form.MinPrice = 1
-	form.Tags = []*shopdb.Tag{{Name: "summer"}, {Name: "sale"}}
+	form.Tags = []*shopdb.Tag{{Name: "sale"}, {Name: "summer"}, {Name: "new"}, {Name: "sale"}}
 	form.Skus = []*shopdb.Sku{
 		{Code: "shirt-blue", Price: 4000},
 		{Code: "shirt-green", Price: 6000, Specs: map[string]string{"color": "green"}},
@@ -260,27 +286,68 @@ func TestSaveProduct(t *testing.T) {
 	for _, v := range p.Skus {
 		got = append(got, fmt.Sprint(v.Code, v.Price, v.Stock, v.Version, v.Specs["color"]))
 	}
+	if blue := p.Skus[0]; blue.SpecHash != s.blue.SpecHash || blue.SpecHash == 0 {
+		t.Errorf("spec_hash %d of the same specs, was %d", blue.SpecHash, s.blue.SpecHash)
+	}
 	want := []string{"shirt-blue4000 10 2blue", "shirt-red5000 10 1red", "shirt-green6000 0 1green"}
-	if !slices.Equal(got, want) || p.Title != "Shirt" || p.MinPrice != 4000 || len(p.Tags) != 2 {
+	if !slices.Equal(got, want) || p.Title != "Shirt" || p.MinPrice != 4000 {
 		t.Errorf("skus %q, want %q\n%v", got, want, p)
 	}
+	var tags []string
+	for _, v := range p.Tags {
+		tags = append(tags, v.Name)
+	}
+	if !slices.Equal(tags, []string{"sale", "summer", "new"}) {
+		t.Errorf("tags %q are not in the order of the form", tags)
+	}
+
+	// The code of a SKU belongs to one product.
+	fake, err := s.SaveProduct(ctx, &shopdb.Product{Title: "Fake", Slug: "fake", Skus: []*shopdb.Sku{{Code: "mug", Price: 1}}})
+	if fake != nil || !errors.Is(err, service.ErrSkuTaken) {
+		t.Errorf("fake %v, err = %v", fake, err)
+	}
+	if v := must[*shopdb.Sku](t)(s.db.Sku.Get(ctx, s.cup.Id)); v.ProductId != s.mug.Id || v.Price != 1000 {
+		t.Errorf("the SKU was taken over: %v", v)
+	}
+
+	minPrice := func() int64 { return must[*shopdb.Product](t)(s.db.Product.Get(ctx, p.Id)).MinPrice }
 
 	// Two people edit the same SKU.
 	v := p.Skus[0]
 	edited := proto.CloneOf(v)
-	edited.Price, edited.Weight, edited.Stock = 3000, 0.25, 999
+	edited.Price, edited.Weight, edited.Stock, edited.Specs = 3000, 0.25, 999, map[string]string{"color": "red"}
 	saved := must[*shopdb.Sku](t)(s.EditSku(ctx, edited))
-	if saved.Price != 3000 || saved.Weight != 0.25 || saved.Stock != 10 || saved.Version != v.Version+1 {
+	if saved.Price != 3000 || saved.Weight != 0.25 || saved.Stock != 10 || saved.Version != v.Version+1 || saved.SpecHash != s.red.SpecHash {
 		t.Errorf("edited: %v", saved)
+	}
+	// An older form without specs keeps those that are stored, and their hash.
+	old := proto.CloneOf(p)
+	old.Skus = []*shopdb.Sku{{Code: v.Code, Price: 3000, SpecHash: v.SpecHash}}
+	if again := must[*shopdb.Product](t)(s.SaveProduct(ctx, old)).Skus[0]; again.Specs["color"] != "red" || again.SpecHash != s.red.SpecHash {
+		t.Errorf("saved again: %v", again)
 	}
 	if _, err := s.EditSku(ctx, v); !errors.Is(err, service.ErrChangedElsewhere) {
 		t.Errorf("err = %v", err)
 	}
+	if n := minPrice(); n != 3000 {
+		t.Errorf("min_price after the edit = %d", n)
+	}
 	if n := must[int](t)(s.RaisePrices(ctx, s.shirts.Id, 100)); n != 3 || must[*shopdb.Sku](t)(s.db.Sku.Get(ctx, v.Id)).Price != 3100 {
 		t.Errorf("raised %d prices", n)
 	}
-	if err := s.ImportStock(ctx, map[string]int32{"mug": 5, "nope": 1}); !errors.Is(err, service.ErrUnknownSku) || s.stock(t, s.cup) != 10 {
-		t.Errorf("err = %v", err)
+	if n := minPrice(); n != 3100 {
+		t.Errorf("min_price after the raise = %d", n)
+	}
+	saved = must[*shopdb.Sku](t)(s.db.Sku.Get(ctx, v.Id))
+	saved.Enabled = false
+	must[*shopdb.Sku](t)(s.EditSku(ctx, saved))
+	if n := minPrice(); n != 5100 {
+		t.Errorf("min_price without the disabled SKU = %d", n)
+	}
+	for _, delivered := range []map[string]int32{{"mug": 5, "nope": 1}, {"mug ": 5}} {
+		if err := s.ImportStock(ctx, delivered); !errors.Is(err, service.ErrUnknownSku) || s.stock(t, s.cup) != 10 {
+			t.Errorf("%v: %v", delivered, err)
+		}
 	}
 }
 
@@ -328,6 +395,15 @@ func TestListProducts(t *testing.T) {
 	if _, err := s.ListProducts(ctx, &shopv1.ListProductsRequest{OrderBy: "SLEEP(9)"}); !protent.IsValidationError(err) {
 		t.Errorf("err = %v", err)
 	}
+	// The name of an attribute must not become a part of the statement.
+	if _, err := s.ListProducts(ctx, &shopv1.ListProductsRequest{Attributes: map[string]string{`x"') = 'y' OR 1=1 OR JSON_EXTRACT(attributes, '$."x`: "nothing"}}); !errors.Is(err, service.ErrAttribute) {
+		t.Errorf("err = %v", err)
+	}
+	for _, name := range []string{"it's", "*", "[0]", "a.b"} {
+		if res := must[*shopv1.ListProductsResponse](t)(s.ListProducts(ctx, &shopv1.ListProductsRequest{Attributes: map[string]string{name: "linen"}})); res.Total != 0 {
+			t.Errorf("%s matches %d products", name, res.Total)
+		}
+	}
 	check(t, s.DeleteProduct(ctx, s.ann.Id, s.mug.Id))
 	if res := must[*shopv1.ListProductsResponse](t)(s.ListProducts(ctx, &shopv1.ListProductsRequest{})); res.Total != 2 {
 		t.Errorf("total = %d", res.Total)
@@ -372,6 +448,16 @@ func TestOrder(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 
+	if o, err := place(""); o != nil || !errors.Is(err, service.ErrNoLines) {
+		t.Errorf("order without lines: %v, %v", o, err)
+	}
+	if o, err := place("", &line{SkuId: s.red.Id}); o != nil || !errors.Is(err, service.ErrNoLines) {
+		t.Errorf("order of nothing: %v, %v", o, err)
+	}
+	if o, err := place("", &line{SkuId: s.red.Id, Quantity: math.MaxUint32}, &line{SkuId: s.red.Id, Quantity: 3}); !errors.Is(err, service.ErrOutOfStock) {
+		t.Errorf("more than fits into a line: %v, %v", o, err)
+	}
+
 	// Cancelling returns the goods and the coupon.
 	check(t, s.Cancel(ctx, o.Id))
 	if s.stock(t, s.cup) != 10 {
@@ -390,12 +476,21 @@ func TestOrder(t *testing.T) {
 	}
 	check(t, s.Pay(ctx, o.OrderNo, pay))
 	check(t, s.Pay(ctx, o.OrderNo, pay)) // the provider repeats it
+	// The same trade is not a payment of another order, or of another amount.
+	unpaid := s.order(t, s.bobHome, &line{SkuId: s.cup.Id, Quantity: 1})
+	if err := s.Pay(ctx, unpaid.OrderNo, pay); !protent.IsConstraintError(err) {
+		t.Errorf("trade of another order: %v", err)
+	}
+	check(t, s.Cancel(ctx, unpaid.Id))
+	if err := s.Pay(ctx, o.OrderNo, wrong); !protent.IsConstraintError(err) {
+		t.Errorf("trade with another amount: %v", err)
+	}
 
 	detail := must[*shopv1.OrderDetail](t)(s.OrderDetail(ctx, o.OrderNo))
 	if detail.Order.Status != shopdb.OrderStatus_ORDER_STATUS_PAID || detail.Order.PaidAt == nil || len(detail.Payments) != 1 || string(detail.Payments[0].Payload) != "<xml/>" {
 		t.Errorf("detail: %v", detail)
 	}
-	clean := protent.RedactDeep(detail).(*shopv1.OrderDetail)
+	clean := protent.RedactDeep(detail)
 	if clean.User.Password != "" || clean.Payments[0].Payload != nil || clean.Order.OrderNo != o.OrderNo || detail.User.Password == "" {
 		t.Errorf("redacted: %v", clean)
 	}
@@ -409,20 +504,148 @@ func TestOrder(t *testing.T) {
 	if n := must[int](t)(s.CancelExpired(ctx, time.Now().Add(time.Hour), 10)); n != 2 || s.stock(t, s.cup) != 10 {
 		t.Errorf("cancelled %d, stock %d", n, s.stock(t, s.cup))
 	}
-	counts := must[map[shopdb.OrderStatus]int](t)(s.OrdersByStatus(ctx, s.ann.Id))
-	if len(counts) != 2 || counts[shopdb.OrderStatus_ORDER_STATUS_PAID] != 1 || counts[shopdb.OrderStatus_ORDER_STATUS_CANCELLED] != 1 {
-		t.Errorf("counts: %v", counts)
-	}
+	equal(t, must[[]*shopv1.OrderCount](t)(s.OrdersByStatus(ctx, s.ann.Id)), []*shopv1.OrderCount{
+		{Status: shopdb.OrderStatus_ORDER_STATUS_CANCELLED, Orders: 1},
+		{Status: shopdb.OrderStatus_ORDER_STATUS_PAID, Orders: 1},
+	})
 	equal(t, must[[]*shopv1.StockDifference](t)(s.StockDifferences(ctx)), nil)
 
-	saved := must[*shopdb.Review](t)(s.AddReview(ctx, &shopdb.Review{OrderItemId: detail.Order.Items[0].Id, ProductId: s.shirt.Id, UserId: s.ann.Id, Score: 4, Votes: map[int64]bool{s.bob.Id: true}}))
-	must[*shopdb.Review](t)(s.AddReview(ctx, &shopdb.Review{OrderItemId: saved.OrderItemId + 1000, ProductId: s.shirt.Id, UserId: s.bob.Id, Score: 5}))
-	if p := must[*shopdb.Product](t)(s.db.Product.Get(ctx, s.shirt.Id)); p.GetRating() != 4.5 || p.ReviewCount != 2 {
-		t.Errorf("rating %v of %d", p.GetRating(), p.ReviewCount)
+	item := detail.Order.Items[0]
+	saved := must[*shopdb.Review](t)(s.AddReview(ctx, &shopdb.Review{OrderItemId: item.Id, UserId: s.ann.Id, Score: 4, Votes: map[int64]bool{s.ann.Id: true}, Reply: new("refunded")}))
+	if saved.ProductId != s.shirt.Id || saved.Votes != nil || saved.Reply != nil {
+		t.Errorf("review: %v", saved)
 	}
+	votes := map[int64]bool{s.bob.Id: true}
+	if voted := must[*shopdb.Review](t)(s.db.Review.UpdateOneID(saved.Id).SetVotes(votes).Save(ctx)); !maps.Equal(voted.Votes, votes) {
+		t.Errorf("votes: %v", voted.Votes)
+	}
+	if _, err := s.AddReview(ctx, &shopdb.Review{OrderItemId: item.Id, UserId: s.ann.Id, Score: 1000}); !errors.Is(err, service.ErrScore) {
+		t.Errorf("score of 1000: %v", err)
+	}
+	s.paid(t, s.bobHome, &line{SkuId: s.blue.Id, Quantity: 1})
+	bobs := must[int64](t)(s.db.OrderItem.Query().Where(orderitem.SkuIdEQ(s.blue.Id)).OnlyID(ctx))
+	must[*shopdb.Review](t)(s.AddReview(ctx, &shopdb.Review{OrderItemId: bobs, UserId: s.bob.Id, Score: 5}))
 	if _, err := s.AddReview(ctx, saved); !protent.IsConstraintError(err) {
 		t.Errorf("reviewed twice: %v", err)
 	}
+	if _, err := s.AddReview(ctx, &shopdb.Review{OrderItemId: bobs, UserId: s.ann.Id, Score: 1}); !errors.Is(err, service.ErrNotBought) {
+		t.Errorf("item of another user: %v", err)
+	}
+	if p := must[*shopdb.Product](t)(s.db.Product.Get(ctx, s.shirt.Id)); p.GetRating() != 4.5 || p.ReviewCount != 2 {
+		t.Errorf("rating %v of %d", p.GetRating(), p.ReviewCount)
+	}
+}
+
+// TestConcurrentReviews: each review must count, whatever the others do.
+func TestConcurrentReviews(t *testing.T) {
+	s := newShop(t)
+	for range 5 {
+		s.paid(t, s.annHome, &line{SkuId: s.cup.Id, Quantity: 1})
+	}
+	items := must[[]int64](t)(s.db.OrderItem.Query().IDs(t.Context()))
+	var wg sync.WaitGroup
+	for i, id := range items {
+		wg.Go(func() {
+			if _, err := s.AddReview(t.Context(), &shopdb.Review{OrderItemId: id, UserId: s.ann.Id, Score: int32(i + 1)}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if p := must[*shopdb.Product](t)(s.db.Product.Get(t.Context(), s.mug.Id)); p.ReviewCount != 5 || p.GetRating() != 3 {
+		t.Errorf("rating %v of %d, want 3 of 5", p.GetRating(), p.ReviewCount)
+	}
+}
+
+// TestConcurrentEdits: the SKUs of one product are edited at the same time, while the
+// prices of its category go up.
+func TestConcurrentEdits(t *testing.T) {
+	s := newShop(t)
+	ctx := t.Context()
+	form := &shopdb.Product{Title: "Socks", Slug: "socks", CategoryId: s.clothes.Id}
+	for i := range 12 {
+		form.Skus = append(form.Skus, &shopdb.Sku{Code: fmt.Sprint("socks-", i), Price: 1000})
+	}
+	p := must[*shopdb.Product](t)(s.SaveProduct(ctx, form))
+	var wg sync.WaitGroup
+	for i, v := range p.Skus {
+		wg.Go(func() {
+			for n := range 5 {
+				v.Price = int64(100 + 10*i + n)
+				saved, err := s.EditSku(ctx, v)
+				if errors.Is(err, service.ErrChangedElsewhere) {
+					saved, err = s.db.Sku.Get(ctx, v.Id) // the prices went up
+				}
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				v = saved
+			}
+		})
+	}
+	wg.Go(func() {
+		for range 5 {
+			if _, err := s.RaisePrices(ctx, s.clothes.Id, 1); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	wg.Wait()
+	lowest := must[*shopdb.Sku](t)(s.db.Sku.Query().Where(sku.ProductIdEQ(p.Id)).Order(sku.ByPrice()).First(ctx))
+	if got := must[*shopdb.Product](t)(s.db.Product.Get(ctx, p.Id)); got.MinPrice != lowest.Price {
+		t.Errorf("min_price %d, and the lowest price is %d", got.MinPrice, lowest.Price)
+	}
+}
+
+// TestConcurrentImports: goods arrive while the product is saved, with its SKUs in
+// another order.
+func TestConcurrentImports(t *testing.T) {
+	s := newShop(t)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			for range 10 {
+				if _, err := s.SaveProduct(t.Context(), proto.CloneOf(s.shirt)); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+		wg.Go(func() {
+			for range 10 {
+				if err := s.ImportStock(t.Context(), map[string]int32{"shirt-red": 1, "shirt-blue": 1}); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if n := s.stock(t, s.red); n != 30 {
+		t.Errorf("stock %d", n)
+	}
+}
+
+// TestConcurrentProducts: products with the same new tags are saved at the same
+// time.
+func TestConcurrentProducts(t *testing.T) {
+	s := newShop(t)
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			tags := []*shopdb.Tag{{Name: "new"}, {Name: "sale"}, {Name: "red"}}
+			if i%2 == 0 {
+				slices.Reverse(tags)
+			}
+			slug := fmt.Sprint("p", i)
+			p, err := s.SaveProduct(t.Context(), &shopdb.Product{Title: slug, Slug: slug, Tags: tags, Skus: []*shopdb.Sku{{Code: slug, Price: 1}}})
+			if err != nil {
+				t.Error(err)
+			} else if len(p.Tags) != 3 || p.Tags[0].GetName() != tags[0].Name {
+				t.Errorf("tags: %v", p.Tags)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // TestConcurrentOrders: twenty customers want the ten mugs.
@@ -457,7 +680,7 @@ func TestReports(t *testing.T) {
 	first := s.paid(t, s.annHome, &line{SkuId: s.red.Id, Quantity: 1}, &line{SkuId: s.blue.Id, Quantity: 1}, &line{SkuId: s.cup.Id, Quantity: 2}) // 11500
 	second := s.paid(t, s.annHome, &line{SkuId: s.cup.Id, Quantity: 1}, &line{SkuId: s.red.Id, Quantity: 1})                                      // 6000
 	third := s.paid(t, s.bobHome, &line{SkuId: s.cup.Id, Quantity: 1})                                                                            // 1000
-	s.order(t, s.bobHome, &line{SkuId: s.gift.Id, Quantity: 1})                                                                                   // not paid
+	s.order(t, s.bobHome, &line{SkuId: s.gift.Id, Quantity: 9})                                                                                   // not paid
 
 	equal(t, must[[]*shopv1.CategorySales](t)(s.SalesByCategory(ctx, start, time.Now().Add(time.Minute))), []*shopv1.CategorySales{
 		{CategoryId: s.shirts.Id, CategoryName: "Shirts", Orders: 2, Quantity: 3, Amount: 14500},

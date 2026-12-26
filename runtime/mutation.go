@@ -9,7 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/go-sphere/protent"
-	"github.com/go-sphere/protent/internal/setopt"
+	"github.com/go-sphere/protent/internal/option"
 )
 
 // Mutation holds the changes a builder collects: a message and the set of
@@ -71,7 +71,7 @@ func (mu *Mutation[M]) fail(err error) {
 // redacted message is often sent back. Any other zero field counts as unset
 // when creating, so that its default applies, and is written when updating.
 func (mu *Mutation[M]) SetMessage(msg *M, opts ...protent.SetOption) {
-	var o setopt.Options
+	var o option.Set
 	for _, opt := range opts {
 		opt(&o)
 	}

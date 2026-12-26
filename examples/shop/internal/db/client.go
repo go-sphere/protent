@@ -13,6 +13,8 @@ import (
 	schema "github.com/go-sphere/protent/ent/dialect/sql/schema"
 	migrate "github.com/go-sphere/protent/examples/shop/internal/db/migrate"
 	id "github.com/go-sphere/protent/examples/shop/internal/id"
+	runtime "github.com/go-sphere/protent/runtime"
+	io "io"
 )
 
 var defaultNextId func() int64 = id.Next
@@ -21,9 +23,12 @@ var defaultOrderNo func() string = id.OrderNo
 
 var defaultSessionId func() string = id.Session
 
+type clientConn = runtime.Conn
+
 // Client reads and writes the tables. It is safe for concurrent use; the
 // builders it returns are not.
 type Client struct {
+	*clientConn
 	drv dialect.Driver
 
 	User       *UserClient
@@ -49,67 +54,63 @@ type Client struct {
 // NewClient returns a client that runs on drv.
 func NewClient(drv dialect.Driver) *Client {
 	return &Client{
+		clientConn: runtime.NewConn(drv),
 		drv:        drv,
-		User:       newUserClient(drv),
-		Session:    newSessionClient(drv),
-		Address:    newAddressClient(drv),
-		Category:   newCategoryClient(drv),
-		Tag:        newTagClient(drv),
-		Product:    newProductClient(drv),
-		ProductTag: newProductTagClient(drv),
-		Sku:        newSkuClient(drv),
-		Review:     newReviewClient(drv),
-		Order:      newOrderClient(drv),
-		OrderItem:  newOrderItemClient(drv),
-		Payment:    newPaymentClient(drv),
-		Coupon:     newCouponClient(drv),
-		UserCoupon: newUserCouponClient(drv),
-		StockLog:   newStockLogClient(drv),
-		Setting:    newSettingClient(drv),
-		DailySales: newDailySalesClient(drv),
-		AuditLog:   newAuditLogClient(drv),
+		User:       userClientOf(drv),
+		Session:    sessionClientOf(drv),
+		Address:    addressClientOf(drv),
+		Category:   categoryClientOf(drv),
+		Tag:        tagClientOf(drv),
+		Product:    productClientOf(drv),
+		ProductTag: productTagClientOf(drv),
+		Sku:        skuClientOf(drv),
+		Review:     reviewClientOf(drv),
+		Order:      orderClientOf(drv),
+		OrderItem:  orderItemClientOf(drv),
+		Payment:    paymentClientOf(drv),
+		Coupon:     couponClientOf(drv),
+		UserCoupon: userCouponClientOf(drv),
+		StockLog:   stockLogClientOf(drv),
+		Setting:    settingClientOf(drv),
+		DailySales: dailySalesClientOf(drv),
+		AuditLog:   auditLogClientOf(drv),
 	}
 }
-
-// Close closes the driver. On the client of a transaction it does nothing.
-func (c *Client) Close() error { return c.drv.Close() }
 
 // Debug returns a client that prints every statement with its arguments, and
 // with them passwords and tokens.
 func (c *Client) Debug() *Client { return NewClient(dialect.Debug(c.drv)) }
 
-// Migrate brings the database to the schema of the messages. See protent.Migrate.
+// Migrate brings the database to the schema of the messages. See runtime.Migrate.
 func (c *Client) Migrate(ctx context.Context, opts ...schema.MigrateOption) error {
-	return protent.Migrate(ctx, c.drv, migrate.Tables, opts...)
+	return runtime.Migrate(ctx, c.drv, migrate.Tables, opts...)
+}
+
+// WriteMigration writes the statements that Migrate would run now, and changes
+// nothing.
+func (c *Client) WriteMigration(ctx context.Context, w io.Writer, opts ...schema.MigrateOption) error {
+	return runtime.WriteMigration(ctx, c.drv, w, migrate.Tables, opts...)
 }
 
 // WithTx runs fn in a transaction. It commits if fn returns nil and rolls back
 // if fn returns an error or panics. Only tx takes part in the transaction. The
 // options are protent.Isolation, ReadOnly and Retry.
 func (c *Client) WithTx(ctx context.Context, fn func(ctx context.Context, tx *Client) error, opts ...protent.TxOption) error {
-	return protent.WithTx(ctx, c.drv, func(ctx context.Context, drv dialect.Driver) error {
+	return runtime.WithTx(ctx, c.drv, func(ctx context.Context, drv dialect.Driver) error {
 		return fn(ctx, NewClient(drv))
 	}, opts...)
 }
-
-// OnCommit runs fn after the transaction of the client is committed, and never
-// if it fails. Without a transaction, fn runs at once.
-func (c *Client) OnCommit(fn func()) { protent.OnCommit(c.drv, fn) }
-
-// OnRollback runs fn after the transaction of the client is rolled back or its
-// commit fails. Without a transaction, fn never runs.
-func (c *Client) OnRollback(fn func()) { protent.OnRollback(c.drv, fn) }
 
 // Tx is a client that runs in a transaction. The caller ends it with Commit or
 // Rollback.
 type Tx struct {
 	*Client
-	tx *protent.Tx
+	tx *runtime.Tx
 }
 
 // BeginTx starts a transaction. Nil options mean the defaults of the database.
 func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
-	tx, err := protent.BeginTx(ctx, c.drv, opts)
+	tx, err := runtime.BeginTx(ctx, c.drv, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -121,13 +122,3 @@ func (t *Tx) Commit() error { return t.tx.Commit() }
 
 // Rollback ends the transaction and drops its changes.
 func (t *Tx) Rollback() error { return t.tx.Rollback() }
-
-// ExecContext runs a hand-written statement.
-func (c *Client) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return protent.ExecContext(ctx, c.drv, query, args...)
-}
-
-// QueryContext runs a hand-written query. The caller closes the rows.
-func (c *Client) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return protent.QueryContext(ctx, c.drv, query, args...)
-}

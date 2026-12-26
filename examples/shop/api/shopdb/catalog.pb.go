@@ -224,7 +224,7 @@ type Product struct {
 	Rating      *float64 `protobuf:"fixed64,11,opt,name=rating,proto3,oneof" json:"rating,omitempty"`
 	ReviewCount uint32   `protobuf:"varint,12,opt,name=review_count,json=reviewCount,proto3" json:"review_count,omitempty"`
 	Views       uint64   `protobuf:"varint,13,opt,name=views,proto3" json:"views,omitempty"`
-	// min_price is the lowest price of the SKUs, for sorting.
+	// min_price is the lowest price of the enabled SKUs, for sorting.
 	MinPrice int64 `protobuf:"varint,14,opt,name=min_price,json=minPrice,proto3" json:"min_price,omitempty"`
 	// deleted_at marks a deleted product, which orders still refer to.
 	DeletedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
@@ -543,7 +543,7 @@ type Sku struct {
 	Stock int64 `protobuf:"varint,7,opt,name=stock,proto3" json:"stock,omitempty"`
 	// weight is in kilograms.
 	Weight float64 `protobuf:"fixed64,8,opt,name=weight,proto3" json:"weight,omitempty"`
-	// spec_hash finds the variant with given specs. It is signed, because SQLite
+	// spec_hash finds the variant with given specs, and is 0 without any. It is signed, because SQLite
 	// has no integers from 2^63 on.
 	SpecHash int64 `protobuf:"fixed64,9,opt,name=spec_hash,json=specHash,proto3" json:"spec_hash,omitempty"`
 	// version counts the changes, for optimistic locks.
@@ -843,11 +843,11 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\n" +
 	"product_id\n" +
 	"\x06tag_id\x10\x01\x12\b\n" +
-	"\x06tag_id\"\xc5\x04\n" +
+	"\x06tag_id\"\xd0\x04\n" +
 	"\x03Sku\x12\x1f\n" +
-	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x125\n" +
+	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x127\n" +
 	"\n" +
-	"product_id\x18\x02 \x01(\x03B\x16\x92\xa3\xa6\x89\x04\x10j\x0eshopdb.ProductR\tproductId\x12*\n" +
+	"product_id\x18\x02 \x01(\x03B\x18\x92\xa3\xa6\x89\x04\x12 \x01j\x0eshopdb.ProductR\tproductId\x12*\n" +
 	"\x04code\x18\x03 \x01(\tB\x16\x92\xa3\xa6\x89\x04\x10\n" +
 	"\bsku_code\x18\x010\x018@R\x04code\x12,\n" +
 	"\x05specs\x18\x04 \x03(\v2\x16.shopdb.Sku.SpecsEntryR\x05specs\x12\x1e\n" +
@@ -867,9 +867,10 @@ const file_shopdb_catalog_proto_rawDesc = "" +
 	"\n" +
 	"SpecsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x1b¢\xa6\x89\x04\x15\x12\x13\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:$¢\xa6\x89\x04\x1e\x12\x1c\n" +
 	"\n" +
 	"product_id\n" +
+	"\aenabled\n" +
 	"\x05price\"\x83\x04\n" +
 	"\x06Review\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12@\n" +

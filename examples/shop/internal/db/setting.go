@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	setting "github.com/go-sphere/protent/examples/shop/internal/db/setting"
@@ -52,14 +53,15 @@ type SettingClient struct {
 	drv dialect.Driver
 }
 
-func newSettingClient(drv dialect.Driver) *SettingClient {
+func settingClientOf(drv dialect.Driver) *SettingClient {
 	return &SettingClient{settingClient: runtime.NewTableClient[shopdb.Setting, predicate.Setting](drv, settingTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *SettingClient) Create() *SettingCreate {
-	b := &SettingCreate{settingCreate: runtime.NewCreate(c.drv, settingTable)}
-	b.settingSetters = settingSetters[*SettingCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, settingTable)
+	b := &SettingCreate{settingCreate: create}
+	b.settingSetters = settingSetters[*SettingCreate]{mu, b}
 	return b
 }
 
@@ -74,17 +76,19 @@ func (c *SettingClient) CreateBulk(builders ...*SettingCreate) *SettingCreateBul
 
 // Update starts an UPDATE of every row that matches.
 func (c *SettingClient) Update() *SettingUpdate {
-	b := &SettingUpdate{settingUpdate: runtime.NewUpdate[shopdb.Setting, predicate.Setting](c.drv, settingTable)}
-	b.settingSetters = settingSetters[*SettingUpdate]{b.Mutation(), b}
-	b.settingAdders = settingAdders[*SettingUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Setting, predicate.Setting](c.drv, settingTable)
+	b := &SettingUpdate{settingUpdate: update}
+	b.settingSetters = settingSetters[*SettingUpdate]{mu, b}
+	b.settingAdders = settingAdders[*SettingUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *SettingClient) UpdateOneID(id string) *SettingUpdateOne {
-	b := &SettingUpdateOne{settingUpdateOne: runtime.NewUpdateOne[shopdb.Setting, predicate.Setting](c.drv, settingTable, id)}
-	b.settingSetters = settingSetters[*SettingUpdateOne]{b.Mutation(), b}
-	b.settingAdders = settingAdders[*SettingUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Setting, predicate.Setting](c.drv, settingTable, id)
+	b := &SettingUpdateOne{settingUpdateOne: update}
+	b.settingSetters = settingSetters[*SettingUpdateOne]{mu, b}
+	b.settingAdders = settingAdders[*SettingUpdateOne]{mu, b}
 	return b
 }
 
@@ -96,7 +100,7 @@ type SettingCreate struct {
 
 // SetId sets id.
 func (b *SettingCreate) SetId(v string) *SettingCreate {
-	b.Mutation().Set(setting.FieldId, func(m *shopdb.Setting) { m.Id = v })
+	b.mu.Set(setting.FieldId, func(m *shopdb.Setting) { m.Id = v })
 	return b
 }
 
@@ -104,7 +108,7 @@ func (b *SettingCreate) SetId(v string) *SettingCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SettingCreate) OnConflictColumns(columns ...string) *SettingUpsert {
-	return newSettingUpsert(runtime.NewUpsert(b.settingCreate, columns...))
+	return settingUpsertOf(runtime.NewUpsert(b.settingCreate, columns...))
 }
 
 // SettingCreateBulk builds one INSERT of several rows.
@@ -114,13 +118,13 @@ type SettingCreateBulk struct {
 
 // OnConflictColumns is SettingCreate.OnConflictColumns for every row.
 func (b *SettingCreateBulk) OnConflictColumns(columns ...string) *SettingUpsert {
-	return newSettingUpsert(runtime.NewBulkUpsert(b.settingCreateBulk, columns...))
+	return settingUpsertOf(runtime.NewBulkUpsert(b.settingCreateBulk, columns...))
 }
 
-func newSettingUpsert(upsert *settingUpsert) *SettingUpsert {
+func settingUpsertOf(upsert *settingUpsert, mu *runtime.Mutation[shopdb.Setting]) *SettingUpsert {
 	u := &SettingUpsert{settingUpsert: upsert}
-	u.settingSetters = settingSetters[*SettingUpsert]{u.Mutation(), u}
-	u.settingAdders = settingAdders[*SettingUpsert]{u.Mutation(), u}
+	u.settingSetters = settingSetters[*SettingUpsert]{mu, u}
+	u.settingAdders = settingAdders[*SettingUpsert]{mu, u}
 	return u
 }
 
@@ -131,16 +135,17 @@ type SettingUpsert struct {
 	settingAdders[*SettingUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *SettingUpsert) UpdateNewValues() *SettingUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.settingUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *SettingUpsert) Ignore() *SettingUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.settingUpsert)
 	return u
 }
 
@@ -153,7 +158,15 @@ type SettingUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *SettingUpdate) Where(ps ...predicate.Setting) *SettingUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.settingUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *SettingUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *SettingUpdate {
+	runtime.Modify(b.settingUpdate, modifiers...)
 	return b
 }
 
@@ -166,7 +179,16 @@ type SettingUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *SettingUpdateOne) Where(ps ...predicate.Setting) *SettingUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.settingUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *SettingUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *SettingUpdateOne {
+	runtime.Modify(b.settingUpdateOne, modifiers...)
 	return b
 }
 

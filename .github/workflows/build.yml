@@ -40,6 +40,12 @@ jobs:
         run: make tidy-check
       - name: Check the copy of ent
         run: make check-ent
+      # git status also shows new files, which git diff leaves out.
+      - name: Check generated code
+        run: |
+          make generate
+          git status --porcelain
+          test -z "$(git status --porcelain)"
       # Library module: compile the generated Go, lint, then run its tests.
       - name: Build
         run: make build

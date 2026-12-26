@@ -6,7 +6,6 @@
 package dailysales
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -32,12 +31,12 @@ func And(ps ...predicate.DailySales) predicate.DailySales {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.DailySales) predicate.DailySales {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.DailySales) predicate.DailySales {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.DailySales {
@@ -114,11 +113,11 @@ func DayHasSuffix(v string) predicate.DailySales {
 }
 
 func DayEqualFold(v string) predicate.DailySales {
-	return sql.FieldEqualFold(FieldDay, v)
+	return runtime.EqualFold(FieldDay, v)
 }
 
 func DayContainsFold(v string) predicate.DailySales {
-	return sql.FieldContainsFold(FieldDay, v)
+	return runtime.ContainsFold(FieldDay, v)
 }
 
 func DayIn(vs ...string) predicate.DailySales {

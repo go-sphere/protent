@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	stocklog "github.com/go-sphere/protent/examples/shop/internal/db/stocklog"
@@ -68,14 +69,15 @@ type StockLogClient struct {
 	drv dialect.Driver
 }
 
-func newStockLogClient(drv dialect.Driver) *StockLogClient {
+func stockLogClientOf(drv dialect.Driver) *StockLogClient {
 	return &StockLogClient{stockLogClient: runtime.NewTableClient[shopdb.StockLog, predicate.StockLog](drv, stockLogTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *StockLogClient) Create() *StockLogCreate {
-	b := &StockLogCreate{stockLogCreate: runtime.NewCreate(c.drv, stockLogTable)}
-	b.stockLogSetters = stockLogSetters[*StockLogCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, stockLogTable)
+	b := &StockLogCreate{stockLogCreate: create}
+	b.stockLogSetters = stockLogSetters[*StockLogCreate]{mu, b}
 	return b
 }
 
@@ -90,15 +92,17 @@ func (c *StockLogClient) CreateBulk(builders ...*StockLogCreate) *StockLogCreate
 
 // Update starts an UPDATE of every row that matches.
 func (c *StockLogClient) Update() *StockLogUpdate {
-	b := &StockLogUpdate{stockLogUpdate: runtime.NewUpdate[shopdb.StockLog, predicate.StockLog](c.drv, stockLogTable)}
-	b.stockLogSetters = stockLogSetters[*StockLogUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.StockLog, predicate.StockLog](c.drv, stockLogTable)
+	b := &StockLogUpdate{stockLogUpdate: update}
+	b.stockLogSetters = stockLogSetters[*StockLogUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *StockLogClient) UpdateOneID(id int64) *StockLogUpdateOne {
-	b := &StockLogUpdateOne{stockLogUpdateOne: runtime.NewUpdateOne[shopdb.StockLog, predicate.StockLog](c.drv, stockLogTable, id)}
-	b.stockLogSetters = stockLogSetters[*StockLogUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.StockLog, predicate.StockLog](c.drv, stockLogTable, id)
+	b := &StockLogUpdateOne{stockLogUpdateOne: update}
+	b.stockLogSetters = stockLogSetters[*StockLogUpdateOne]{mu, b}
 	return b
 }
 
@@ -110,31 +114,31 @@ type StockLogCreate struct {
 
 // SetId sets id.
 func (b *StockLogCreate) SetId(v int64) *StockLogCreate {
-	b.Mutation().Set(stocklog.FieldId, func(m *shopdb.StockLog) { m.Id = v })
+	b.mu.Set(stocklog.FieldId, func(m *shopdb.StockLog) { m.Id = v })
 	return b
 }
 
 // SetSkuId sets sku_id.
 func (b *StockLogCreate) SetSkuId(v int64) *StockLogCreate {
-	b.Mutation().Set(stocklog.FieldSkuId, func(m *shopdb.StockLog) { m.SkuId = v })
+	b.mu.Set(stocklog.FieldSkuId, func(m *shopdb.StockLog) { m.SkuId = v })
 	return b
 }
 
 // SetDelta sets delta.
 func (b *StockLogCreate) SetDelta(v int32) *StockLogCreate {
-	b.Mutation().Set(stocklog.FieldDelta, func(m *shopdb.StockLog) { m.Delta = v })
+	b.mu.Set(stocklog.FieldDelta, func(m *shopdb.StockLog) { m.Delta = v })
 	return b
 }
 
 // SetReason sets reason.
 func (b *StockLogCreate) SetReason(v shopdb.StockReason) *StockLogCreate {
-	b.Mutation().Set(stocklog.FieldReason, func(m *shopdb.StockLog) { m.Reason = v })
+	b.mu.Set(stocklog.FieldReason, func(m *shopdb.StockLog) { m.Reason = v })
 	return b
 }
 
 // SetOrderId sets order_id.
 func (b *StockLogCreate) SetOrderId(v int64) *StockLogCreate {
-	b.Mutation().Set(stocklog.FieldOrderId, func(m *shopdb.StockLog) { m.OrderId = new(v) })
+	b.mu.Set(stocklog.FieldOrderId, func(m *shopdb.StockLog) { m.OrderId = new(v) })
 	return b
 }
 
@@ -142,7 +146,7 @@ func (b *StockLogCreate) SetOrderId(v int64) *StockLogCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *StockLogCreate) OnConflictColumns(columns ...string) *StockLogUpsert {
-	return newStockLogUpsert(runtime.NewUpsert(b.stockLogCreate, columns...))
+	return stockLogUpsertOf(runtime.NewUpsert(b.stockLogCreate, columns...))
 }
 
 // StockLogCreateBulk builds one INSERT of several rows.
@@ -152,12 +156,12 @@ type StockLogCreateBulk struct {
 
 // OnConflictColumns is StockLogCreate.OnConflictColumns for every row.
 func (b *StockLogCreateBulk) OnConflictColumns(columns ...string) *StockLogUpsert {
-	return newStockLogUpsert(runtime.NewBulkUpsert(b.stockLogCreateBulk, columns...))
+	return stockLogUpsertOf(runtime.NewBulkUpsert(b.stockLogCreateBulk, columns...))
 }
 
-func newStockLogUpsert(upsert *stockLogUpsert) *StockLogUpsert {
+func stockLogUpsertOf(upsert *stockLogUpsert, mu *runtime.Mutation[shopdb.StockLog]) *StockLogUpsert {
 	u := &StockLogUpsert{stockLogUpsert: upsert}
-	u.stockLogSetters = stockLogSetters[*StockLogUpsert]{u.Mutation(), u}
+	u.stockLogSetters = stockLogSetters[*StockLogUpsert]{mu, u}
 	return u
 }
 
@@ -167,16 +171,17 @@ type StockLogUpsert struct {
 	stockLogSetters[*StockLogUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *StockLogUpsert) UpdateNewValues() *StockLogUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.stockLogUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *StockLogUpsert) Ignore() *StockLogUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.stockLogUpsert)
 	return u
 }
 
@@ -188,7 +193,15 @@ type StockLogUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *StockLogUpdate) Where(ps ...predicate.StockLog) *StockLogUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.stockLogUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *StockLogUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *StockLogUpdate {
+	runtime.Modify(b.stockLogUpdate, modifiers...)
 	return b
 }
 
@@ -200,7 +213,16 @@ type StockLogUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *StockLogUpdateOne) Where(ps ...predicate.StockLog) *StockLogUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.stockLogUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *StockLogUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *StockLogUpdateOne {
+	runtime.Modify(b.stockLogUpdateOne, modifiers...)
 	return b
 }
 

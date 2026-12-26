@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/internal/sqltime"
 )
 
 // Codec moves one field of the message M to and from a column. The
@@ -44,22 +45,42 @@ func assign[M, F any](field func(*M) *F) func(dst, src *M) {
 func Scalar[M any, T scalar](field func(*M) *T) Codec[M] {
 	var zero T
 	c := Codec[M]{
-		zero:  func(m *M) bool { return *field(m) == zero },
-		value: func(m *M) (any, error) { return *field(m), nil },
-		scan: func(m *M, src any) error {
-			var n stdsql.Null[T]
-			if err := n.Scan(src); err != nil {
-				return err
-			}
-			*field(m) = n.V
-			return nil
-		},
+		zero:   func(m *M) bool { return *field(m) == zero },
+		value:  func(m *M) (any, error) { return *field(m), nil },
+		scan:   func(m *M, src any) error { return scanScalar(field(m), src) },
 		assign: assign(field),
 	}
 	if _, ok := any(zero).(string); ok {
 		c.length = func(m *M) int { return utf8.RuneCountInString(any(*field(m)).(string)) }
 	}
 	return c
+}
+
+// scanScalar sets dst from a driver value. The common types need no conversion,
+// and going around stdsql.Null saves an allocation for each value.
+func scanScalar[T scalar](dst *T, src any) error {
+	switch dst := any(dst).(type) {
+	case *int64:
+		if v, ok := src.(int64); ok {
+			*dst = v
+			return nil
+		}
+	case *string:
+		switch v := src.(type) {
+		case string:
+			*dst = v
+			return nil
+		case []byte:
+			*dst = string(v)
+			return nil
+		}
+	}
+	var n stdsql.Null[T]
+	if err := n.Scan(src); err != nil {
+		return err
+	}
+	*dst = n.V
+	return nil
 }
 
 // Optional stores a proto3 optional scalar. An unset field is NULL.
@@ -73,14 +94,15 @@ func Optional[M any, T scalar](field func(*M) **T) Codec[M] {
 			return nil, nil
 		},
 		scan: func(m *M, src any) error {
-			var n stdsql.Null[T]
-			if err := n.Scan(src); err != nil {
+			*field(m) = nil
+			if src == nil {
+				return nil
+			}
+			v := new(T)
+			if err := scanScalar(v, src); err != nil {
 				return err
 			}
-			*field(m) = nil
-			if n.Valid {
-				*field(m) = &n.V
-			}
+			*field(m) = v
 			return nil
 		},
 		assign: assign(field),
@@ -224,14 +246,15 @@ func Timestamp[M any](field func(*M) **timestamppb.Timestamp) Codec[M] {
 			return t, nil
 		},
 		scan: func(m *M, src any) error {
-			var n stdsql.NullTime
-			if err := n.Scan(src); err != nil {
+			*field(m) = nil
+			if src == nil {
+				return nil
+			}
+			t, err := sqltime.Parse(src)
+			if err != nil {
 				return err
 			}
-			*field(m) = nil
-			if n.Valid {
-				*field(m) = timestamppb.New(n.Time)
-			}
+			*field(m) = timestamppb.New(t)
 			return nil
 		},
 		assign: assign(field),
@@ -240,6 +263,9 @@ func Timestamp[M any](field func(*M) **timestamppb.Timestamp) Codec[M] {
 
 // Message stores a message as JSON with proto field names. An unset field is
 // NULL. Fields the message no longer has are ignored when reading.
+//
+// The JSON is that of protojson: 64-bit integers are strings, enums are names, and
+// zero fields are left out. A condition on a value in it has to allow for that.
 func Message[M, T any, PT interface {
 	*T
 	proto.Message
@@ -275,26 +301,56 @@ func Message[M, T any, PT interface {
 
 // List stores a repeated scalar or numeric enum as a JSON array.
 func List[M, E any](field func(*M) *[]E) Codec[M] {
-	return ListFunc(field,
-		func(e E) (E, error) { return e, nil },
-		func(e E) (E, error) { return e, nil })
+	return Codec[M]{
+		zero: func(m *M) bool { return len(*field(m)) == 0 },
+		value: func(m *M) (any, error) {
+			if len(*field(m)) == 0 {
+				return "[]", nil // a nil slice would be JSON null
+			}
+			return marshalJSON(*field(m))
+		},
+		scan: func(m *M, src any) error {
+			v, err := unmarshalJSON[[]E](src)
+			if len(v) == 0 {
+				v = nil
+			}
+			*field(m) = v
+			return err
+		},
+		assign: assign(field),
+	}
 }
 
 // Map stores a map with scalar or numeric enum values as a JSON object.
 func Map[M any, K comparable, V any](field func(*M) *map[K]V) Codec[M] {
-	return MapFunc(field,
-		func(v V) (V, error) { return v, nil },
-		func(v V) (V, error) { return v, nil })
+	return Codec[M]{
+		zero: func(m *M) bool { return len(*field(m)) == 0 },
+		value: func(m *M) (any, error) {
+			if len(*field(m)) == 0 {
+				return "{}", nil // a nil map would be JSON null
+			}
+			return marshalJSON(*field(m))
+		},
+		scan: func(m *M, src any) error {
+			v, err := unmarshalJSON[map[K]V](src)
+			if len(v) == 0 {
+				v = nil
+			}
+			*field(m) = v
+			return err
+		},
+		assign: assign(field),
+	}
 }
 
 // EnumStringList stores a repeated enum as a JSON array of strings.
 func EnumStringList[M any, E ~int32](enum *Enum[E], field func(*M) *[]E) Codec[M] {
-	return ListFunc(field, enum.encode, enum.Parse)
+	return listFunc(field, enum.encode, enum.Parse)
 }
 
 // EnumStringMap stores a map with enum values as a JSON object of strings.
 func EnumStringMap[M any, K comparable, E ~int32](enum *Enum[E], field func(*M) *map[K]E) Codec[M] {
-	return MapFunc(field, enum.encode, enum.Parse)
+	return mapFunc(field, enum.encode, enum.Parse)
 }
 
 // MessageList stores a repeated message as a JSON array.
@@ -302,7 +358,7 @@ func MessageList[M, T any, PT interface {
 	*T
 	proto.Message
 }](field func(*M) *[]PT) Codec[M] {
-	return ListFunc(field, encodeMessage[PT], decodeMessage[T, PT])
+	return listFunc(field, encodeMessage[PT], decodeMessage[T, PT])
 }
 
 // MessageMap stores a map with message values as a JSON object.
@@ -310,11 +366,11 @@ func MessageMap[M any, K comparable, T any, PT interface {
 	*T
 	proto.Message
 }](field func(*M) *map[K]PT) Codec[M] {
-	return MapFunc(field, encodeMessage[PT], decodeMessage[T, PT])
+	return mapFunc(field, encodeMessage[PT], decodeMessage[T, PT])
 }
 
-// ListFunc stores a repeated field as a JSON array whose elements are J.
-func ListFunc[M, E, J any](field func(*M) *[]E, encode func(E) (J, error), decode func(J) (E, error)) Codec[M] {
+// listFunc stores a repeated field as a JSON array whose elements are J.
+func listFunc[M, E, J any](field func(*M) *[]E, encode func(E) (J, error), decode func(J) (E, error)) Codec[M] {
 	return Codec[M]{
 		zero: func(m *M) bool { return len(*field(m)) == 0 },
 		value: func(m *M) (any, error) {
@@ -351,8 +407,8 @@ func ListFunc[M, E, J any](field func(*M) *[]E, encode func(E) (J, error), decod
 	}
 }
 
-// MapFunc stores a map field as a JSON object whose values are J.
-func MapFunc[M any, K comparable, V, J any](field func(*M) *map[K]V, encode func(V) (J, error), decode func(J) (V, error)) Codec[M] {
+// mapFunc stores a map field as a JSON object whose values are J.
+func mapFunc[M any, K comparable, V, J any](field func(*M) *map[K]V, encode func(V) (J, error), decode func(J) (V, error)) Codec[M] {
 	return Codec[M]{
 		zero: func(m *M) bool { return len(*field(m)) == 0 },
 		value: func(m *M) (any, error) {
@@ -426,6 +482,12 @@ func unmarshalJSON[T any](src any) (v T, err error) {
 // jsonBytes returns nil for a column without a value. A row older than the
 // column holds JSON null on MySQL and may hold an empty string elsewhere.
 func jsonBytes(src any) ([]byte, error) {
+	switch src.(type) {
+	case int64, float64:
+		// SQLite turns a JSON number, such as a google.protobuf.Value, into one of
+		// its own.
+		return json.Marshal(src)
+	}
 	b, err := rawBytes(src)
 	if err != nil {
 		return nil, err

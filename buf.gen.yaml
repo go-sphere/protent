@@ -6,7 +6,7 @@ inputs:
 managed:
   enabled: true
 plugins:
-  - local: protoc-gen-go
+  - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go"]
     out: .
     opt: module=github.com/go-sphere/protent
   - local: ["go", "run", "./cmd/protoc-gen-protent"]

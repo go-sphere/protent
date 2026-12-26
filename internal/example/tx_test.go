@@ -10,12 +10,15 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/internal/example/db"
 	"github.com/go-sphere/protent/internal/example/db/setting"
 	"github.com/go-sphere/protent/internal/example/dbpb"
+	"github.com/go-sphere/protent/runtime"
 )
 
 func TestWithTx(t *testing.T) {
@@ -145,6 +148,112 @@ func TestBeginTx(t *testing.T) {
 	}
 }
 
+func TestInTx(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	saved, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client) (*dbpb.Setting, error) {
+		return tx.Setting.Create().SetId("a").Save(ctx)
+	})
+	if err != nil || saved.GetId() != "a" || must[int](t)(client.Setting.Query().Count(ctx)) != 1 {
+		t.Errorf("saved %v, err = %v", saved, err)
+	}
+	failure := errors.New("failure")
+	saved, err = protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client) (*dbpb.Setting, error) {
+		m, err := tx.Setting.Create().SetId("b").Save(ctx)
+		return m, errors.Join(err, failure)
+	})
+	if saved != nil || !errors.Is(err, failure) || must[int](t)(client.Setting.Query().Count(ctx)) != 1 {
+		t.Errorf("saved %v, err = %v", saved, err)
+	}
+	runs := 0
+	_, err = protent.InTx(ctx, client, func(context.Context, *db.Client) (int, error) {
+		runs++
+		return runs, errors.New("Error 1213 (40001): Deadlock found")
+	}, protent.Retry(1))
+	if err == nil || runs != 2 {
+		t.Errorf("%d runs, err = %v", runs, err)
+	}
+}
+
+// TestInterruptedStatement: SQLite ends the transaction when a write is
+// interrupted, and runs later statements outside of it.
+func TestInterruptedStatement(t *testing.T) {
+	if mysqlServer != "" {
+		t.Skip("a server closes the connection")
+	}
+	client := open(t)
+	err := client.WithTx(t.Context(), func(ctx context.Context, tx *db.Client) error {
+		if err := tx.Setting.Create().SetId("before").Exec(ctx); err != nil {
+			return err
+		}
+		short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+		defer cancel()
+		_, err := tx.ExecContext(short, "INSERT INTO settings (id, value) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT i, '' FROM n")
+		if err == nil {
+			t.Error("the endless statement ended")
+		}
+		if err := tx.Setting.Create().SetId("after").Exec(ctx); err == nil {
+			t.Error("a statement ran after the transaction")
+		}
+		return nil // ignores the errors
+	})
+	if err == nil {
+		t.Error("the commit succeeded")
+	}
+	if ids := must[[]string](t)(client.Setting.Query().IDs(t.Context())); len(ids) != 0 {
+		t.Errorf("rows were kept: %q", ids)
+	}
+}
+
+// TestConnectionsAreReturned: a panic or an error in user code that runs inside a
+// statement must not keep a connection.
+func TestConnectionsAreReturned(t *testing.T) {
+	pool := openEmpty(t)
+	var after error
+	var boom bool
+	client := db.NewClient(protent.WrapDriver(pool, func(ctx context.Context, _ string, _ []any, next func(context.Context) error) error {
+		if boom {
+			panic("boom")
+		}
+		return errors.Join(next(ctx), after)
+	}))
+	ctx := t.Context()
+	if err := client.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Setting.Create().SetId("a").Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after = errors.New("after the statement")
+	if _, err := client.Setting.Get(ctx, "a"); !errors.Is(err, after) {
+		t.Errorf("Get: %v", err)
+	}
+	if rows, err := client.QueryContext(ctx, "SELECT 1"); rows != nil || !errors.Is(err, after) { //nolint:rowserrcheck,sqlclosecheck // it fails
+		t.Errorf("QueryContext: %v, %v", rows, err)
+	}
+	boom = true
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = client.Setting.UpdateOneID("a").SetValue(nil).Save(ctx)
+	}()
+	if n := pool.DB().Stats().InUse; n != 0 {
+		t.Errorf("%d connections are still in use", n)
+	}
+}
+
+// TestDriverWithoutBeginTx: a transaction needs a driver that can start one with
+// options.
+func TestDriverWithoutBeginTx(t *testing.T) {
+	client := db.NewClient(struct{ dialect.Driver }{openEmpty(t)})
+	_, err1 := client.BeginTx(t.Context(), nil)
+	err2 := client.WithTx(t.Context(), func(context.Context, *db.Client) error { return nil })
+	for i, err := range []error{err1, err2} {
+		if err == nil || !strings.Contains(err.Error(), "does not support BeginTx") {
+			t.Errorf("%d: %v", i, err)
+		}
+	}
+}
+
 // TestWrapDriver runs every kind of call through a wrapped and debugged
 // driver, migration included.
 func TestWrapDriver(t *testing.T) {
@@ -226,6 +335,13 @@ func lockByRead(ctx context.Context, tx *db.Client, id string) error {
 	return err
 }
 
+// lockByReport reads the same rows with QueryAs, which does not know the table.
+func lockByReport(ctx context.Context, tx *db.Client, id string) error {
+	s := sql.Select("id").From(sql.Table(setting.Table)).Where(sql.In("id", "before "+id, id)).OrderBy("id").ForUpdate()
+	_, err := protent.QueryAs[dbpb.Setting](ctx, tx, s)
+	return err
+}
+
 // crossLock runs two transactions that lock two rows in opposite order, so that
 // the database ends one of them. The second lock is taken by lock, and fn gets its
 // error. The result has the errors of WithTx.
@@ -263,7 +379,9 @@ func crossLock(t *testing.T, client *db.Client, lock func(ctx context.Context, t
 // TestIgnoredDeadlock: the database has rolled back the transaction, and runs
 // later statements outside of it. They must not be kept.
 func TestIgnoredDeadlock(t *testing.T) {
-	for name, lock := range map[string]func(context.Context, *db.Client, string) error{"update": lockByUpdate, "read": lockByRead} {
+	for name, lock := range map[string]func(context.Context, *db.Client, string) error{
+		"update": lockByUpdate, "read": lockByRead, "report": lockByReport,
+	} {
 		t.Run(name, func(t *testing.T) {
 			client := open(t)
 			errs := crossLock(t, client, lock, func(ctx context.Context, tx *db.Client, err error) error {
@@ -458,12 +576,21 @@ func TestOnCommitAndOnRollback(t *testing.T) {
 	}
 	check("rollback after commit", committed)
 
+	// A function may register another one: the outcome is known by then.
+	if err := withTx(t.Context(), func(tx *db.Client) error {
+		tx.OnCommit(func() { register(tx) })
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+	check("nested", slices.Concat(committed, committed))
+
 	// The transaction is found behind the drivers around it.
 	if err := withTx(t.Context(), func(tx *db.Client) error { register(tx.Debug()); return failure }); err != failure {
 		t.Error(err)
 	}
 	check("debug", slices.Concat(rolledBack, rolledBack))
-	err = protent.WithTx(t.Context(), openEmpty(t), func(_ context.Context, drv dialect.Driver) error {
+	err = runtime.WithTx(t.Context(), openEmpty(t), func(_ context.Context, drv dialect.Driver) error {
 		register(db.NewClient(protent.WrapDriver(drv, nil)))
 		return nil
 	})

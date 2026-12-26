@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	producttag "github.com/go-sphere/protent/examples/shop/internal/db/producttag"
@@ -54,14 +55,15 @@ type ProductTagClient struct {
 	drv dialect.Driver
 }
 
-func newProductTagClient(drv dialect.Driver) *ProductTagClient {
+func productTagClientOf(drv dialect.Driver) *ProductTagClient {
 	return &ProductTagClient{productTagClient: runtime.NewTableClient[shopdb.ProductTag, predicate.ProductTag](drv, productTagTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *ProductTagClient) Create() *ProductTagCreate {
-	b := &ProductTagCreate{productTagCreate: runtime.NewCreate(c.drv, productTagTable)}
-	b.productTagSetters = productTagSetters[*ProductTagCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, productTagTable)
+	b := &ProductTagCreate{productTagCreate: create}
+	b.productTagSetters = productTagSetters[*ProductTagCreate]{mu, b}
 	return b
 }
 
@@ -76,17 +78,19 @@ func (c *ProductTagClient) CreateBulk(builders ...*ProductTagCreate) *ProductTag
 
 // Update starts an UPDATE of every row that matches.
 func (c *ProductTagClient) Update() *ProductTagUpdate {
-	b := &ProductTagUpdate{productTagUpdate: runtime.NewUpdate[shopdb.ProductTag, predicate.ProductTag](c.drv, productTagTable)}
-	b.productTagSetters = productTagSetters[*ProductTagUpdate]{b.Mutation(), b}
-	b.productTagAdders = productTagAdders[*ProductTagUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.ProductTag, predicate.ProductTag](c.drv, productTagTable)
+	b := &ProductTagUpdate{productTagUpdate: update}
+	b.productTagSetters = productTagSetters[*ProductTagUpdate]{mu, b}
+	b.productTagAdders = productTagAdders[*ProductTagUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *ProductTagClient) UpdateOneID(id int64) *ProductTagUpdateOne {
-	b := &ProductTagUpdateOne{productTagUpdateOne: runtime.NewUpdateOne[shopdb.ProductTag, predicate.ProductTag](c.drv, productTagTable, id)}
-	b.productTagSetters = productTagSetters[*ProductTagUpdateOne]{b.Mutation(), b}
-	b.productTagAdders = productTagAdders[*ProductTagUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.ProductTag, predicate.ProductTag](c.drv, productTagTable, id)
+	b := &ProductTagUpdateOne{productTagUpdateOne: update}
+	b.productTagSetters = productTagSetters[*ProductTagUpdateOne]{mu, b}
+	b.productTagAdders = productTagAdders[*ProductTagUpdateOne]{mu, b}
 	return b
 }
 
@@ -98,19 +102,19 @@ type ProductTagCreate struct {
 
 // SetId sets id.
 func (b *ProductTagCreate) SetId(v int64) *ProductTagCreate {
-	b.Mutation().Set(producttag.FieldId, func(m *shopdb.ProductTag) { m.Id = v })
+	b.mu.Set(producttag.FieldId, func(m *shopdb.ProductTag) { m.Id = v })
 	return b
 }
 
 // SetProductId sets product_id.
 func (b *ProductTagCreate) SetProductId(v int64) *ProductTagCreate {
-	b.Mutation().Set(producttag.FieldProductId, func(m *shopdb.ProductTag) { m.ProductId = v })
+	b.mu.Set(producttag.FieldProductId, func(m *shopdb.ProductTag) { m.ProductId = v })
 	return b
 }
 
 // SetTagId sets tag_id.
 func (b *ProductTagCreate) SetTagId(v uint32) *ProductTagCreate {
-	b.Mutation().Set(producttag.FieldTagId, func(m *shopdb.ProductTag) { m.TagId = v })
+	b.mu.Set(producttag.FieldTagId, func(m *shopdb.ProductTag) { m.TagId = v })
 	return b
 }
 
@@ -118,7 +122,7 @@ func (b *ProductTagCreate) SetTagId(v uint32) *ProductTagCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *ProductTagCreate) OnConflictColumns(columns ...string) *ProductTagUpsert {
-	return newProductTagUpsert(runtime.NewUpsert(b.productTagCreate, columns...))
+	return productTagUpsertOf(runtime.NewUpsert(b.productTagCreate, columns...))
 }
 
 // ProductTagCreateBulk builds one INSERT of several rows.
@@ -128,13 +132,13 @@ type ProductTagCreateBulk struct {
 
 // OnConflictColumns is ProductTagCreate.OnConflictColumns for every row.
 func (b *ProductTagCreateBulk) OnConflictColumns(columns ...string) *ProductTagUpsert {
-	return newProductTagUpsert(runtime.NewBulkUpsert(b.productTagCreateBulk, columns...))
+	return productTagUpsertOf(runtime.NewBulkUpsert(b.productTagCreateBulk, columns...))
 }
 
-func newProductTagUpsert(upsert *productTagUpsert) *ProductTagUpsert {
+func productTagUpsertOf(upsert *productTagUpsert, mu *runtime.Mutation[shopdb.ProductTag]) *ProductTagUpsert {
 	u := &ProductTagUpsert{productTagUpsert: upsert}
-	u.productTagSetters = productTagSetters[*ProductTagUpsert]{u.Mutation(), u}
-	u.productTagAdders = productTagAdders[*ProductTagUpsert]{u.Mutation(), u}
+	u.productTagSetters = productTagSetters[*ProductTagUpsert]{mu, u}
+	u.productTagAdders = productTagAdders[*ProductTagUpsert]{mu, u}
 	return u
 }
 
@@ -145,16 +149,17 @@ type ProductTagUpsert struct {
 	productTagAdders[*ProductTagUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *ProductTagUpsert) UpdateNewValues() *ProductTagUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.productTagUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *ProductTagUpsert) Ignore() *ProductTagUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.productTagUpsert)
 	return u
 }
 
@@ -167,7 +172,15 @@ type ProductTagUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *ProductTagUpdate) Where(ps ...predicate.ProductTag) *ProductTagUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.productTagUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *ProductTagUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *ProductTagUpdate {
+	runtime.Modify(b.productTagUpdate, modifiers...)
 	return b
 }
 
@@ -180,7 +193,16 @@ type ProductTagUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *ProductTagUpdateOne) Where(ps ...predicate.ProductTag) *ProductTagUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.productTagUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *ProductTagUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *ProductTagUpdateOne {
+	runtime.Modify(b.productTagUpdateOne, modifiers...)
 	return b
 }
 

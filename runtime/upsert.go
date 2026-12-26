@@ -26,31 +26,31 @@ type Upsert[M any, K Key] struct {
 }
 
 // NewUpsert turns an INSERT into an upsert on the given unique columns.
-func NewUpsert[M any, K Key](create *Create[M, K], columns ...string) *Upsert[M, K] {
+func NewUpsert[M any, K Key](create *Create[M, K], columns ...string) (*Upsert[M, K], *Mutation[M]) {
 	return NewBulkUpsert(NewCreateBulk(create.drv, create.table, []*Create[M, K]{create}), columns...)
 }
 
 // NewBulkUpsert turns an INSERT of several rows into an upsert on the given
 // unique columns.
-func NewBulkUpsert[M any, K Key](bulk *CreateBulk[M, K], columns ...string) *Upsert[M, K] {
-	return &Upsert[M, K]{bulk: bulk, mu: newMutation(&bulk.table.columns, false), conflict: columns}
+func NewBulkUpsert[M any, K Key](bulk *CreateBulk[M, K], columns ...string) (*Upsert[M, K], *Mutation[M]) {
+	mu := newMutation(&bulk.table.columns, false)
+	return &Upsert[M, K]{bulk: bulk, mu: mu, conflict: columns}, mu
 }
 
-// Mutation returns the changes applied to an existing row.
-func (u *Upsert[M, K]) Mutation() *Mutation[M] { return u.mu }
+// UpdateNewValues makes an existing row take the values that were set on the
+// create builder of the row, and the current time in AUTO_TIME_UPDATE columns.
+// Columns that were not set keep their value. So do the primary key, immutable
+// columns and those with AUTO_TIME_CREATE, even if they were set.
+func UpdateNewValues[M any, K Key](u *Upsert[M, K]) { u.newValues = true }
 
-// UseNewValues makes an existing row take the values that were set on the
-// create builder of the row. Columns that were not set, the primary key and
-// immutable columns keep their value. Generated code calls it for UpdateNewValues.
-func (u *Upsert[M, K]) UseNewValues() { u.newValues = true }
-
-// KeepExisting leaves an existing row alone. Generated code calls it for Ignore.
-func (u *Upsert[M, K]) KeepExisting() { u.ignore = true }
+// Ignore leaves an existing row alone.
+func Ignore[M any, K Key](u *Upsert[M, K]) { u.ignore = true }
 
 // Exec inserts or updates the rows in the order of the builders, and changes
 // nothing if one of them fails. Rows for which different columns were set need
 // a statement of their own: the fewer such changes from one row to the next, the
-// faster it is. The setter that takes a whole message, such as SetAdmin, sets
+// faster it is. The limit for the parameters of a statement is that of
+// CreateBulk.Save. The setter that takes a whole message, such as SetAdmin, sets
 // only the columns that are not zero.
 //
 // It does not return the rows, because the databases disagree on what they
@@ -90,7 +90,7 @@ func (u *Upsert[M, K]) Exec(ctx context.Context) error {
 	if len(batches) <= 1 {
 		return run(u.bulk.drv)
 	}
-	return inTx(ctx, u.bulk.drv, "upsert into", table.table, func(tx dialect.Tx) error { return run(tx) })
+	return inTx(ctx, u.bulk.drv, run)
 }
 
 // batch holds consecutive rows that one statement can write.

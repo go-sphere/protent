@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"cmp"
 	"context"
 	stdsql "database/sql"
 
@@ -25,7 +26,7 @@ func (q *Query[M, P, K]) GroupBy(field string, fields ...string) *Aggregation {
 	fields = append([]string{field}, fields...)
 	q = q.Clone()
 	a := q.aggregation(q.page)
-	a.fields, a.err = fields, q.table.known(fields...)
+	a.fields, a.err = fields, cmp.Or(q.table.known(fields...), q.checkPage())
 	return a
 }
 
@@ -56,19 +57,33 @@ func (a *Aggregation) Aggregate(fns ...protent.AggregateFunc) *Aggregation {
 
 // Scan reads the result into v, a pointer to a slice. The elements are structs
 // whose fields match the result columns by their sql or json tag or name, or
-// plain values if there is one column.
+// plain values if there is one column. A column of enum_string holds the stored
+// text: protent.QueryAs reads groups into messages, and with them such an enum.
 func (a *Aggregation) Scan(ctx context.Context, v any) error {
-	s, err := a.selector(ctx)
+	query, args, err := a.statement(ctx)
 	if err != nil {
 		return err
 	}
 	var rows sql.Rows
-	query, args := s.Query()
 	if err := a.drv.Query(ctx, query, args, &rows); err != nil {
 		return wrapError("aggregate", a.table, err)
 	}
 	defer rows.Close() //nolint:errcheck // ScanSlice reports a failed read
 	return wrapError("aggregate", a.table, sql.ScanSlice(rows, v))
+}
+
+// Query returns the statement and its arguments, for protent.QueryAs. Err reports
+// what is wrong with it.
+func (a *Aggregation) Query() (string, []any) {
+	query, args, _ := a.statement(context.Background())
+	return query, args
+}
+
+// Err returns the reason why the statement cannot run, such as a column that the
+// table does not have.
+func (a *Aggregation) Err() error {
+	_, _, err := a.statement(context.Background())
+	return err
 }
 
 // Int returns the result of a single aggregate. An aggregate over no rows,
@@ -83,16 +98,16 @@ func (a *Aggregation) Float64(ctx context.Context) (float64, error) {
 }
 
 func scanAggregate[T int | float64](ctx context.Context, a *Aggregation) (T, error) {
-	s, err := a.selector(ctx)
+	query, args, err := a.statement(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return scanNumber[T](ctx, a.drv, a.table, s)
+	return scanNumber[T](ctx, a.drv, a.table, query, args)
 }
 
-func (a *Aggregation) selector(ctx context.Context) (*sql.Selector, error) {
+func (a *Aggregation) statement(ctx context.Context) (string, []any, error) {
 	if a.err != nil {
-		return nil, a.err
+		return "", nil, a.err
 	}
 	s := a.build(ctx)
 	groups := s.Columns(a.fields...)
@@ -104,16 +119,12 @@ func (a *Aggregation) selector(ctx context.Context) (*sql.Selector, error) {
 	if len(groups) > 0 {
 		s.GroupBy(groups...)
 	}
-	return s, buildError("aggregate", a.table, s)
+	return render("aggregate", a.table, s)
 }
 
 // scanNumber reads the single number a query returns.
-func scanNumber[T int | float64](ctx context.Context, conn dialect.ExecQuerier, table string, s *sql.Selector) (T, error) {
-	if err := buildError("query", table, s); err != nil {
-		return 0, err
-	}
+func scanNumber[T int | float64](ctx context.Context, conn dialect.ExecQuerier, table, query string, args []any) (T, error) {
 	var rows sql.Rows
-	query, args := s.Query()
 	if err := conn.Query(ctx, query, args, &rows); err != nil {
 		return 0, wrapError("query", table, err)
 	}

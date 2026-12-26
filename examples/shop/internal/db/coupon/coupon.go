@@ -38,12 +38,12 @@ func And(ps ...predicate.Coupon) predicate.Coupon {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Coupon) predicate.Coupon {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Coupon) predicate.Coupon {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Coupon {
@@ -120,11 +120,11 @@ func CodeHasSuffix(v string) predicate.Coupon {
 }
 
 func CodeEqualFold(v string) predicate.Coupon {
-	return sql.FieldEqualFold(FieldCode, v)
+	return runtime.EqualFold(FieldCode, v)
 }
 
 func CodeContainsFold(v string) predicate.Coupon {
-	return sql.FieldContainsFold(FieldCode, v)
+	return runtime.ContainsFold(FieldCode, v)
 }
 
 func CodeIn(vs ...string) predicate.Coupon {
@@ -399,28 +399,28 @@ func ByEndsAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldEndsAt, opts...).ToFunc()
 }
 
-var refOrderCouponId = runtime.Reference{Table: "orders", Key: "id", Column: "coupon_id", RefTable: Table, RefKey: FieldId}
+var refOrderByCouponId = runtime.Reference{Table: "orders", Key: "id", Column: "coupon_id", RefTable: Table, RefKey: FieldId}
 
 // HasOrderByCouponId matches the rows that the coupon_id of a Order points to.
 func HasOrderByCouponId() predicate.Coupon {
-	return runtime.HasReferencing[predicate.Order](refOrderCouponId)
+	return runtime.HasReferencing[predicate.Order](refOrderByCouponId)
 }
 
 // HasOrderByCouponIdWith matches the rows that the coupon_id of a Order matching
 // all predicates points to.
 func HasOrderByCouponIdWith(ps ...predicate.Order) predicate.Coupon {
-	return runtime.HasReferencing(refOrderCouponId, ps...)
+	return runtime.HasReferencing(refOrderByCouponId, ps...)
 }
 
-var refUserCouponCouponId = runtime.Reference{Table: "user_coupons", Key: "id", Column: "coupon_id", RefTable: Table, RefKey: FieldId}
+var refUserCouponByCouponId = runtime.Reference{Table: "user_coupons", Key: "id", Column: "coupon_id", RefTable: Table, RefKey: FieldId}
 
 // HasUserCouponByCouponId matches the rows that the coupon_id of a UserCoupon points to.
 func HasUserCouponByCouponId() predicate.Coupon {
-	return runtime.HasReferencing[predicate.UserCoupon](refUserCouponCouponId)
+	return runtime.HasReferencing[predicate.UserCoupon](refUserCouponByCouponId)
 }
 
 // HasUserCouponByCouponIdWith matches the rows that the coupon_id of a UserCoupon matching
 // all predicates points to.
 func HasUserCouponByCouponIdWith(ps ...predicate.UserCoupon) predicate.Coupon {
-	return runtime.HasReferencing(refUserCouponCouponId, ps...)
+	return runtime.HasReferencing(refUserCouponByCouponId, ps...)
 }

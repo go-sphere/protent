@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	enums "github.com/go-sphere/protent/examples/shop/internal/db/enums"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -111,14 +112,15 @@ type UserClient struct {
 	drv dialect.Driver
 }
 
-func newUserClient(drv dialect.Driver) *UserClient {
+func userClientOf(drv dialect.Driver) *UserClient {
 	return &UserClient{userClient: runtime.NewTableClient[shopdb.User, predicate.User](drv, userTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *UserClient) Create() *UserCreate {
-	b := &UserCreate{userCreate: runtime.NewCreate(c.drv, userTable)}
-	b.userSetters = userSetters[*UserCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, userTable)
+	b := &UserCreate{userCreate: create}
+	b.userSetters = userSetters[*UserCreate]{mu, b}
 	return b
 }
 
@@ -133,17 +135,19 @@ func (c *UserClient) CreateBulk(builders ...*UserCreate) *UserCreateBulk {
 
 // Update starts an UPDATE of every row that matches.
 func (c *UserClient) Update() *UserUpdate {
-	b := &UserUpdate{userUpdate: runtime.NewUpdate[shopdb.User, predicate.User](c.drv, userTable)}
-	b.userSetters = userSetters[*UserUpdate]{b.Mutation(), b}
-	b.userAdders = userAdders[*UserUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.User, predicate.User](c.drv, userTable)
+	b := &UserUpdate{userUpdate: update}
+	b.userSetters = userSetters[*UserUpdate]{mu, b}
+	b.userAdders = userAdders[*UserUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *UserClient) UpdateOneID(id int64) *UserUpdateOne {
-	b := &UserUpdateOne{userUpdateOne: runtime.NewUpdateOne[shopdb.User, predicate.User](c.drv, userTable, id)}
-	b.userSetters = userSetters[*UserUpdateOne]{b.Mutation(), b}
-	b.userAdders = userAdders[*UserUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.User, predicate.User](c.drv, userTable, id)
+	b := &UserUpdateOne{userUpdateOne: update}
+	b.userSetters = userSetters[*UserUpdateOne]{mu, b}
+	b.userAdders = userAdders[*UserUpdateOne]{mu, b}
 	return b
 }
 
@@ -155,7 +159,7 @@ type UserCreate struct {
 
 // SetId sets id.
 func (b *UserCreate) SetId(v int64) *UserCreate {
-	b.Mutation().Set(user.FieldId, func(m *shopdb.User) { m.Id = v })
+	b.mu.Set(user.FieldId, func(m *shopdb.User) { m.Id = v })
 	return b
 }
 
@@ -163,7 +167,7 @@ func (b *UserCreate) SetId(v int64) *UserCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *UserCreate) OnConflictColumns(columns ...string) *UserUpsert {
-	return newUserUpsert(runtime.NewUpsert(b.userCreate, columns...))
+	return userUpsertOf(runtime.NewUpsert(b.userCreate, columns...))
 }
 
 // UserCreateBulk builds one INSERT of several rows.
@@ -173,13 +177,13 @@ type UserCreateBulk struct {
 
 // OnConflictColumns is UserCreate.OnConflictColumns for every row.
 func (b *UserCreateBulk) OnConflictColumns(columns ...string) *UserUpsert {
-	return newUserUpsert(runtime.NewBulkUpsert(b.userCreateBulk, columns...))
+	return userUpsertOf(runtime.NewBulkUpsert(b.userCreateBulk, columns...))
 }
 
-func newUserUpsert(upsert *userUpsert) *UserUpsert {
+func userUpsertOf(upsert *userUpsert, mu *runtime.Mutation[shopdb.User]) *UserUpsert {
 	u := &UserUpsert{userUpsert: upsert}
-	u.userSetters = userSetters[*UserUpsert]{u.Mutation(), u}
-	u.userAdders = userAdders[*UserUpsert]{u.Mutation(), u}
+	u.userSetters = userSetters[*UserUpsert]{mu, u}
+	u.userAdders = userAdders[*UserUpsert]{mu, u}
 	return u
 }
 
@@ -190,16 +194,17 @@ type UserUpsert struct {
 	userAdders[*UserUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *UserUpsert) UpdateNewValues() *UserUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.userUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *UserUpsert) Ignore() *UserUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.userUpsert)
 	return u
 }
 
@@ -212,7 +217,15 @@ type UserUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *UserUpdate) Where(ps ...predicate.User) *UserUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.userUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *UserUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *UserUpdate {
+	runtime.Modify(b.userUpdate, modifiers...)
 	return b
 }
 
@@ -225,7 +238,16 @@ type UserUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *UserUpdateOne) Where(ps ...predicate.User) *UserUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.userUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *UserUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *UserUpdateOne {
+	runtime.Modify(b.userUpdateOne, modifiers...)
 	return b
 }
 

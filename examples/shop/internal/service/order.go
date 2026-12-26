@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -54,19 +55,29 @@ func couponError(err error) error {
 // PlaceOrder takes the goods from the stock and creates the order, or does
 // nothing.
 func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest) (*shopdb.Order, error) {
-	quantities := make(map[int64]uint32)
+	if len(req.Lines) == 0 {
+		return nil, ErrNoLines
+	}
+	quantities := make(map[int64]int64) // the sum may not fit into the type of a line
 	for _, l := range req.Lines {
-		quantities[l.SkuId] += l.Quantity
+		if l.Quantity == 0 {
+			return nil, ErrNoLines
+		}
+		quantities[l.SkuId] += int64(l.Quantity)
+	}
+	for _, n := range quantities {
+		if n > math.MaxInt32 { // the type of a log entry
+			return nil, ErrOutOfStock
+		}
 	}
 	// Always in the same order, so that two orders cannot block each other. Other
 	// changes of the same rows still can, hence Retry.
 	ids := slices.Sorted(maps.Keys(quantities))
 
-	var placed *shopdb.Order
-	err := s.db.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+	return protent.InTx(ctx, s.db, func(ctx context.Context, tx *db.Client) (*shopdb.Order, error) {
 		shipTo, err := tx.Address.Query().Where(address.IdEQ(req.AddressId), address.UserIdEQ(req.UserId)).Only(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		skus, err := tx.Sku.Query().
 			Where(
@@ -77,19 +88,19 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 			Order(sku.ById()).
 			All(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(skus) != len(ids) {
-			return ErrNotOnSale
+			return nil, ErrNotOnSale
 		}
-		products, err := tx.Product.Query().
-			Where(product.HasSkuByProductIdWith(sku.IdIn(ids...))).
-			Select(product.FieldTitle).
-			All(ctx)
+		productIDs := make([]int64, len(skus))
+		for i, v := range skus {
+			productIDs[i] = v.ProductId
+		}
+		products, err := tx.Product.GetMany(ctx, productIDs...)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		titles := byID(products, (*shopdb.Product).GetId)
 
 		o := &shopdb.Order{UserId: req.UserId, ShipTo: shipTo, Remark: req.Remark}
 		var items []*db.OrderItemCreate
@@ -97,46 +108,46 @@ func (s *Service) PlaceOrder(ctx context.Context, req *shopv1.PlaceOrderRequest)
 			n := quantities[v.Id]
 			// The database compares and subtracts in one step, so there is no
 			// need for a lock.
-			taken, err := tx.Sku.Update().Where(sku.IdEQ(v.Id), sku.StockGTE(int64(n))).AddStock(-int64(n)).Save(ctx)
+			taken, err := tx.Sku.Update().Where(sku.IdEQ(v.Id), sku.StockGTE(n)).AddStock(-n).Save(ctx)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if taken == 0 {
-				return fmt.Errorf("%w: %s", ErrOutOfStock, v.Code)
+				return nil, fmt.Errorf("%w: %s", ErrOutOfStock, v.Code)
 			}
-			o.GoodsAmount += v.Price * int64(n)
+			o.GoodsAmount += v.Price * n
 			items = append(items, tx.OrderItem.Create().
 				SetProductId(v.ProductId).
 				SetSkuId(v.Id).
-				SetTitle(titles[v.ProductId].Title).
+				SetTitle(products[v.ProductId].Title).
 				SetSpecs(v.Specs).
 				SetPrice(v.Price).
-				SetQuantity(n))
+				SetQuantity(uint32(n)))
 		}
 		claim, err := useCoupon(ctx, tx, req.CouponCode, o)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		o.TotalAmount = o.GoodsAmount - o.Discount
-		if placed, err = tx.Order.Create().SetOrder(o).Save(ctx); err != nil {
-			return err
+		placed, err := tx.Order.Create().SetOrder(o).Save(ctx)
+		if err != nil {
+			return nil, err
 		}
 		for _, item := range items {
 			item.SetOrderId(placed.Id)
 		}
 		if placed.Items, err = tx.OrderItem.CreateBulk(items...).Save(ctx); err != nil {
-			return err
+			return nil, err
 		}
 		if claim != nil {
 			// Another order may have used it since it was read.
 			err := tx.UserCoupon.UpdateOneID(claim.Id).Where(usercoupon.OrderIdIsNil()).SetOrderId(placed.Id).Exec(ctx)
 			if err != nil {
-				return couponError(err)
+				return nil, couponError(err)
 			}
 		}
-		return logStock(ctx, tx, placed, shopdb.StockReason_STOCK_REASON_ORDER, -1)
+		return placed, logStock(ctx, tx, placed, shopdb.StockReason_STOCK_REASON_ORDER, -1)
 	}, protent.Retry(3))
-	return placed, err
 }
 
 // useCoupon sets the discount of an order, and returns what the user claimed.
@@ -197,12 +208,20 @@ func (s *Service) Pay(ctx context.Context, orderNo string, p *shopdb.Payment) er
 			return ErrOrderNotPending
 		}
 		return err
-	})
+	}, protent.Retry(3))
 	if !protent.IsConstraintError(err) {
 		return err
 	}
-	exists, qerr := s.db.Payment.Query().Where(payment.ProviderEQ(p.Provider), payment.TradeNoEQ(p.TradeNo)).Exist(ctx)
-	if exists {
+	// It is only a repetition if it is the same payment of the same order.
+	repeated, qerr := s.db.Payment.Query().
+		Where(
+			payment.ProviderEQ(p.Provider),
+			payment.TradeNoEQ(p.TradeNo),
+			payment.AmountEQ(p.Amount),
+			payment.HasOrderIdWith(order.OrderNoEQ(orderNo)),
+		).
+		Exist(ctx)
+	if repeated {
 		return nil
 	}
 	return cmp.Or(qerr, err)
@@ -256,7 +275,7 @@ func (s *Service) Cancel(ctx context.Context, id int64) error {
 			return err
 		}
 		return logStock(ctx, tx, o, shopdb.StockReason_STOCK_REASON_CANCEL, 1)
-	})
+	}, protent.Retry(3))
 }
 
 // OrderDetail returns an order with everything around it. The caller clears

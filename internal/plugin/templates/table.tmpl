@@ -19,7 +19,7 @@ var {{$l}}Table = {{runtime "NewTable"}}({{in $t "Table"}}, func(m *{{$m}}) *{{$
 {{- if .Opts.GetAutoTime}}
 		AutoTime: true,
 {{- end}}
-{{- with .Opts.GetSize}}
+{{- with .MaxLength}}
 		Size: {{.}},
 {{- end}}
 {{- with onCreate .}}
@@ -54,14 +54,15 @@ type {{$n}}Client struct {
 	drv {{dialect "Driver"}}
 }
 
-func new{{$n}}Client(drv {{dialect "Driver"}}) *{{$n}}Client {
+func {{$l}}ClientOf(drv {{dialect "Driver"}}) *{{$n}}Client {
 	return &{{$n}}Client{ {{- $l}}Client: {{runtime "NewTableClient"}}[{{$m}}, {{$p}}](drv, {{$l}}Table), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *{{$n}}Client) Create() *{{$n}}Create {
-	b := &{{$n}}Create{ {{- $l}}Create: {{runtime "NewCreate"}}(c.drv, {{$l}}Table)}
-	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}Create]{b.Mutation(), b}
+	create, mu := {{runtime "NewCreate"}}(c.drv, {{$l}}Table)
+	b := &{{$n}}Create{ {{- $l}}Create: create}
+	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}Create]{mu, b}
 	return b
 }
 
@@ -76,20 +77,22 @@ func (c *{{$n}}Client) CreateBulk(builders ...*{{$n}}Create) *{{$n}}CreateBulk {
 
 // Update starts an UPDATE of every row that matches.
 func (c *{{$n}}Client) Update() *{{$n}}Update {
-	b := &{{$n}}Update{ {{- $l}}Update: {{runtime "NewUpdate"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table)}
-	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}Update]{b.Mutation(), b}
+	update, mu := {{runtime "NewUpdate"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table)
+	b := &{{$n}}Update{ {{- $l}}Update: update}
+	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}Update]{mu, b}
 {{- if $adders}}
-	b.{{$l}}Adders = {{$l}}Adders[*{{$n}}Update]{b.Mutation(), b}
+	b.{{$l}}Adders = {{$l}}Adders[*{{$n}}Update]{mu, b}
 {{- end}}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *{{$n}}Client) UpdateOneID(id {{$k}}) *{{$n}}UpdateOne {
-	b := &{{$n}}UpdateOne{ {{- $l}}UpdateOne: {{runtime "NewUpdateOne"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table, id)}
-	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}UpdateOne]{b.Mutation(), b}
+	update, mu := {{runtime "NewUpdateOne"}}[{{$m}}, {{$p}}](c.drv, {{$l}}Table, id)
+	b := &{{$n}}UpdateOne{ {{- $l}}UpdateOne: update}
+	b.{{$l}}Setters = {{$l}}Setters[*{{$n}}UpdateOne]{mu, b}
 {{- if $adders}}
-	b.{{$l}}Adders = {{$l}}Adders[*{{$n}}UpdateOne]{b.Mutation(), b}
+	b.{{$l}}Adders = {{$l}}Adders[*{{$n}}UpdateOne]{mu, b}
 {{- end}}
 	return b
 }
@@ -102,7 +105,7 @@ type {{$n}}Create struct {
 {{range $t.Columns}}{{if or .IsKey .Opts.GetImmutable}}
 // Set{{.Field.GoName}} sets {{.Name}}.
 func (b *{{$n}}Create) Set{{.Field.GoName}}(v {{argType .}}) *{{$n}}Create {
-	b.Mutation().Set({{in $t (printf "Field%s" .Field.GoName)}}, func(m *{{$m}}) { {{assign . "v"}} })
+	b.mu.Set({{in $t (printf "Field%s" .Field.GoName)}}, func(m *{{$m}}) { {{assign . "v"}} })
 	return b
 }
 {{end}}{{end}}
@@ -110,7 +113,7 @@ func (b *{{$n}}Create) Set{{.Field.GoName}}(v {{argType .}}) *{{$n}}Create {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *{{$n}}Create) OnConflictColumns(columns ...string) *{{$n}}Upsert {
-	return new{{$n}}Upsert({{runtime "NewUpsert"}}(b.{{$l}}Create, columns...))
+	return {{$l}}UpsertOf({{runtime "NewUpsert"}}(b.{{$l}}Create, columns...))
 }
 
 // {{$n}}CreateBulk builds one INSERT of several rows.
@@ -120,14 +123,14 @@ type {{$n}}CreateBulk struct {
 
 // OnConflictColumns is {{$n}}Create.OnConflictColumns for every row.
 func (b *{{$n}}CreateBulk) OnConflictColumns(columns ...string) *{{$n}}Upsert {
-	return new{{$n}}Upsert({{runtime "NewBulkUpsert"}}(b.{{$l}}CreateBulk, columns...))
+	return {{$l}}UpsertOf({{runtime "NewBulkUpsert"}}(b.{{$l}}CreateBulk, columns...))
 }
 
-func new{{$n}}Upsert(upsert *{{$l}}Upsert) *{{$n}}Upsert {
+func {{$l}}UpsertOf(upsert *{{$l}}Upsert, mu *{{runtime "Mutation"}}[{{$m}}]) *{{$n}}Upsert {
 	u := &{{$n}}Upsert{ {{- $l}}Upsert: upsert}
-	u.{{$l}}Setters = {{$l}}Setters[*{{$n}}Upsert]{u.Mutation(), u}
+	u.{{$l}}Setters = {{$l}}Setters[*{{$n}}Upsert]{mu, u}
 {{- if $adders}}
-	u.{{$l}}Adders = {{$l}}Adders[*{{$n}}Upsert]{u.Mutation(), u}
+	u.{{$l}}Adders = {{$l}}Adders[*{{$n}}Upsert]{mu, u}
 {{- end}}
 	return u
 }
@@ -141,16 +144,17 @@ type {{$n}}Upsert struct {
 {{- end}}
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *{{$n}}Upsert) UpdateNewValues() *{{$n}}Upsert {
-	u.UseNewValues()
+	{{runtime "UpdateNewValues"}}(u.{{$l}}Upsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *{{$n}}Upsert) Ignore() *{{$n}}Upsert {
-	u.KeepExisting()
+	{{runtime "Ignore"}}(u.{{$l}}Upsert)
 	return u
 }
 
@@ -165,7 +169,15 @@ type {{$n}}Update struct {
 
 // Where adds predicates. All of them must match.
 func (b *{{$n}}Update) Where(ps ...{{$p}}) *{{$n}}Update {
-	b.Filter(ps...)
+	{{runtime "Filter"}}(b.{{$l}}Update, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *{{$n}}Update) Modify(modifiers ...func(*{{sql "UpdateBuilder"}})) *{{$n}}Update {
+	{{runtime "Modify"}}(b.{{$l}}Update, modifiers...)
 	return b
 }
 
@@ -180,7 +192,16 @@ type {{$n}}UpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *{{$n}}UpdateOne) Where(ps ...{{$p}}) *{{$n}}UpdateOne {
-	b.Filter(ps...)
+	{{runtime "Filter"}}(b.{{$l}}UpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *{{$n}}UpdateOne) Modify(modifiers ...func(*{{sql "UpdateBuilder"}})) *{{$n}}UpdateOne {
+	{{runtime "Modify"}}(b.{{$l}}UpdateOne, modifiers...)
 	return b
 }
 

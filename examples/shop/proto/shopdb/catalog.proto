@@ -90,7 +90,7 @@ message Product {
   optional double rating = 11;
   uint32 review_count = 12;
   uint64 views = 13;
-  // min_price is the lowest price of the SKUs, for sorting.
+  // min_price is the lowest price of the enabled SKUs, for sorting.
   int64 min_price = 14;
   // deleted_at marks a deleted product, which orders still refer to.
   google.protobuf.Timestamp deleted_at = 15;
@@ -140,10 +140,13 @@ message ProductTag {
 // Sku is one variant of a product.
 message Sku {
   option (sphere.protent.table) = {
+    // For the lowest price of a product: without a fitting index, the database may
+    // read and lock the SKUs of other products.
     indexes: [
       {
         fields: [
           "product_id",
+          "enabled",
           "price"
         ]
       }
@@ -151,7 +154,10 @@ message Sku {
   };
 
   int64 id = 1 [(sphere.protent.column) = {default_func: "next_id"}];
-  int64 product_id = 2 [(sphere.protent.column) = {references: "shopdb.Product"}];
+  int64 product_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    references: "shopdb.Product"
+  }];
   string code = 3 [(sphere.protent.column) = {
     name: "sku_code"
     unique: true
@@ -176,7 +182,7 @@ message Sku {
       value: "real"
     }
   }];
-  // spec_hash finds the variant with given specs. It is signed, because SQLite
+  // spec_hash finds the variant with given specs, and is 0 without any. It is signed, because SQLite
   // has no integers from 2^63 on.
   sfixed64 spec_hash = 9;
   // version counts the changes, for optimistic locks.

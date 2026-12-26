@@ -10,6 +10,77 @@ import "sphere/protent/protent.proto";
 
 option go_package = "github.com/go-sphere/protent/internal/example/other";
 
+// Booking has columns with types of their own in MySQL, most of which do not accept
+// the zero value as their default in the database.
+message Booking {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+  string amount = 2 [(sphere.protent.column) = {
+    sql_type: {
+      key: "mysql"
+      value: "decimal(10,2)"
+    }
+  }];
+  string note = 3 [(sphere.protent.column) = {
+    default: "none"
+    sql_type: {
+      key: "mysql"
+      value: "mediumtext"
+    }
+  }];
+  string size = 4 [(sphere.protent.column) = {
+    default: "s"
+    sql_type: {
+      key: "mysql"
+      value: "enum('s','l')"
+    }
+  }];
+  dbpb.Status status = 5 [(sphere.protent.column) = {
+    default: "STATUS_CLOSED"
+    sql_type: {
+      key: "mysql"
+      value: "ENUM('paid','closed')"
+    }
+  }];
+  bool paid = 6 [(sphere.protent.column) = {
+    sql_type: {
+      key: "mysql"
+      value: "tinyint"
+    }
+  }];
+  bytes hash = 7 [(sphere.protent.column) = {
+    sql_type: {
+      key: "mysql"
+      value: "binary(4)"
+    }
+  }];
+  string country = 8 [(sphere.protent.column) = {
+    sql_type: {
+      key: "mysql"
+      value: "char(2)"
+    }
+  }];
+  bool open = 9 [(sphere.protent.column) = {
+    default: "true"
+    sql_type: {
+      key: "mysql"
+      value: "smallint"
+    }
+  }];
+  string terms = 10 [(sphere.protent.column) = {
+    default: "standard"
+    text: true
+  }];
+}
+
+// Conn has a name that the generated code uses as well.
+message Conn {
+  option (sphere.protent.table) = {};
+
+  int64 id = 1;
+}
+
 // SMSOutbox holds the messages to send.
 // They are kept after delivery.
 message SMSOutbox {

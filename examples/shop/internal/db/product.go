@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	shopdb "github.com/go-sphere/protent/examples/shop/api/shopdb"
 	enums "github.com/go-sphere/protent/examples/shop/internal/db/enums"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
@@ -117,14 +118,15 @@ type ProductClient struct {
 	drv dialect.Driver
 }
 
-func newProductClient(drv dialect.Driver) *ProductClient {
+func productClientOf(drv dialect.Driver) *ProductClient {
 	return &ProductClient{productClient: runtime.NewTableClient[shopdb.Product, predicate.Product](drv, productTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *ProductClient) Create() *ProductCreate {
-	b := &ProductCreate{productCreate: runtime.NewCreate(c.drv, productTable)}
-	b.productSetters = productSetters[*ProductCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, productTable)
+	b := &ProductCreate{productCreate: create}
+	b.productSetters = productSetters[*ProductCreate]{mu, b}
 	return b
 }
 
@@ -139,17 +141,19 @@ func (c *ProductClient) CreateBulk(builders ...*ProductCreate) *ProductCreateBul
 
 // Update starts an UPDATE of every row that matches.
 func (c *ProductClient) Update() *ProductUpdate {
-	b := &ProductUpdate{productUpdate: runtime.NewUpdate[shopdb.Product, predicate.Product](c.drv, productTable)}
-	b.productSetters = productSetters[*ProductUpdate]{b.Mutation(), b}
-	b.productAdders = productAdders[*ProductUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[shopdb.Product, predicate.Product](c.drv, productTable)
+	b := &ProductUpdate{productUpdate: update}
+	b.productSetters = productSetters[*ProductUpdate]{mu, b}
+	b.productAdders = productAdders[*ProductUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *ProductClient) UpdateOneID(id int64) *ProductUpdateOne {
-	b := &ProductUpdateOne{productUpdateOne: runtime.NewUpdateOne[shopdb.Product, predicate.Product](c.drv, productTable, id)}
-	b.productSetters = productSetters[*ProductUpdateOne]{b.Mutation(), b}
-	b.productAdders = productAdders[*ProductUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[shopdb.Product, predicate.Product](c.drv, productTable, id)
+	b := &ProductUpdateOne{productUpdateOne: update}
+	b.productSetters = productSetters[*ProductUpdateOne]{mu, b}
+	b.productAdders = productAdders[*ProductUpdateOne]{mu, b}
 	return b
 }
 
@@ -161,7 +165,7 @@ type ProductCreate struct {
 
 // SetId sets id.
 func (b *ProductCreate) SetId(v int64) *ProductCreate {
-	b.Mutation().Set(product.FieldId, func(m *shopdb.Product) { m.Id = v })
+	b.mu.Set(product.FieldId, func(m *shopdb.Product) { m.Id = v })
 	return b
 }
 
@@ -169,7 +173,7 @@ func (b *ProductCreate) SetId(v int64) *ProductCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *ProductCreate) OnConflictColumns(columns ...string) *ProductUpsert {
-	return newProductUpsert(runtime.NewUpsert(b.productCreate, columns...))
+	return productUpsertOf(runtime.NewUpsert(b.productCreate, columns...))
 }
 
 // ProductCreateBulk builds one INSERT of several rows.
@@ -179,13 +183,13 @@ type ProductCreateBulk struct {
 
 // OnConflictColumns is ProductCreate.OnConflictColumns for every row.
 func (b *ProductCreateBulk) OnConflictColumns(columns ...string) *ProductUpsert {
-	return newProductUpsert(runtime.NewBulkUpsert(b.productCreateBulk, columns...))
+	return productUpsertOf(runtime.NewBulkUpsert(b.productCreateBulk, columns...))
 }
 
-func newProductUpsert(upsert *productUpsert) *ProductUpsert {
+func productUpsertOf(upsert *productUpsert, mu *runtime.Mutation[shopdb.Product]) *ProductUpsert {
 	u := &ProductUpsert{productUpsert: upsert}
-	u.productSetters = productSetters[*ProductUpsert]{u.Mutation(), u}
-	u.productAdders = productAdders[*ProductUpsert]{u.Mutation(), u}
+	u.productSetters = productSetters[*ProductUpsert]{mu, u}
+	u.productAdders = productAdders[*ProductUpsert]{mu, u}
 	return u
 }
 
@@ -196,16 +200,17 @@ type ProductUpsert struct {
 	productAdders[*ProductUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *ProductUpsert) UpdateNewValues() *ProductUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.productUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *ProductUpsert) Ignore() *ProductUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.productUpsert)
 	return u
 }
 
@@ -218,7 +223,15 @@ type ProductUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *ProductUpdate) Where(ps ...predicate.Product) *ProductUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.productUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *ProductUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *ProductUpdate {
+	runtime.Modify(b.productUpdate, modifiers...)
 	return b
 }
 
@@ -231,7 +244,16 @@ type ProductUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *ProductUpdateOne) Where(ps ...predicate.Product) *ProductUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.productUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *ProductUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *ProductUpdateOne {
+	runtime.Modify(b.productUpdateOne, modifiers...)
 	return b
 }
 

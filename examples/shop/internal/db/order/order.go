@@ -44,12 +44,12 @@ func And(ps ...predicate.Order) predicate.Order {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Order) predicate.Order {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Order) predicate.Order {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v int64) predicate.Order {
@@ -126,11 +126,11 @@ func OrderNoHasSuffix(v string) predicate.Order {
 }
 
 func OrderNoEqualFold(v string) predicate.Order {
-	return sql.FieldEqualFold(FieldOrderNo, v)
+	return runtime.EqualFold(FieldOrderNo, v)
 }
 
 func OrderNoContainsFold(v string) predicate.Order {
-	return sql.FieldContainsFold(FieldOrderNo, v)
+	return runtime.ContainsFold(FieldOrderNo, v)
 }
 
 func OrderNoIn(vs ...string) predicate.Order {
@@ -431,11 +431,11 @@ func RemarkHasSuffix(v string) predicate.Order {
 }
 
 func RemarkEqualFold(v string) predicate.Order {
-	return sql.FieldEqualFold(FieldRemark, v)
+	return runtime.EqualFold(FieldRemark, v)
 }
 
 func RemarkContainsFold(v string) predicate.Order {
-	return sql.FieldContainsFold(FieldRemark, v)
+	return runtime.ContainsFold(FieldRemark, v)
 }
 
 func RemarkIn(vs ...string) predicate.Order {
@@ -615,54 +615,54 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
-var refOrderItemOrderId = runtime.Reference{Table: "order_items", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
+var refOrderItemByOrderId = runtime.Reference{Table: "order_items", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
 
 // HasOrderItemByOrderId matches the rows that the order_id of a OrderItem points to.
 func HasOrderItemByOrderId() predicate.Order {
-	return runtime.HasReferencing[predicate.OrderItem](refOrderItemOrderId)
+	return runtime.HasReferencing[predicate.OrderItem](refOrderItemByOrderId)
 }
 
 // HasOrderItemByOrderIdWith matches the rows that the order_id of a OrderItem matching
 // all predicates points to.
 func HasOrderItemByOrderIdWith(ps ...predicate.OrderItem) predicate.Order {
-	return runtime.HasReferencing(refOrderItemOrderId, ps...)
+	return runtime.HasReferencing(refOrderItemByOrderId, ps...)
 }
 
-var refPaymentOrderId = runtime.Reference{Table: "payments", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
+var refPaymentByOrderId = runtime.Reference{Table: "payments", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
 
 // HasPaymentByOrderId matches the rows that the order_id of a Payment points to.
 func HasPaymentByOrderId() predicate.Order {
-	return runtime.HasReferencing[predicate.Payment](refPaymentOrderId)
+	return runtime.HasReferencing[predicate.Payment](refPaymentByOrderId)
 }
 
 // HasPaymentByOrderIdWith matches the rows that the order_id of a Payment matching
 // all predicates points to.
 func HasPaymentByOrderIdWith(ps ...predicate.Payment) predicate.Order {
-	return runtime.HasReferencing(refPaymentOrderId, ps...)
+	return runtime.HasReferencing(refPaymentByOrderId, ps...)
 }
 
-var refUserCouponOrderId = runtime.Reference{Table: "user_coupons", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
+var refUserCouponByOrderId = runtime.Reference{Table: "user_coupons", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
 
 // HasUserCouponByOrderId matches the rows that the order_id of a UserCoupon points to.
 func HasUserCouponByOrderId() predicate.Order {
-	return runtime.HasReferencing[predicate.UserCoupon](refUserCouponOrderId)
+	return runtime.HasReferencing[predicate.UserCoupon](refUserCouponByOrderId)
 }
 
 // HasUserCouponByOrderIdWith matches the rows that the order_id of a UserCoupon matching
 // all predicates points to.
 func HasUserCouponByOrderIdWith(ps ...predicate.UserCoupon) predicate.Order {
-	return runtime.HasReferencing(refUserCouponOrderId, ps...)
+	return runtime.HasReferencing(refUserCouponByOrderId, ps...)
 }
 
-var refStockLogOrderId = runtime.Reference{Table: "stock_logs", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
+var refStockLogByOrderId = runtime.Reference{Table: "stock_logs", Key: "id", Column: "order_id", RefTable: Table, RefKey: FieldId}
 
 // HasStockLogByOrderId matches the rows that the order_id of a StockLog points to.
 func HasStockLogByOrderId() predicate.Order {
-	return runtime.HasReferencing[predicate.StockLog](refStockLogOrderId)
+	return runtime.HasReferencing[predicate.StockLog](refStockLogByOrderId)
 }
 
 // HasStockLogByOrderIdWith matches the rows that the order_id of a StockLog matching
 // all predicates points to.
 func HasStockLogByOrderIdWith(ps ...predicate.StockLog) predicate.Order {
-	return runtime.HasReferencing(refStockLogOrderId, ps...)
+	return runtime.HasReferencing(refStockLogByOrderId, ps...)
 }

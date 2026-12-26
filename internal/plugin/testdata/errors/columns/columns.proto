@@ -26,7 +26,7 @@ message T {
   int64 i = 11 [(sphere.protent.column) = {size: 3}]; // want "size is only for"
   bytes j = 12 [(sphere.protent.column) = {text: true}]; // want "text is only for"
   string k = 13 [(sphere.protent.column) = {text: true, size: 3}]; // want "text and size"
-  string l = 14 [(sphere.protent.column) = {size: 16384}]; // want "use text"
+  string l = 14 [(sphere.protent.column) = {size: 16382}]; // want "use text"
   string m = 15 [(sphere.protent.column) = {text: true, unique: true}]; // want "unique needs an index"
   bytes n = 16 [(sphere.protent.column) = {unique: true}]; // want "unique needs an index"
   repeated string o = 17 [(sphere.protent.column) = {unique: true}]; // want "unique needs an index"

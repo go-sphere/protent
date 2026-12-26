@@ -82,13 +82,13 @@ verify: check test-databases breaking
 
 LATEST_TAG := $(shell git describe --tags --abbrev=0 2>/dev/null)
 
-# Compares with the latest release. Before the first one there is nothing to
-# compare with.
+# Compares the published module with its latest release. Before the first one there
+# is nothing to compare with.
 breaking:
 ifeq ($(LATEST_TAG),)
 	@echo "no release yet: nothing to compare the protos with"
 else
-	buf breaking . --against ".git#tag=$(LATEST_TAG)"
+	buf breaking proto --against ".git#tag=$(LATEST_TAG),subdir=proto"
 endif
 
 # Does not publish the proto module.

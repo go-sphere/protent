@@ -18,13 +18,11 @@ type Create[M any, K Key] struct {
 	mu    *Mutation[M]
 }
 
-// NewCreate starts an INSERT.
-func NewCreate[M any, K Key](drv dialect.Driver, table *Table[M, K]) *Create[M, K] {
-	return &Create[M, K]{drv: drv, table: table, mu: newMutation(&table.columns, true)}
+// NewCreate starts an INSERT. The setters write to the mutation.
+func NewCreate[M any, K Key](drv dialect.Driver, table *Table[M, K]) (*Create[M, K], *Mutation[M]) {
+	mu := newMutation(&table.columns, true)
+	return &Create[M, K]{drv: drv, table: table, mu: mu}, mu
 }
-
-// Mutation returns the changes collected so far.
-func (c *Create[M, K]) Mutation() *Mutation[M] { return c.mu }
 
 // Save inserts the row and returns the message as written, with the primary
 // key and the defaults filled in. The row is not read back, so changes made by
@@ -84,7 +82,7 @@ func NewCreateBulk[M any, K Key](drv dialect.Driver, table *Table[M, K], creates
 // Save inserts all rows with one statement, or none if a row is invalid. The
 // messages are in the order of the builders. A statement has a parameter for
 // each column of each row, and the databases limit their number: MySQL and
-// MariaDB to 65535.
+// MariaDB to 65535, SQLite to 32766.
 //
 // Primary keys the database generates are derived from the one it reports, on
 // the assumption that they are consecutive. On MySQL and MariaDB that needs
@@ -209,7 +207,7 @@ func (t *Table[M, K]) insertInto(name string, rows []row[M], generated bool) *sq
 	if generated {
 		skip = 1
 	}
-	b := sql.Dialect(name).Insert(t.table).Default().Columns(t.names()[skip:]...)
+	b := sql.Dialect(name).Insert(t.table).Default().Columns(t.names[skip:]...)
 	for _, r := range rows {
 		b.Values(r.values[skip:]...)
 	}

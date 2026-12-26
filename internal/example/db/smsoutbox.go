@@ -7,6 +7,7 @@ package db
 import (
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
+	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	enums "github.com/go-sphere/protent/internal/example/db/enums"
 	predicate "github.com/go-sphere/protent/internal/example/db/predicate"
 	smsoutbox "github.com/go-sphere/protent/internal/example/db/smsoutbox"
@@ -61,6 +62,7 @@ var sMSOutboxTable = runtime.NewTable(smsoutbox.Table, func(m *other.SMSOutbox) 
 	&runtime.Column[other.SMSOutbox]{
 		Name:     smsoutbox.FieldQuote,
 		Codec:    runtime.Scalar(func(m *other.SMSOutbox) *string { return &m.Quote }),
+		Size:     255,
 		OnCreate: func(m *other.SMSOutbox, _ time.Time) { m.Quote = "it's \"x\"" },
 	},
 	&runtime.Column[other.SMSOutbox]{
@@ -88,6 +90,7 @@ var sMSOutboxTable = runtime.NewTable(smsoutbox.Table, func(m *other.SMSOutbox) 
 	&runtime.Column[other.SMSOutbox]{
 		Name:     smsoutbox.FieldTrace,
 		Codec:    runtime.Scalar(func(m *other.SMSOutbox) *string { return &m.Trace }),
+		Size:     255,
 		OnCreate: func(m *other.SMSOutbox, _ time.Time) { m.Trace = defaultTraceId() },
 	},
 	&runtime.Column[other.SMSOutbox]{
@@ -123,6 +126,7 @@ var sMSOutboxTable = runtime.NewTable(smsoutbox.Table, func(m *other.SMSOutbox) 
 		Name:      smsoutbox.FieldNick,
 		Codec:     runtime.Optional(func(m *other.SMSOutbox) **string { return &m.Nick }),
 		Sensitive: true,
+		Size:      255,
 	},
 )
 
@@ -147,14 +151,15 @@ type SMSOutboxClient struct {
 	drv dialect.Driver
 }
 
-func newSMSOutboxClient(drv dialect.Driver) *SMSOutboxClient {
+func sMSOutboxClientOf(drv dialect.Driver) *SMSOutboxClient {
 	return &SMSOutboxClient{sMSOutboxClient: runtime.NewTableClient[other.SMSOutbox, predicate.SMSOutbox](drv, sMSOutboxTable), drv: drv}
 }
 
 // Create starts an INSERT of one row.
 func (c *SMSOutboxClient) Create() *SMSOutboxCreate {
-	b := &SMSOutboxCreate{sMSOutboxCreate: runtime.NewCreate(c.drv, sMSOutboxTable)}
-	b.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxCreate]{b.Mutation(), b}
+	create, mu := runtime.NewCreate(c.drv, sMSOutboxTable)
+	b := &SMSOutboxCreate{sMSOutboxCreate: create}
+	b.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxCreate]{mu, b}
 	return b
 }
 
@@ -169,17 +174,19 @@ func (c *SMSOutboxClient) CreateBulk(builders ...*SMSOutboxCreate) *SMSOutboxCre
 
 // Update starts an UPDATE of every row that matches.
 func (c *SMSOutboxClient) Update() *SMSOutboxUpdate {
-	b := &SMSOutboxUpdate{sMSOutboxUpdate: runtime.NewUpdate[other.SMSOutbox, predicate.SMSOutbox](c.drv, sMSOutboxTable)}
-	b.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpdate]{b.Mutation(), b}
-	b.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpdate]{b.Mutation(), b}
+	update, mu := runtime.NewUpdate[other.SMSOutbox, predicate.SMSOutbox](c.drv, sMSOutboxTable)
+	b := &SMSOutboxUpdate{sMSOutboxUpdate: update}
+	b.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpdate]{mu, b}
+	b.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpdate]{mu, b}
 	return b
 }
 
 // UpdateOneID starts an UPDATE of the row with the given primary key.
 func (c *SMSOutboxClient) UpdateOneID(id uint32) *SMSOutboxUpdateOne {
-	b := &SMSOutboxUpdateOne{sMSOutboxUpdateOne: runtime.NewUpdateOne[other.SMSOutbox, predicate.SMSOutbox](c.drv, sMSOutboxTable, id)}
-	b.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpdateOne]{b.Mutation(), b}
-	b.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpdateOne]{b.Mutation(), b}
+	update, mu := runtime.NewUpdateOne[other.SMSOutbox, predicate.SMSOutbox](c.drv, sMSOutboxTable, id)
+	b := &SMSOutboxUpdateOne{sMSOutboxUpdateOne: update}
+	b.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpdateOne]{mu, b}
+	b.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpdateOne]{mu, b}
 	return b
 }
 
@@ -191,7 +198,7 @@ type SMSOutboxCreate struct {
 
 // SetId sets sms_id.
 func (b *SMSOutboxCreate) SetId(v uint32) *SMSOutboxCreate {
-	b.Mutation().Set(smsoutbox.FieldId, func(m *other.SMSOutbox) { m.Id = v })
+	b.mu.Set(smsoutbox.FieldId, func(m *other.SMSOutbox) { m.Id = v })
 	return b
 }
 
@@ -199,7 +206,7 @@ func (b *SMSOutboxCreate) SetId(v uint32) *SMSOutboxCreate {
 // columns is taken. MySQL and MariaDB ignore the columns: a conflict on any
 // unique key counts.
 func (b *SMSOutboxCreate) OnConflictColumns(columns ...string) *SMSOutboxUpsert {
-	return newSMSOutboxUpsert(runtime.NewUpsert(b.sMSOutboxCreate, columns...))
+	return sMSOutboxUpsertOf(runtime.NewUpsert(b.sMSOutboxCreate, columns...))
 }
 
 // SMSOutboxCreateBulk builds one INSERT of several rows.
@@ -209,13 +216,13 @@ type SMSOutboxCreateBulk struct {
 
 // OnConflictColumns is SMSOutboxCreate.OnConflictColumns for every row.
 func (b *SMSOutboxCreateBulk) OnConflictColumns(columns ...string) *SMSOutboxUpsert {
-	return newSMSOutboxUpsert(runtime.NewBulkUpsert(b.sMSOutboxCreateBulk, columns...))
+	return sMSOutboxUpsertOf(runtime.NewBulkUpsert(b.sMSOutboxCreateBulk, columns...))
 }
 
-func newSMSOutboxUpsert(upsert *sMSOutboxUpsert) *SMSOutboxUpsert {
+func sMSOutboxUpsertOf(upsert *sMSOutboxUpsert, mu *runtime.Mutation[other.SMSOutbox]) *SMSOutboxUpsert {
 	u := &SMSOutboxUpsert{sMSOutboxUpsert: upsert}
-	u.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpsert]{u.Mutation(), u}
-	u.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpsert]{u.Mutation(), u}
+	u.sMSOutboxSetters = sMSOutboxSetters[*SMSOutboxUpsert]{mu, u}
+	u.sMSOutboxAdders = sMSOutboxAdders[*SMSOutboxUpsert]{mu, u}
 	return u
 }
 
@@ -226,16 +233,17 @@ type SMSOutboxUpsert struct {
 	sMSOutboxAdders[*SMSOutboxUpsert]
 }
 
-// UpdateNewValues writes the columns set on the create builder of a row to the
-// existing row, except the primary key and immutable columns.
+// UpdateNewValues writes the columns set on the create builder of a row, and
+// those with AUTO_TIME_UPDATE, to the existing row. The primary key, immutable
+// columns and those with AUTO_TIME_CREATE stay as they are.
 func (u *SMSOutboxUpsert) UpdateNewValues() *SMSOutboxUpsert {
-	u.UseNewValues()
+	runtime.UpdateNewValues(u.sMSOutboxUpsert)
 	return u
 }
 
 // Ignore keeps the existing row as it is.
 func (u *SMSOutboxUpsert) Ignore() *SMSOutboxUpsert {
-	u.KeepExisting()
+	runtime.Ignore(u.sMSOutboxUpsert)
 	return u
 }
 
@@ -248,7 +256,15 @@ type SMSOutboxUpdate struct {
 
 // Where adds predicates. All of them must match.
 func (b *SMSOutboxUpdate) Where(ps ...predicate.SMSOutbox) *SMSOutboxUpdate {
-	b.Filter(ps...)
+	runtime.Filter(b.sMSOutboxUpdate, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column.
+func (b *SMSOutboxUpdate) Modify(modifiers ...func(*sql.UpdateBuilder)) *SMSOutboxUpdate {
+	runtime.Modify(b.sMSOutboxUpdate, modifiers...)
 	return b
 }
 
@@ -261,7 +277,16 @@ type SMSOutboxUpdateOne struct {
 
 // Where adds predicates. All of them must match.
 func (b *SMSOutboxUpdateOne) Where(ps ...predicate.SMSOutbox) *SMSOutboxUpdateOne {
-	b.Filter(ps...)
+	runtime.Filter(b.sMSOutboxUpdateOne, ps...)
+	return b
+}
+
+// Modify changes the statement after the setters. It can do what they cannot,
+// such as an expression or sqljson.Append, and is not checked: it can also change
+// an immutable column. A condition belongs in Where: one added here fails without an
+// error on MySQL.
+func (b *SMSOutboxUpdateOne) Modify(modifiers ...func(*sql.UpdateBuilder)) *SMSOutboxUpdateOne {
+	runtime.Modify(b.sMSOutboxUpdateOne, modifiers...)
 	return b
 }
 

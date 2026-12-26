@@ -97,7 +97,7 @@ message StockDifference {
   int64 logged = 4;
 }
 
-message InvitedUser {
-  shopdb.User user = 1;
-  int32 depth = 2;
+message OrderCount {
+  shopdb.OrderStatus status = 1;
+  int64 orders = 2;
 }

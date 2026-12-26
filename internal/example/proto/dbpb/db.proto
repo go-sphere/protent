@@ -142,6 +142,7 @@ message Sample {
     auto_time: AUTO_TIME_UPDATE
     time_unit: TIME_UNIT_MILLI
   }];
+  google.protobuf.Value any_json = 35;
 }
 
 // AdminList is a response that holds tables, for RedactDeep.

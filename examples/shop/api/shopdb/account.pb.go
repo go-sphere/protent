@@ -613,7 +613,7 @@ var File_shopdb_account_proto protoreflect.FileDescriptor
 
 const file_shopdb_account_proto_rawDesc = "" +
 	"\n" +
-	"\x14shopdb/account.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\xc2\a\n" +
+	"\x14shopdb/account.proto\x12\x06shopdb\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1csphere/protent/protent.proto\"\xd0\a\n" +
 	"\x04User\x12\x1f\n" +
 	"\x02id\x18\x01 \x01(\x03B\x0f\x92\xa3\xa6\x89\x04\tR\anext_idR\x02id\x12#\n" +
 	"\x05email\x18\x02 \x01(\tB\r\x92\xa3\xa6\x89\x04\a\x18\x010\x018\xbf\x01R\x05email\x12%\n" +
@@ -639,12 +639,14 @@ const file_shopdb_account_proto_rawDesc = "" +
 	"\treal_name\x18\x01 \x01(\tR\brealName\x12!\n" +
 	"\aid_card\x18\x02 \x01(\tB\b\x92\xa3\xa6\x89\x04\x02(\x01R\x06idCard\x126\n" +
 	"\bbirthday\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bbirthday\x12\x1c\n" +
-	"\tinterests\x18\x04 \x03(\tR\tinterests:\x1c¢\xa6\x89\x04\x16\x12\x14\n" +
+	"\tinterests\x18\x04 \x03(\tR\tinterests:*¢\xa6\x89\x04$\x12\x14\n" +
 	"\x06status\n" +
 	"\n" +
-	"created_atB\b\n" +
+	"created_at\x12\f\n" +
+	"\n" +
+	"inviter_idB\b\n" +
 	"\x06_phoneB\r\n" +
-	"\v_inviter_id\"\xde\x03\n" +
+	"\v_inviter_id\"\xe9\x03\n" +
 	"\aSession\x12$\n" +
 	"\x02id\x18\x01 \x01(\tB\x14\x92\xa3\xa6\x89\x04\x0e8 R\n" +
 	"session_idR\x02id\x120\n" +
@@ -664,8 +666,9 @@ const file_shopdb_account_proto_rawDesc = "" +
 	"\vapp_version\x18\n" +
 	" \x01(\tB\b\x92\xa3\xa6\x89\x04\x02\x10\x01H\x00R\n" +
 	"appVersion\x12$\n" +
-	"\abrowser\x18\v \x01(\tB\b\x92\xa3\xa6\x89\x04\x02\x10\x01H\x00R\abrowser:\x15¢\xa6\x89\x04\x0f\n" +
-	"\ruser_sessionsB\b\n" +
+	"\abrowser\x18\v \x01(\tB\b\x92\xa3\xa6\x89\x04\x02\x10\x01H\x00R\abrowser: ¢\xa6\x89\x04\x1a\n" +
+	"\ruser_sessions\x12\t\n" +
+	"\auser_idB\b\n" +
 	"\x06client\"\xbb\x02\n" +
 	"\aAddress\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12.\n" +

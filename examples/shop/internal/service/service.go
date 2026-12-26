@@ -17,13 +17,20 @@ import (
 
 // The errors an API would translate to a status code.
 var (
-	ErrEmailTaken       = errors.New("the email is taken")
+	ErrAccountExists    = errors.New("an account has this email or phone number")
+	ErrNoPassword       = errors.New("the password is empty")
 	ErrLogin            = errors.New("wrong email or password")
+	ErrNotEditable      = errors.New("the field cannot be changed")
+	ErrAttribute        = errors.New("the name of an attribute has a quote or a backslash")
 	ErrUnknownSku       = errors.New("no SKU has this code")
+	ErrSkuTaken         = errors.New("another product has a SKU with this code")
+	ErrNoLines          = errors.New("the order is empty, or a line of it is")
 	ErrNotOnSale        = errors.New("a product is not on sale")
 	ErrOutOfStock       = errors.New("not enough stock")
 	ErrCouponInvalid    = errors.New("the coupon cannot be used")
 	ErrOrderNotPending  = errors.New("the order is not pending")
+	ErrScore            = errors.New("the score is not from 1 to 5")
+	ErrNotBought        = errors.New("the user did not buy this item")
 	ErrChangedElsewhere = errors.New("the row was changed in the meantime")
 )
 
@@ -64,13 +71,4 @@ func audit(ctx context.Context, tx *db.Client, actor *int64, action string, deta
 		create.SetActorId(*actor)
 	}
 	return create.Exec(ctx)
-}
-
-// byID indexes rows by a key.
-func byID[K comparable, M any](rows []*M, key func(*M) K) map[K]*M {
-	out := make(map[K]*M, len(rows))
-	for _, row := range rows {
-		out[key(row)] = row
-	}
-	return out
 }

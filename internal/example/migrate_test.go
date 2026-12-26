@@ -1,7 +1,11 @@
 package example_test
 
 import (
+	"bytes"
+	"context"
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,12 +13,14 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/go-sphere/protent"
+	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 	"github.com/go-sphere/protent/ent/schema/field"
 	"github.com/go-sphere/protent/internal/example/db"
 	"github.com/go-sphere/protent/internal/example/dbpb"
 	"github.com/go-sphere/protent/internal/example/entdb"
+	"github.com/go-sphere/protent/internal/example/other"
+	"github.com/go-sphere/protent/runtime"
 )
 
 func TestMigrateTwice(t *testing.T) {
@@ -29,7 +35,7 @@ func TestMigrateAddsColumns(t *testing.T) {
 	old := &schema.Table{Name: "samples", PrimaryKey: []*schema.Column{id}, Columns: []*schema.Column{
 		id, {Name: "code", Type: field.TypeString, Unique: true, Size: 32},
 	}}
-	if err := protent.Migrate(t.Context(), drv, []*schema.Table{old}); err != nil {
+	if err := runtime.Migrate(t.Context(), drv, []*schema.Table{old}); err != nil {
 		t.Fatal(err)
 	}
 	client := db.NewClient(drv)
@@ -44,6 +50,114 @@ func TestMigrateAddsColumns(t *testing.T) {
 	equal(t, "Only", m, &dbpb.Sample{Id: m.Id, Code: "old", Lang: "en"})
 	if err := client.Sample.UpdateOneID(m.Id).SetNums([]int64{1}).Exec(t.Context()); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestNewColumnDefault: a row that is older than a column gets the default of it, also
+// where MySQL has none in the database.
+func TestNewColumnDefault(t *testing.T) {
+	ctx := t.Context()
+	id := &schema.Column{Name: "id", Type: field.TypeInt64, Increment: true}
+	old := &schema.Table{Name: "bookings", PrimaryKey: []*schema.Column{id}, Columns: []*schema.Column{id}}
+	for name, migrate := range map[string]func(*db.Client) error{
+		"Migrate": func(client *db.Client) error { return client.Migrate(ctx) },
+		"WriteMigration": func(client *db.Client) error {
+			var script bytes.Buffer
+			if err := client.WriteMigration(ctx, &script); err != nil {
+				return err
+			}
+			return runScript(ctx, client, script.String())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			drv := openEmpty(t)
+			if err := runtime.Migrate(ctx, drv, []*schema.Table{old}); err != nil {
+				t.Fatal(err)
+			}
+			client := db.NewClient(drv)
+			if _, err := client.ExecContext(ctx, "INSERT INTO bookings (id) VALUES (1)"); err != nil {
+				t.Fatal(err)
+			}
+			if err := migrate(client); err != nil {
+				t.Fatal(err)
+			}
+			mustNotMigrate(t, client)
+			m := must[*other.Booking](t)(client.Booking.Get(ctx, 1))
+			if m.Note != "none" || m.Size != "s" || m.Status != dbpb.Status_STATUS_CLOSED || !m.Open || m.Terms != "standard" || m.Paid {
+				t.Errorf("got %v", m)
+			}
+		})
+	}
+	if mysqlServer == "" {
+		return
+	}
+	// The first value of an ENUM is not an unset one.
+	drv := openEmpty(t)
+	if err := runtime.Migrate(ctx, drv, []*schema.Table{old}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := drv.DB().ExecContext(ctx, "INSERT INTO bookings (id) VALUES (1)"); err != nil {
+		t.Fatal(err)
+	}
+	state := &schema.Column{Name: "state", Type: field.TypeString, Default: "", SchemaType: map[string]string{"mysql": "enum('paid','closed')"}}
+	next := &schema.Table{Name: "bookings", PrimaryKey: []*schema.Column{id}, Columns: []*schema.Column{id, state}}
+	if err := runtime.Migrate(ctx, drv, []*schema.Table{next}); err == nil {
+		t.Error("the row silently became paid")
+	}
+}
+
+// runScript runs the statements of WriteMigration.
+func runScript(ctx context.Context, client *db.Client, script string) error {
+	conn, err := client.Driver().(*sql.Driver).DB().Conn(ctx) // one, for PRAGMA foreign_keys
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	for stmt := range strings.SplitSeq(script, ";\n") {
+		if strings.TrimSpace(stmt) == "" {
+			continue
+		}
+		if _, err := conn.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("%w:\n%s", err, stmt)
+		}
+	}
+	return nil
+}
+
+// TestWriteMigration runs the written statements by hand on a database of ent,
+// after which there is nothing left to migrate.
+func TestWriteMigration(t *testing.T) {
+	ctx := t.Context()
+	drv := openEmpty(t)
+	old := entdb.NewClient(entdb.Driver(entsql.OpenDB(drv.Dialect(), drv.DB())))
+	if err := old.Schema.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := must[*entdb.Sample](t)(old.Sample.Create().
+		SetCode("a").SetI32(1).SetI64(2).SetU32(0).SetU64(0).SetF32(0).SetF64(0).SetNums(nil).SetCreatedAt(time.Unix(1, 0)).Save(ctx)).ID
+
+	client := db.NewClient(drv)
+	write := func() string {
+		t.Helper()
+		var script bytes.Buffer
+		if err := client.WriteMigration(ctx, &script); err != nil {
+			t.Fatal(err)
+		}
+		return script.String()
+	}
+	script := write()
+	if script == "" || write() != script {
+		t.Fatalf("writing changed the database, or there is no script:\n%s", script)
+	}
+	if err := runScript(ctx, client, script); err != nil {
+		t.Fatal(err)
+	}
+	mustNotMigrate(t, client)
+	if again := write(); again != "" {
+		t.Errorf("a second script is not empty:\n%s", again)
+	}
+	if m := must[*dbpb.Sample](t)(client.Sample.Get(ctx, id)); m.Code != "a" || m.I64 != 2 || m.Lang != "en" {
+		t.Errorf("got %v", m)
 	}
 }
 

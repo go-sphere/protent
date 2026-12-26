@@ -6,7 +6,6 @@
 package tag
 
 import (
-	protent "github.com/go-sphere/protent"
 	sql "github.com/go-sphere/protent/ent/dialect/sql"
 	predicate "github.com/go-sphere/protent/examples/shop/internal/db/predicate"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -28,12 +27,12 @@ func And(ps ...predicate.Tag) predicate.Tag {
 
 // Or matches the rows that match at least one predicate, so Or() matches none.
 func Or(ps ...predicate.Tag) predicate.Tag {
-	return protent.Or(ps...)
+	return runtime.Or(ps...)
 }
 
 // Not matches the rows that do not match the predicate.
 func Not(p predicate.Tag) predicate.Tag {
-	return sql.NotPredicates(p)
+	return runtime.Not(p)
 }
 
 func IdEQ(v uint32) predicate.Tag {
@@ -110,11 +109,11 @@ func NameHasSuffix(v string) predicate.Tag {
 }
 
 func NameEqualFold(v string) predicate.Tag {
-	return sql.FieldEqualFold(FieldName, v)
+	return runtime.EqualFold(FieldName, v)
 }
 
 func NameContainsFold(v string) predicate.Tag {
-	return sql.FieldContainsFold(FieldName, v)
+	return runtime.ContainsFold(FieldName, v)
 }
 
 func NameIn(vs ...string) predicate.Tag {
@@ -130,15 +129,15 @@ func ByName(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldName, opts...).ToFunc()
 }
 
-var refProductTagTagId = runtime.Reference{Table: "product_tags", Key: "id", Column: "tag_id", RefTable: Table, RefKey: FieldId}
+var refProductTagByTagId = runtime.Reference{Table: "product_tags", Key: "id", Column: "tag_id", RefTable: Table, RefKey: FieldId}
 
 // HasProductTagByTagId matches the rows that the tag_id of a ProductTag points to.
 func HasProductTagByTagId() predicate.Tag {
-	return runtime.HasReferencing[predicate.ProductTag](refProductTagTagId)
+	return runtime.HasReferencing[predicate.ProductTag](refProductTagByTagId)
 }
 
 // HasProductTagByTagIdWith matches the rows that the tag_id of a ProductTag matching
 // all predicates points to.
 func HasProductTagByTagIdWith(ps ...predicate.ProductTag) predicate.Tag {
-	return runtime.HasReferencing(refProductTagTagId, ps...)
+	return runtime.HasReferencing(refProductTagByTagId, ps...)
 }

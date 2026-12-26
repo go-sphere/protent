@@ -70,6 +70,55 @@ var sampleColumns = []*schema.Column{
 	{Name: "parent_id", Type: field.TypeInt64, Default: 0},
 	{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}, Nullable: true},
 	{Name: "updated_at", Type: field.TypeInt64, Default: 0},
+	{Name: "any_json", Type: field.TypeJSON, Nullable: true},
+}
+
+var userColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "name", Type: field.TypeString, Default: ""},
+}
+
+var newUserColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+}
+
+var userNewColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+}
+
+var userClientColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+}
+
+var userCreateColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+}
+
+var ctxColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+}
+
+var alertColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "title", Type: field.TypeString, Default: ""},
+	{Name: "level", Type: field.TypeString, Default: "none"},
+}
+
+var bookingColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "amount", Type: field.TypeString, SchemaType: map[string]string{"mysql": "decimal(10,2)"}, Default: ""},
+	{Name: "note", Type: field.TypeString, SchemaType: map[string]string{"mysql": "mediumtext"}, Default: "none"},
+	{Name: "size", Type: field.TypeString, SchemaType: map[string]string{"mysql": "enum('s','l')"}, Default: "s"},
+	{Name: "status", Type: field.TypeString, SchemaType: map[string]string{"mysql": "ENUM('paid','closed')"}, Default: "closed"},
+	{Name: "paid", Type: field.TypeBool, SchemaType: map[string]string{"mysql": "tinyint"}, Default: false},
+	{Name: "hash", Type: field.TypeBytes, SchemaType: map[string]string{"mysql": "binary(4)"}, Default: ""},
+	{Name: "country", Type: field.TypeString, SchemaType: map[string]string{"mysql": "char(2)"}, Default: ""},
+	{Name: "open", Type: field.TypeBool, SchemaType: map[string]string{"mysql": "smallint"}, Default: true},
+	{Name: "terms", Type: field.TypeString, Size: 2147483647, Default: "standard"},
+}
+
+var connColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
 }
 
 var sMSOutboxColumns = []*schema.Column{
@@ -124,6 +173,51 @@ var Tables = []*schema.Table{
 		Indexes: []*schema.Index{
 			{Name: "sample_kind_i64", Columns: []*schema.Column{sampleColumns[12], sampleColumns[5]}},
 		},
+	},
+	{
+		Name:       "names_users",
+		Columns:    userColumns,
+		PrimaryKey: userColumns[:1],
+	},
+	{
+		Name:       "new_users",
+		Columns:    newUserColumns,
+		PrimaryKey: newUserColumns[:1],
+	},
+	{
+		Name:       "user_news",
+		Columns:    userNewColumns,
+		PrimaryKey: userNewColumns[:1],
+	},
+	{
+		Name:       "user_clients",
+		Columns:    userClientColumns,
+		PrimaryKey: userClientColumns[:1],
+	},
+	{
+		Name:       "user_creates",
+		Columns:    userCreateColumns,
+		PrimaryKey: userCreateColumns[:1],
+	},
+	{
+		Name:       "names_ctx",
+		Columns:    ctxColumns,
+		PrimaryKey: ctxColumns[:1],
+	},
+	{
+		Name:       "alerts",
+		Columns:    alertColumns,
+		PrimaryKey: alertColumns[:1],
+	},
+	{
+		Name:       "bookings",
+		Columns:    bookingColumns,
+		PrimaryKey: bookingColumns[:1],
+	},
+	{
+		Name:       "conns",
+		Columns:    connColumns,
+		PrimaryKey: connColumns[:1],
 	},
 	{
 		Name:       "sms_outboxes",
