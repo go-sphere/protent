@@ -27,6 +27,11 @@
 - `Migrate` takes over a database that ent created, including columns with NULL
   that no longer accept it.
 
+### Since v0.1.0-rc.2
+
+- A `GroupBy` on a column of `enum_string` can be scanned into the enum, also one that is
+  NULL into a pointer to it. It failed before. A string still gets the stored text.
+
 ### Since v0.1.0-rc.1
 
 - Fixed: on SQLite, `Migrate` could delete rows without an error. It turned foreign keys

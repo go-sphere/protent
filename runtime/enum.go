@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	stdsql "database/sql"
 	"fmt"
 	"strconv"
 )
@@ -55,6 +56,45 @@ func (e *Enum[E]) Parse(s string) (E, error) {
 		return 0, fmt.Errorf("%q is not a stored value of %s", s, e.name)
 	}
 	return v, nil
+}
+
+// dest returns a destination that parses the stored string if dst points to an E or
+// to a *E, and otherwise dst, which gets the string.
+func (e *Enum[E]) dest(dst any) any {
+	switch dst := dst.(type) {
+	case *E:
+		return &enumDest[E]{enum: e, set: func(v *E) {
+			*dst = 0
+			if v != nil {
+				*dst = *v
+			}
+		}}
+	case **E:
+		return &enumDest[E]{enum: e, set: func(v *E) { *dst = v }}
+	}
+	return dst
+}
+
+type enumDest[E ~int32] struct {
+	enum *Enum[E]
+	set  func(v *E) // nil for NULL
+}
+
+func (d *enumDest[E]) Scan(src any) error {
+	var n stdsql.NullString
+	if err := n.Scan(src); err != nil {
+		return err
+	}
+	if !n.Valid {
+		d.set(nil)
+		return nil
+	}
+	v, err := d.enum.Parse(n.String)
+	if err != nil {
+		return err
+	}
+	d.set(&v)
+	return nil
 }
 
 func (e *Enum[E]) encode(v E) (string, error) {

@@ -3,6 +3,7 @@ package integration_test
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,7 +183,7 @@ func TestTolerantRead(t *testing.T) {
 func TestEnumString(t *testing.T) {
 	client := open(t)
 	ctx := t.Context()
-	paid := must[*dbpb.Sample](t)(client.Sample.Create().SetCode("a").SetStatus(dbpb.Status_STATUS_PAID).Save(ctx))
+	paid := must[*dbpb.Sample](t)(client.Sample.Create().SetCode("a").SetStatus(dbpb.Status_STATUS_PAID).SetOptStatus(dbpb.Status_STATUS_CLOSED).Save(ctx))
 	none := must[*dbpb.Sample](t)(client.Sample.Create().SetCode("b").Save(ctx))
 
 	rows := must[[]struct {
@@ -196,6 +197,20 @@ func TestEnumString(t *testing.T) {
 	err := client.Sample.Query().Order(sample.ByStatus()).GroupBy(sample.FieldStatus).Aggregate(protent.Count()).Scan(ctx, &groups)
 	if groups = rows(groups, err); len(groups) != 2 || groups[0].Status != "" || groups[1].Status != "paid" {
 		t.Errorf("stored strings: %+v", groups)
+	}
+	var enums []struct {
+		Status    dbpb.Status
+		OptStatus *dbpb.Status `json:"opt_status"`
+		Count     int
+	}
+	err = client.Sample.Query().Order(sample.ByStatus()).GroupBy(sample.FieldStatus, sample.FieldOptStatus).Aggregate(protent.Count()).Scan(ctx, &enums)
+	if err != nil || len(enums) != 2 || enums[0].Status != 0 || enums[0].OptStatus != nil ||
+		enums[1].Status != dbpb.Status_STATUS_PAID || enums[1].OptStatus == nil || *enums[1].OptStatus != dbpb.Status_STATUS_CLOSED || enums[1].Count != 1 {
+		t.Errorf("enums: %+v, %v", enums, err)
+	}
+	var values []dbpb.Status
+	if err := client.Sample.Query().Order(sample.ByStatus()).GroupBy(sample.FieldStatus).Scan(ctx, &values); err != nil || !slices.Equal(values, []dbpb.Status{0, dbpb.Status_STATUS_PAID}) {
+		t.Errorf("one column of enums: %v, %v", values, err)
 	}
 	for name, tt := range map[string]struct {
 		got  []int64
@@ -222,6 +237,10 @@ func TestEnumString(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), part) {
 			t.Errorf("reading an unknown string: %v, want an error with %q", err, part)
 		}
+	}
+	values = nil
+	if err := client.Sample.Query().GroupBy(sample.FieldStatus).Scan(ctx, &values); err == nil || !strings.Contains(err.Error(), "refunded") {
+		t.Errorf("scanning an unknown string: %v, %v", values, err)
 	}
 }
 

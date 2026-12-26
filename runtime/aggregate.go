@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	stdsql "database/sql"
+	"slices"
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
@@ -16,6 +17,7 @@ type Aggregation struct {
 	table  string
 	err    error
 	fields []string
+	dests  []func(dst any) any // for each of fields, see Codec
 	fns    []protent.AggregateFunc
 	build  func(ctx context.Context) *sql.Selector
 }
@@ -27,7 +29,28 @@ func (q *Query[M, P, K]) GroupBy(field string, fields ...string) *Aggregation {
 	q = q.Clone()
 	a := q.aggregation(q.page)
 	a.fields, a.err = fields, cmp.Or(q.table.known(fields...), q.checkPage())
+	if a.err == nil {
+		for _, name := range fields {
+			a.dests = append(a.dests, q.table.byName[name].Codec.dest)
+		}
+	}
 	return a
+}
+
+// groupRows are the rows of groups. The columns of dests come first.
+type groupRows struct {
+	sql.ColumnScanner
+	dests []func(dst any) any
+}
+
+func (r groupRows) Scan(dst ...any) error {
+	dst = slices.Clone(dst) // ScanSlice reads its own afterwards
+	for i, dest := range r.dests {
+		if dest != nil {
+			dst[i] = dest(dst[i])
+		}
+	}
+	return r.ColumnScanner.Scan(dst...)
 }
 
 // Aggregate computes aggregates over all matching rows. As with Count, Order,
@@ -57,8 +80,9 @@ func (a *Aggregation) Aggregate(fns ...protent.AggregateFunc) *Aggregation {
 
 // Scan reads the result into v, a pointer to a slice. The elements are structs
 // whose fields match the result columns by their sql or json tag or name, or
-// plain values if there is one column. A column of enum_string holds the stored
-// text: protent.QueryAs reads groups into messages, and with them such an enum.
+// plain values if there is one column. A group by a column of enum_string can be
+// read as the enum or, with a string, as the stored text. protent.QueryAs reads
+// groups into messages.
 func (a *Aggregation) Scan(ctx context.Context, v any) error {
 	query, args, err := a.statement(ctx)
 	if err != nil {
@@ -69,7 +93,7 @@ func (a *Aggregation) Scan(ctx context.Context, v any) error {
 		return wrapError("aggregate", a.table, err)
 	}
 	defer rows.Close() //nolint:errcheck // ScanSlice reports a failed read
-	return wrapError("aggregate", a.table, sql.ScanSlice(rows, v))
+	return wrapError("aggregate", a.table, sql.ScanSlice(groupRows{rows, a.dests}, v))
 }
 
 // Query returns the statement and its arguments, for protent.QueryAs. Err reports

@@ -30,6 +30,9 @@ type Codec[M any] struct {
 	assign func(dst, src *M)
 	// length is nil for a field without a length.
 	length func(m *M) int
+	// dest returns what reads the column into dst, a pointer that is not in a
+	// message. It is nil if the driver value fits as it is.
+	dest func(dst any) any
 }
 
 type scalar interface {
@@ -185,6 +188,7 @@ func EnumString[M any, E ~int32](enum *Enum[E], field func(*M) *E) Codec[M] {
 			return nil
 		},
 		assign: assign(field),
+		dest:   enum.dest,
 	}
 }
 
@@ -216,6 +220,7 @@ func OptionalEnumString[M any, E ~int32](enum *Enum[E], field func(*M) **E) Code
 			return nil
 		},
 		assign: assign(field),
+		dest:   enum.dest,
 	}
 }
 
