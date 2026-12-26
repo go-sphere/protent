@@ -407,6 +407,19 @@ func HasSMSOutboxByAdminIdWith(ps ...predicate.SMSOutbox) predicate.Admin {
 	return runtime.HasReferencing(refSMSOutboxByAdminId, ps...)
 }
 
+var refReplyByAdminId = runtime.Reference{Table: "replies", Key: "id", Column: "admin_id", RefTable: Table, RefKey: FieldId}
+
+// HasReplyByAdminId matches the rows that the admin_id of a Reply points to.
+func HasReplyByAdminId() predicate.Admin {
+	return runtime.HasReferencing[predicate.Reply](refReplyByAdminId)
+}
+
+// HasReplyByAdminIdWith matches the rows that the admin_id of a Reply matching
+// all predicates points to.
+func HasReplyByAdminIdWith(ps ...predicate.Reply) predicate.Admin {
+	return runtime.HasReferencing(refReplyByAdminId, ps...)
+}
+
 // Redact clears the sensitive fields of m in place and returns m.
 func Redact(m *dbpb.Admin) *dbpb.Admin {
 	if m != nil {

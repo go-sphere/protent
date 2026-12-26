@@ -41,6 +41,7 @@ buf generate                   # after a change in proto/
 | Optimistic lock | `EditSku` |
 | A value that changes with every update (`update_func`) | `Product.revision` |
 | Conditions the database keeps, whatever the services do (`checks`) | `Sku` |
+| Foreign keys, one of each kind | `Session`, `Order.user_id`, `AuditLog` |
 | Tree with a recursive query | `Invited`, `categoryTree` |
 | Groups without a join | `OrdersByStatus` |
 | Join of four tables with groups | `SalesByCategory` |

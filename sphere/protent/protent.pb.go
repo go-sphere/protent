@@ -127,6 +127,63 @@ func (TimeUnit) EnumDescriptor() ([]byte, []int) {
 	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{1}
 }
 
+// OnDelete is what a foreign key does when the row it points to is deleted.
+type OnDelete int32
+
+const (
+	// ON_DELETE_UNSPECIFIED means that there is no foreign key.
+	OnDelete_ON_DELETE_UNSPECIFIED OnDelete = 0
+	// ON_DELETE_RESTRICT makes the delete fail with a ConstraintError.
+	OnDelete_ON_DELETE_RESTRICT OnDelete = 1
+	// ON_DELETE_CASCADE deletes this row as well.
+	OnDelete_ON_DELETE_CASCADE OnDelete = 2
+	// ON_DELETE_SET_NULL sets the column to NULL. It must be optional.
+	OnDelete_ON_DELETE_SET_NULL OnDelete = 3
+)
+
+// Enum value maps for OnDelete.
+var (
+	OnDelete_name = map[int32]string{
+		0: "ON_DELETE_UNSPECIFIED",
+		1: "ON_DELETE_RESTRICT",
+		2: "ON_DELETE_CASCADE",
+		3: "ON_DELETE_SET_NULL",
+	}
+	OnDelete_value = map[string]int32{
+		"ON_DELETE_UNSPECIFIED": 0,
+		"ON_DELETE_RESTRICT":    1,
+		"ON_DELETE_CASCADE":     2,
+		"ON_DELETE_SET_NULL":    3,
+	}
+)
+
+func (x OnDelete) Enum() *OnDelete {
+	p := new(OnDelete)
+	*p = x
+	return p
+}
+
+func (x OnDelete) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OnDelete) Descriptor() protoreflect.EnumDescriptor {
+	return file_sphere_protent_protent_proto_enumTypes[2].Descriptor()
+}
+
+func (OnDelete) Type() protoreflect.EnumType {
+	return &file_sphere_protent_protent_proto_enumTypes[2]
+}
+
+func (x OnDelete) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OnDelete.Descriptor instead.
+func (OnDelete) EnumDescriptor() ([]byte, []int) {
+	return file_sphere_protent_protent_proto_rawDescGZIP(), []int{2}
+}
+
 // Table marks a top-level message as a database table. A message without this
 // option is ignored. The message must have a field named "id", which is the
 // primary key: an integer or a string. The database generates an integer, unless
@@ -391,8 +448,8 @@ type Column struct {
 	// time_unit is the unit of an integer auto_time column.
 	TimeUnit TimeUnit `protobuf:"varint,12,opt,name=time_unit,json=timeUnit,proto3,enum=sphere.protent.TimeUnit" json:"time_unit,omitempty"`
 	// references is the full name of the message this column points to, such as
-	// "dbpb.Admin". It generates predicates; it creates no foreign key and no
-	// index.
+	// "dbpb.Admin". It generates predicates. It creates no index, and a foreign key
+	// only with on_delete.
 	References string `protobuf:"bytes,13,opt,name=references,proto3" json:"references,omitempty"`
 	// sql_type maps a dialect ("mysql", "sqlite3") to a column type, such as
 	// "decimal(10,2)". MariaDB uses "mysql". The type must hold what the field
@@ -406,7 +463,11 @@ type Column struct {
 	// update_func names a function, registered like that of default_func, whose
 	// result every update writes unless it sets the column. Like auto_time, an
 	// update never takes the value from a message.
-	UpdateFunc    string `protobuf:"bytes,16,opt,name=update_func,json=updateFunc,proto3" json:"update_func,omitempty"`
+	UpdateFunc string `protobuf:"bytes,16,opt,name=update_func,json=updateFunc,proto3" json:"update_func,omitempty"`
+	// on_delete makes references a foreign key and says what happens to this row when
+	// the one it points to is deleted. The column must be optional or required, since
+	// an unset field is stored as zero otherwise, and the first one of an index.
+	OnDelete      OnDelete `protobuf:"varint,17,opt,name=on_delete,json=onDelete,proto3,enum=sphere.protent.OnDelete" json:"on_delete,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +614,13 @@ func (x *Column) GetUpdateFunc() string {
 	return ""
 }
 
+func (x *Column) GetOnDelete() OnDelete {
+	if x != nil {
+		return x.OnDelete
+	}
+	return OnDelete_ON_DELETE_UNSPECIFIED
+}
+
 var file_sphere_protent_protent_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
@@ -622,7 +690,7 @@ const file_sphere_protent_protent_proto_rawDesc = "" +
 	"\x05where\x18\x06 \x01(\tR\x05where\x1a9\n" +
 	"\vPrefixEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xd2\x04\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\x89\x05\n" +
 	"\x06Column\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06ignore\x18\x02 \x01(\bR\x06ignore\x12\x16\n" +
@@ -643,7 +711,8 @@ const file_sphere_protent_protent_proto_rawDesc = "" +
 	"\bsql_type\x18\x0e \x03(\v2#.sphere.protent.Column.SqlTypeEntryR\asqlType\x12\x1c\n" +
 	"\tcollation\x18\x0f \x01(\tR\tcollation\x12\x1f\n" +
 	"\vupdate_func\x18\x10 \x01(\tR\n" +
-	"updateFunc\x1a:\n" +
+	"updateFunc\x125\n" +
+	"\ton_delete\x18\x11 \x01(\x0e2\x18.sphere.protent.OnDeleteR\bonDelete\x1a:\n" +
 	"\fSqlTypeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*Q\n" +
@@ -654,7 +723,12 @@ const file_sphere_protent_protent_proto_rawDesc = "" +
 	"\bTimeUnit\x12\x19\n" +
 	"\x15TIME_UNIT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10TIME_UNIT_SECOND\x10\x01\x12\x13\n" +
-	"\x0fTIME_UNIT_MILLI\x10\x02:O\n" +
+	"\x0fTIME_UNIT_MILLI\x10\x02*l\n" +
+	"\bOnDelete\x12\x19\n" +
+	"\x15ON_DELETE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12ON_DELETE_RESTRICT\x10\x01\x12\x15\n" +
+	"\x11ON_DELETE_CASCADE\x10\x02\x12\x16\n" +
+	"\x12ON_DELETE_SET_NULL\x10\x03:O\n" +
 	"\x05table\x12\x1f.google.protobuf.MessageOptions\x18\xa8\xe4\x94A \x01(\v2\x15.sphere.protent.TableR\x05table:P\n" +
 	"\x06column\x12\x1d.google.protobuf.FieldOptions\x18\xb2\xe4\x94A \x01(\v2\x16.sphere.protent.ColumnR\x06column:E\n" +
 	"\venum_string\x12!.google.protobuf.EnumValueOptions\x18\xbc\xe4\x94A \x01(\tR\n" +
@@ -673,38 +747,40 @@ func file_sphere_protent_protent_proto_rawDescGZIP() []byte {
 	return file_sphere_protent_protent_proto_rawDescData
 }
 
-var file_sphere_protent_protent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_sphere_protent_protent_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_sphere_protent_protent_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_sphere_protent_protent_proto_goTypes = []any{
 	(AutoTime)(0),                         // 0: sphere.protent.AutoTime
 	(TimeUnit)(0),                         // 1: sphere.protent.TimeUnit
-	(*Table)(nil),                         // 2: sphere.protent.Table
-	(*Check)(nil),                         // 3: sphere.protent.Check
-	(*Index)(nil),                         // 4: sphere.protent.Index
-	(*Column)(nil),                        // 5: sphere.protent.Column
-	nil,                                   // 6: sphere.protent.Index.PrefixEntry
-	nil,                                   // 7: sphere.protent.Column.SqlTypeEntry
-	(*descriptorpb.MessageOptions)(nil),   // 8: google.protobuf.MessageOptions
-	(*descriptorpb.FieldOptions)(nil),     // 9: google.protobuf.FieldOptions
-	(*descriptorpb.EnumValueOptions)(nil), // 10: google.protobuf.EnumValueOptions
+	(OnDelete)(0),                         // 2: sphere.protent.OnDelete
+	(*Table)(nil),                         // 3: sphere.protent.Table
+	(*Check)(nil),                         // 4: sphere.protent.Check
+	(*Index)(nil),                         // 5: sphere.protent.Index
+	(*Column)(nil),                        // 6: sphere.protent.Column
+	nil,                                   // 7: sphere.protent.Index.PrefixEntry
+	nil,                                   // 8: sphere.protent.Column.SqlTypeEntry
+	(*descriptorpb.MessageOptions)(nil),   // 9: google.protobuf.MessageOptions
+	(*descriptorpb.FieldOptions)(nil),     // 10: google.protobuf.FieldOptions
+	(*descriptorpb.EnumValueOptions)(nil), // 11: google.protobuf.EnumValueOptions
 }
 var file_sphere_protent_protent_proto_depIdxs = []int32{
-	4,  // 0: sphere.protent.Table.indexes:type_name -> sphere.protent.Index
-	3,  // 1: sphere.protent.Table.checks:type_name -> sphere.protent.Check
-	6,  // 2: sphere.protent.Index.prefix:type_name -> sphere.protent.Index.PrefixEntry
+	5,  // 0: sphere.protent.Table.indexes:type_name -> sphere.protent.Index
+	4,  // 1: sphere.protent.Table.checks:type_name -> sphere.protent.Check
+	7,  // 2: sphere.protent.Index.prefix:type_name -> sphere.protent.Index.PrefixEntry
 	0,  // 3: sphere.protent.Column.auto_time:type_name -> sphere.protent.AutoTime
 	1,  // 4: sphere.protent.Column.time_unit:type_name -> sphere.protent.TimeUnit
-	7,  // 5: sphere.protent.Column.sql_type:type_name -> sphere.protent.Column.SqlTypeEntry
-	8,  // 6: sphere.protent.table:extendee -> google.protobuf.MessageOptions
-	9,  // 7: sphere.protent.column:extendee -> google.protobuf.FieldOptions
-	10, // 8: sphere.protent.enum_string:extendee -> google.protobuf.EnumValueOptions
-	2,  // 9: sphere.protent.table:type_name -> sphere.protent.Table
-	5,  // 10: sphere.protent.column:type_name -> sphere.protent.Column
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	9,  // [9:11] is the sub-list for extension type_name
-	6,  // [6:9] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	8,  // 5: sphere.protent.Column.sql_type:type_name -> sphere.protent.Column.SqlTypeEntry
+	2,  // 6: sphere.protent.Column.on_delete:type_name -> sphere.protent.OnDelete
+	9,  // 7: sphere.protent.table:extendee -> google.protobuf.MessageOptions
+	10, // 8: sphere.protent.column:extendee -> google.protobuf.FieldOptions
+	11, // 9: sphere.protent.enum_string:extendee -> google.protobuf.EnumValueOptions
+	3,  // 10: sphere.protent.table:type_name -> sphere.protent.Table
+	6,  // 11: sphere.protent.column:type_name -> sphere.protent.Column
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	10, // [10:12] is the sub-list for extension type_name
+	7,  // [7:10] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_sphere_protent_protent_proto_init() }
@@ -717,7 +793,7 @@ func file_sphere_protent_protent_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sphere_protent_protent_proto_rawDesc), len(file_sphere_protent_protent_proto_rawDesc)),
-			NumEnums:      2,
+			NumEnums:      3,
 			NumMessages:   6,
 			NumExtensions: 3,
 			NumServices:   0,

@@ -112,3 +112,16 @@ func ValueNotIn(vs ...[]byte) predicate.Setting {
 func ByValue(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldValue, opts...).ToFunc()
 }
+
+var refReplyBySettingId = runtime.Reference{Table: "replies", Key: "id", Column: "setting_id", RefTable: Table, RefKey: FieldId}
+
+// HasReplyBySettingId matches the rows that the setting_id of a Reply points to.
+func HasReplyBySettingId() predicate.Setting {
+	return runtime.HasReferencing[predicate.Reply](refReplyBySettingId)
+}
+
+// HasReplyBySettingIdWith matches the rows that the setting_id of a Reply matching
+// all predicates points to.
+func HasReplyBySettingIdWith(ps ...predicate.Reply) predicate.Setting {
+	return runtime.HasReferencing(refReplyBySettingId, ps...)
+}

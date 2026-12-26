@@ -167,7 +167,7 @@ func (x *DailySales) GetAmount() int64 {
 type AuditLog struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// actor_id is NULL for jobs.
+	// actor_id is NULL for jobs, and after the user is deleted.
 	ActorId       *int64           `protobuf:"varint,2,opt,name=actor_id,json=actorId,proto3,oneof" json:"actor_id,omitempty"`
 	Action        string           `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
 	Detail        *structpb.Struct `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
@@ -263,10 +263,10 @@ const file_shopdb_system_proto_rawDesc = "" +
 	"\vdaily_sales\x12\x13\n" +
 	"\x03day\n" +
 	"\n" +
-	"product_id\x10\x01\"\xee\x01\n" +
+	"product_id\x10\x01\"\xf1\x01\n" +
 	"\bAuditLog\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\x123\n" +
-	"\bactor_id\x18\x02 \x01(\x03B\x13\x92\xa3\xa6\x89\x04\rj\vshopdb.UserH\x00R\aactorId\x88\x01\x01\x12\"\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x126\n" +
+	"\bactor_id\x18\x02 \x01(\x03B\x16\x92\xa3\xa6\x89\x04\x10j\vshopdb.User\x88\x01\x03H\x00R\aactorId\x88\x01\x01\x12\"\n" +
 	"\x06action\x18\x03 \x01(\tB\n" +
 	"\x92\xa3\xa6\x89\x04\x040\x018@R\x06action\x12/\n" +
 	"\x06detail\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x06detail\x12'\n" +

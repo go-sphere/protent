@@ -158,8 +158,17 @@ var ticketColumns = []*schema.Column{
 	{Name: "code", Type: field.TypeString, Unique: true, Size: 20, Collation: "utf8mb4_general_ci", Default: ""},
 }
 
+var replyColumns = []*schema.Column{
+	{Name: "id", Type: field.TypeInt64, Increment: true},
+	{Name: "ticket_id", Type: field.TypeInt64, Default: 0},
+	{Name: "parent_id", Type: field.TypeInt64, Nullable: true},
+	{Name: "admin_id", Type: field.TypeInt64, Nullable: true},
+	{Name: "setting_id", Type: field.TypeString, Unique: true, Nullable: true},
+	{Name: "created_at", Type: field.TypeInt64, Default: 0},
+}
+
 // Tables is the schema of the database.
-var Tables = []*schema.Table{
+var Tables = withForeignKeys([]*schema.Table{
 	{
 		Name:       "admins",
 		Columns:    adminColumns,
@@ -253,4 +262,28 @@ var Tables = []*schema.Table{
 			"tickets_queue_16fc3023":    "queue <> 'it''s'",
 		}},
 	},
+	{
+		Name:       "replies",
+		Columns:    replyColumns,
+		PrimaryKey: replyColumns[:1],
+		Indexes: []*schema.Index{
+			{Name: "reply_ticket_id_created_at", Columns: []*schema.Column{replyColumns[1], replyColumns[5]}, Annotation: &entsql.IndexAnnotation{DescColumns: map[string]bool{"created_at": true}}},
+			{Name: "reply_parent_id", Columns: []*schema.Column{replyColumns[2]}},
+			{Name: "reply_admin_id", Columns: []*schema.Column{replyColumns[3]}},
+		},
+	},
+})
+
+func withForeignKeys(tables []*schema.Table) []*schema.Table {
+	byName := make(map[string]*schema.Table, len(tables))
+	for _, t := range tables {
+		byName[t.Name] = t
+	}
+	byName["replies"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "replies_ticket_id_fkey", Columns: []*schema.Column{replyColumns[1]}, RefTable: byName["tickets"], RefColumns: ticketColumns[:1], OnDelete: schema.Cascade},
+		{Symbol: "replies_parent_id_fkey", Columns: []*schema.Column{replyColumns[2]}, RefTable: byName["replies"], RefColumns: replyColumns[:1], OnDelete: schema.SetNull},
+		{Symbol: "replies_admin_id_fkey", Columns: []*schema.Column{replyColumns[3]}, RefTable: byName["admins"], RefColumns: adminColumns[:1], OnDelete: schema.Restrict},
+		{Symbol: "replies_setting_id_fkey", Columns: []*schema.Column{replyColumns[4]}, RefTable: byName["settings"], RefColumns: settingColumns[:1], OnDelete: schema.Cascade},
+	}
+	return tables
 }

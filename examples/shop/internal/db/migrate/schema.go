@@ -207,7 +207,7 @@ var auditLogColumns = []*schema.Column{
 }
 
 // Tables is the schema of the database.
-var Tables = []*schema.Table{
+var Tables = withForeignKeys([]*schema.Table{
 	{
 		Name:       "users",
 		Columns:    userColumns,
@@ -355,4 +355,21 @@ var Tables = []*schema.Table{
 			{Name: "auditlog_actor_id", Columns: []*schema.Column{auditLogColumns[1]}},
 		},
 	},
+})
+
+func withForeignKeys(tables []*schema.Table) []*schema.Table {
+	byName := make(map[string]*schema.Table, len(tables))
+	for _, t := range tables {
+		byName[t.Name] = t
+	}
+	byName["user_sessions"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "user_sessions_user_id_fkey", Columns: []*schema.Column{sessionColumns[1]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.Cascade},
+	}
+	byName["orders"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "orders_user_id_fkey", Columns: []*schema.Column{orderColumns[2]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.Restrict},
+	}
+	byName["audit_logs"].ForeignKeys = []*schema.ForeignKey{
+		{Symbol: "audit_logs_actor_id_fkey", Columns: []*schema.Column{auditLogColumns[1]}, RefTable: byName["users"], RefColumns: userColumns[:1], OnDelete: schema.SetNull},
+	}
+	return tables
 }

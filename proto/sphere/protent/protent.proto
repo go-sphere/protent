@@ -72,6 +72,18 @@ enum TimeUnit {
   TIME_UNIT_MILLI = 2;
 }
 
+// OnDelete is what a foreign key does when the row it points to is deleted.
+enum OnDelete {
+  // ON_DELETE_UNSPECIFIED means that there is no foreign key.
+  ON_DELETE_UNSPECIFIED = 0;
+  // ON_DELETE_RESTRICT makes the delete fail with a ConstraintError.
+  ON_DELETE_RESTRICT = 1;
+  // ON_DELETE_CASCADE deletes this row as well.
+  ON_DELETE_CASCADE = 2;
+  // ON_DELETE_SET_NULL sets the column to NULL. It must be optional.
+  ON_DELETE_SET_NULL = 3;
+}
+
 // Column describes how a field is stored. Every field of a table message is a
 // column, with or without this option:
 //
@@ -111,8 +123,8 @@ message Column {
   // time_unit is the unit of an integer auto_time column.
   TimeUnit time_unit = 12;
   // references is the full name of the message this column points to, such as
-  // "dbpb.Admin". It generates predicates; it creates no foreign key and no
-  // index.
+  // "dbpb.Admin". It generates predicates. It creates no index, and a foreign key
+  // only with on_delete.
   string references = 13;
   // sql_type maps a dialect ("mysql", "sqlite3") to a column type, such as
   // "decimal(10,2)". MariaDB uses "mysql". The type must hold what the field
@@ -127,6 +139,10 @@ message Column {
   // result every update writes unless it sets the column. Like auto_time, an
   // update never takes the value from a message.
   string update_func = 16;
+  // on_delete makes references a foreign key and says what happens to this row when
+  // the one it points to is deleted. The column must be optional or required, since
+  // an unset field is stored as zero otherwise, and the first one of an index.
+  OnDelete on_delete = 17;
 }
 
 extend google.protobuf.MessageOptions {

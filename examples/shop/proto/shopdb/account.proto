@@ -106,6 +106,7 @@ message Session {
     immutable: true
     required: true
     references: "shopdb.User"
+    on_delete: ON_DELETE_CASCADE
   }];
   string token_hash = 3 [(sphere.protent.column) = {
     unique: true

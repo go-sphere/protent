@@ -391,3 +391,16 @@ func CodeNotIn(vs ...string) predicate.Ticket {
 func ByCode(opts ...sql.OrderTermOption) func(*sql.Selector) {
 	return sql.OrderByField(FieldCode, opts...).ToFunc()
 }
+
+var refReplyByTicketId = runtime.Reference{Table: "replies", Key: "id", Column: "ticket_id", RefTable: Table, RefKey: FieldId}
+
+// HasReplyByTicketId matches the rows that the ticket_id of a Reply points to.
+func HasReplyByTicketId() predicate.Ticket {
+	return runtime.HasReferencing[predicate.Reply](refReplyByTicketId)
+}
+
+// HasReplyByTicketIdWith matches the rows that the ticket_id of a Reply matching
+// all predicates points to.
+func HasReplyByTicketIdWith(ps ...predicate.Reply) predicate.Ticket {
+	return runtime.HasReferencing(refReplyByTicketId, ps...)
+}

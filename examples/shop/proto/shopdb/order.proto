@@ -53,6 +53,7 @@ message Order {
     immutable: true
     required: true
     references: "shopdb.User"
+    on_delete: ON_DELETE_RESTRICT
   }];
   OrderStatus status = 4 [(sphere.protent.column) = {default: "ORDER_STATUS_PENDING"}];
   int64 goods_amount = 5;

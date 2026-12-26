@@ -30,6 +30,8 @@ type table struct {
 	Columns []*column // the primary key first
 	Indexes []index
 	Checks  []check
+	// ForeignKeys holds the columns that have one.
+	ForeignKeys []*column
 	// Sensitive holds every sensitive field, those without a column included.
 	Sensitive []*protogen.Field
 	// ReferencedBy holds the columns of any table that point to this one.
@@ -48,6 +50,8 @@ type column struct {
 	Enum     *enumStrings // for a field, or its values, stored as enum strings
 	Optional bool         // has a pointer, or nil for bytes
 	Target   *table       // the table of references
+	// ForeignKey is the name of the constraint, or empty.
+	ForeignKey string
 	// Literal is the default of a scalar as a Go expression, and EnumDefault that
 	// of an enum. DBLiteral is the one of the database schema.
 	Literal, DBLiteral string

@@ -17,8 +17,8 @@ import (
 )
 
 // Migrate creates the missing tables, columns and indexes, and changes the
-// ones that differ. It drops foreign keys, but no table, column or index unless
-// schema.WithDropColumn or schema.WithDropIndex is given.
+// ones that differ. It drops foreign keys that are not in tables, but no table, column
+// or index unless schema.WithDropColumn or schema.WithDropIndex is given.
 //
 // A column that no longer accepts NULL gets its default where it was NULL.
 //

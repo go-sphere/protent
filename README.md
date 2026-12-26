@@ -159,6 +159,27 @@ change of these options, and fails if a new check does not hold for a row that i
 already there. An upsert on a unique index with `where` needs `OnConflict` with
 `sql.ConflictWhere`.
 
+## Foreign keys
+
+`references` generates predicates, and with `on_delete` it is a foreign key as well:
+
+```proto
+int64 author_id = 2 [(sphere.protent.column) = {
+  required: true
+  references: "blogpb.Author"
+  on_delete: ON_DELETE_CASCADE
+}];
+```
+
+- The field must be `optional`, which stores NULL when it is unset, or `required`. Zero
+  is not NULL, and there is no row with that key. `ON_DELETE_SET_NULL` needs `optional`.
+- The column must be the first one of an index, or `unique`.
+- A write that breaks a foreign key, or a delete that `ON_DELETE_RESTRICT` stops, is a
+  `ConstraintError`.
+- `Migrate` fails if a row points to nothing. Before you add `on_delete` to a table with
+  rows, delete those or set the column to NULL, also where 0 stood for none.
+- SQLite keeps foreign keys only on a connection with `_pragma=foreign_keys(1)`.
+
 ## Writing messages
 
 `SetAdmin(msg)`, which every builder of the table `Admin` has, copies the fields of
@@ -237,7 +258,7 @@ with these changes:
 
 - NULL in a column that no longer accepts it becomes the default, usually the zero
   value. Columns of `optional`, `Timestamp` and message fields keep it.
-- Foreign keys are dropped. Their indexes stay.
+- Foreign keys are dropped, except where a column has `on_delete`. Their indexes stay.
 - On MySQL and MariaDB, an `ENUM` column becomes `varchar(255)` and a
   `timestamp` column becomes `datetime(6)`.
 
@@ -292,7 +313,7 @@ order, err := protent.InTx(ctx, client, func(ctx context.Context, tx *db.Client)
 
 - Names follow `protoc-gen-go`: `FieldUid` and `.Id`, not `FieldUID` and `.ID`.
 - There are no edges. `references` generates predicates such as `HasUidWith`, but
-  no foreign key and no index.
+  no index, and a foreign key only with `on_delete`.
 - `Select` still returns messages, in which the other fields are zero. Read the
   distinct values of a column with `GroupBy(field).Scan(ctx, &values)`.
 - There is no predicate without an operator, `admin.Username("bob")`, and no

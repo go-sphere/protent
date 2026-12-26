@@ -53,3 +53,6 @@ type SMSOutbox func(*sql.Selector)
 
 // Ticket is a condition on tickets.
 type Ticket func(*sql.Selector)
+
+// Reply is a condition on replies.
+type Reply func(*sql.Selector)

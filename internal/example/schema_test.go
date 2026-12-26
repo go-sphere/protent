@@ -10,6 +10,7 @@ import (
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 	"github.com/go-sphere/protent/ent/schema/field"
 	"github.com/go-sphere/protent/internal/example/db/ticket"
+	"github.com/go-sphere/protent/internal/example/dbpb"
 	"github.com/go-sphere/protent/internal/example/other"
 	"github.com/go-sphere/protent/runtime"
 )
@@ -81,6 +82,109 @@ func TestUpdateFunc(t *testing.T) {
 	created := must[*other.Ticket](t)(client.Ticket.Create().SetTicket(&other.Ticket{Code: "b", Revision: 7}).Save(ctx))
 	if created.Revision != 7 {
 		t.Errorf("Create with a message: revision %d", created.Revision)
+	}
+}
+
+func TestForeignKeys(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+	root := must[*dbpb.Admin](t)(client.Admin.Create().SetUsername("root").SetPassword("p").Save(ctx))
+	if err := client.Setting.Create().SetId("s").Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	a := must[*other.Ticket](t)(client.Ticket.Create().SetCode("a").Save(ctx))
+	b := must[*other.Ticket](t)(client.Ticket.Create().SetCode("b").Save(ctx))
+	first := must[*other.Reply](t)(client.Reply.Create().SetTicketId(a.Id).SetAdminId(root.Id).Save(ctx))
+	second := must[*other.Reply](t)(client.Reply.Create().SetTicketId(b.Id).SetParentId(first.Id).SetSettingId("s").Save(ctx))
+
+	if err := client.Reply.Create().Exec(ctx); !protent.IsValidationError(err) {
+		t.Errorf("a reply without a ticket: %v", err)
+	}
+	if err := client.Reply.Create().SetTicketId(-1).Exec(ctx); !protent.IsConstraintError(err) {
+		t.Errorf("a reply to no ticket: %v", err)
+	}
+	if err := client.Reply.UpdateOneID(first.Id).SetParentId(-1).Exec(ctx); !protent.IsConstraintError(err) {
+		t.Errorf("an update to no parent: %v", err)
+	}
+	if err := client.Admin.DeleteOneID(root.Id).Exec(ctx); !protent.IsConstraintError(err) {
+		t.Errorf("RESTRICT: %v", err)
+	}
+	if err := client.Ticket.DeleteOneID(a.Id).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	left := must[*other.Reply](t)(client.Reply.Query().Only(ctx)) // CASCADE deleted the first
+	if left.Id != second.Id || left.ParentId != nil || left.GetSettingId() != "s" {
+		t.Errorf("SET NULL: %v", left)
+	}
+	if err := client.Admin.DeleteOneID(root.Id).Exec(ctx); err != nil {
+		t.Errorf("nothing refers to the admin: %v", err)
+	}
+	if err := client.Setting.DeleteOneID("s").Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := must[int](t)(client.Reply.Query().Count(ctx)); n != 0 {
+		t.Errorf("CASCADE with a string key: %d replies", n)
+	}
+}
+
+// TestChangeForeignKeys: the row with a parent stays, whatever changes.
+func TestChangeForeignKeys(t *testing.T) {
+	without := func() []*schema.Table {
+		tables := family(schema.Cascade, "a")
+		tables[1].ForeignKeys = nil
+		return tables
+	}
+	with := func(on schema.ReferenceOption) func() []*schema.Table {
+		return func() []*schema.Table { return family(on, "a") }
+	}
+	for name, test := range map[string]struct{ from, to func() []*schema.Table }{
+		"added":   {without, with(schema.SetNull)},
+		"changed": {with(schema.Restrict), with(schema.Cascade)},
+		"removed": {with(schema.Cascade), without},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			drv := openEmpty(t)
+			migrate := func(tables []*schema.Table) int {
+				t.Helper()
+				var stmts []string
+				if err := runtime.Migrate(ctx, drv, tables, recordStatements(&stmts)); err != nil {
+					t.Fatal(err)
+				}
+				return len(stmts)
+			}
+			migrate(test.from())
+			for _, stmt := range []string{"INSERT INTO parents (id) VALUES (1)", "INSERT INTO children (parent_id) VALUES (1)"} {
+				if _, err := drv.ExecContext(ctx, stmt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if migrate(test.to()) == 0 {
+				t.Error("the change was ignored")
+			}
+			if n := migrate(test.to()); n != 0 {
+				t.Errorf("a repeated migration has %d statements", n)
+			}
+			if n := references(t, drv); n != 1 {
+				t.Errorf("%d of 1 references are left", n)
+			}
+		})
+	}
+
+	// A row that points to nothing stops the migration.
+	ctx := t.Context()
+	drv := openEmpty(t)
+	if err := runtime.Migrate(ctx, drv, without()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := drv.ExecContext(ctx, "INSERT INTO children (parent_id) VALUES (7)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.Migrate(ctx, drv, family(schema.Cascade, "a")); err == nil {
+		t.Error("a dangling reference: no error")
+	}
+	if n := references(t, drv); n != 1 {
+		t.Errorf("%d of 1 references are left", n)
 	}
 }
 

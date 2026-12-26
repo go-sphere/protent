@@ -8,7 +8,7 @@ var {{lower .GoName}}Columns = []*{{schema "Column"}}{
 }
 {{end}}
 // Tables is the schema of the database.
-var Tables = []*{{schema "Table"}}{
+var Tables = {{if .ForeignKeys}}withForeignKeys({{end}}[]*{{schema "Table"}}{
 {{- range .Tables}}{{$columns := printf "%sColumns" (lower .GoName)}}
 	{
 		Name: {{quote .Name}},
@@ -31,4 +31,20 @@ var Tables = []*{{schema "Table"}}{
 {{- end}}
 	},
 {{- end}}
+}{{if .ForeignKeys}})
+
+func withForeignKeys(tables []*{{schema "Table"}}) []*{{schema "Table"}} {
+	byName := make(map[string]*{{schema "Table"}}, len(tables))
+	for _, t := range tables {
+		byName[t.Name] = t
+	}
+{{- range .Tables}}{{if .ForeignKeys}}{{$columns := printf "%sColumns" (lower .GoName)}}
+	byName[{{quote .Name}}].ForeignKeys = []*{{schema "ForeignKey"}}{
+{{- range .ForeignKeys}}
+		{Symbol: {{quote .ForeignKey}}, Columns: []*{{schema "Column"}}{ {{- $columns}}[{{.Index}}]}, RefTable: byName[{{quote .Target.Name}}], RefColumns: {{lower .Target.GoName}}Columns[:1], OnDelete: {{onDelete .}}},
+{{- end}}
+	}
+{{- end}}{{end}}
+	return tables
 }
+{{- end}}

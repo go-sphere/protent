@@ -353,6 +353,9 @@ func (p *parser) checkOptions(c *column) {
 			p.failf(d, "the collation %q may only have letters, digits and underscores", name)
 		}
 	}
+	if o.GetOnDelete() != 0 {
+		p.checkForeignKey(c)
+	}
 	if o.GetUpdateFunc() != "" && (o.GetImmutable() || o.GetAutoTime() != 0) {
 		p.failf(d, "update_func cannot be combined with immutable or auto_time")
 	}
@@ -371,6 +374,18 @@ func (p *parser) checkOptions(c *column) {
 	}
 	if sources > 1 {
 		p.failf(d, "default, default_func and auto_time exclude each other")
+	}
+}
+
+func (p *parser) checkForeignKey(c *column) {
+	d, o := c.Field.Desc, c.Opts
+	switch {
+	case o.GetReferences() == "":
+		p.failf(d, "on_delete needs references")
+	case o.GetOnDelete() == protentpb.OnDelete_ON_DELETE_SET_NULL && !c.Optional:
+		p.failf(d, "ON_DELETE_SET_NULL needs an optional field")
+	case !c.Optional && !o.GetRequired() && !c.IsKey():
+		p.failf(d, "a column with on_delete must be optional or required: an unset field is stored as zero, and there is no such row")
 	}
 }
 
@@ -746,6 +761,22 @@ func (p *parser) usedEnums() []*enumStrings {
 	return out
 }
 
+// parseForeignKey adds the foreign key of a column whose target is known.
+func (p *parser) parseForeignKey(c *column) {
+	d, key := c.Field.Desc, c.Target.Key()
+	if c.IsString() && c.Opts.GetCollation() != key.Opts.GetCollation() || c.Opts.GetSqlType()["mysql"] != key.Opts.GetSqlType()["mysql"] {
+		p.failf(d, "a foreign key needs the sql_type and the collation of the primary key it points to")
+	}
+	if !c.IsKey() && !c.Opts.GetUnique() && !slices.ContainsFunc(c.Table.Indexes, func(idx index) bool {
+		return idx.Columns[0] == c && idx.Where == "" && idx.Prefix[c] == 0
+	}) {
+		p.failf(d, "a foreign key needs an index that starts with %s: without one, every delete of a %s reads the whole table", c.Field.Desc.Name(), c.Target.GoName)
+	}
+	c.ForeignKey = c.Table.Name + "_" + c.Name + "_fkey"
+	p.checkIdent(d, "foreign key", c.ForeignKey)
+	c.Table.ForeignKeys = append(c.Table.ForeignKeys, c)
+}
+
 func (p *parser) resolveReferences(t *table) {
 	for _, c := range t.Columns {
 		name := c.Opts.GetReferences()
@@ -767,5 +798,8 @@ func (p *parser) resolveReferences(t *table) {
 		}
 		c.Target = target
 		target.ReferencedBy = append(target.ReferencedBy, c)
+		if c.Opts.GetOnDelete() != 0 {
+			p.parseForeignKey(c)
+		}
 	}
 }

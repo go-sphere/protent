@@ -127,6 +127,93 @@ func (x *Ticket) GetCode() string {
 	return ""
 }
 
+// Reply has a foreign key of each kind.
+type Reply struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Id       int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	TicketId int64                  `protobuf:"varint,2,opt,name=ticket_id,json=ticketId,proto3" json:"ticket_id,omitempty"`
+	// parent_id is NULL for the first reply of a thread.
+	ParentId *int64 `protobuf:"varint,3,opt,name=parent_id,json=parentId,proto3,oneof" json:"parent_id,omitempty"`
+	AdminId  *int64 `protobuf:"varint,4,opt,name=admin_id,json=adminId,proto3,oneof" json:"admin_id,omitempty"`
+	// setting_id has a unique index, and a string key.
+	SettingId     *string `protobuf:"bytes,5,opt,name=setting_id,json=settingId,proto3,oneof" json:"setting_id,omitempty"`
+	CreatedAt     int64   `protobuf:"varint,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Reply) Reset() {
+	*x = Reply{}
+	mi := &file_other_ticket_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Reply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Reply) ProtoMessage() {}
+
+func (x *Reply) ProtoReflect() protoreflect.Message {
+	mi := &file_other_ticket_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Reply.ProtoReflect.Descriptor instead.
+func (*Reply) Descriptor() ([]byte, []int) {
+	return file_other_ticket_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Reply) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *Reply) GetTicketId() int64 {
+	if x != nil {
+		return x.TicketId
+	}
+	return 0
+}
+
+func (x *Reply) GetParentId() int64 {
+	if x != nil && x.ParentId != nil {
+		return *x.ParentId
+	}
+	return 0
+}
+
+func (x *Reply) GetAdminId() int64 {
+	if x != nil && x.AdminId != nil {
+		return *x.AdminId
+	}
+	return 0
+}
+
+func (x *Reply) GetSettingId() string {
+	if x != nil && x.SettingId != nil {
+		return *x.SettingId
+	}
+	return ""
+}
+
+func (x *Reply) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
 var File_other_ticket_proto protoreflect.FileDescriptor
 
 const file_other_ticket_proto_rawDesc = "" +
@@ -154,7 +241,28 @@ const file_other_ticket_proto_rawDesc = "" +
 	"\x04body\x10\x14\x12?\n" +
 	"\tclosed_at\x1a\vticket_open2%closed_at IS NULL AND queue <> 'spam'\x1a+\n" +
 	"\bpriority\x12\x1fpriority >= 0 AND priority < 10\x1a\x19\n" +
-	"\x05queue\x12\x10queue <> 'it''s'B\x81\x01\n" +
+	"\x05queue\x12\x10queue <> 'it''s'\"\x9a\x03\n" +
+	"\x05Reply\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x128\n" +
+	"\tticket_id\x18\x02 \x01(\x03B\x1b\x92\xa3\xa6\x89\x04\x15 \x010\x01j\fother.Ticket\x88\x01\x02R\bticketId\x128\n" +
+	"\tparent_id\x18\x03 \x01(\x03B\x16\x92\xa3\xa6\x89\x04\x10j\vother.Reply\x88\x01\x03H\x00R\bparentId\x88\x01\x01\x125\n" +
+	"\badmin_id\x18\x04 \x01(\x03B\x15\x92\xa3\xa6\x89\x04\x0fj\n" +
+	"dbpb.Admin\x88\x01\x01H\x01R\aadminId\x88\x01\x01\x12=\n" +
+	"\n" +
+	"setting_id\x18\x05 \x01(\tB\x19\x92\xa3\xa6\x89\x04\x13\x18\x01j\fdbpb.Setting\x88\x01\x02H\x02R\tsettingId\x88\x01\x01\x12'\n" +
+	"\n" +
+	"created_at\x18\x06 \x01(\x03B\b\x92\xa3\xa6\x89\x04\x02X\x01R\tcreatedAt:D¢\xa6\x89\x04>\x12#\n" +
+	"\tticket_id\n" +
+	"\n" +
+	"created_at\"\n" +
+	"created_at\x12\v\n" +
+	"\tparent_id\x12\n" +
+	"\n" +
+	"\badmin_idB\f\n" +
+	"\n" +
+	"_parent_idB\v\n" +
+	"\t_admin_idB\r\n" +
+	"\v_setting_idB\x81\x01\n" +
 	"\tcom.otherB\vTicketProtoP\x01Z3github.com/go-sphere/protent/internal/example/other\xa2\x02\x03OXX\xaa\x02\x05Other\xca\x02\x05Other\xe2\x02\x11Other\\GPBMetadata\xea\x02\x05Otherb\x06proto3"
 
 var (
@@ -169,13 +277,14 @@ func file_other_ticket_proto_rawDescGZIP() []byte {
 	return file_other_ticket_proto_rawDescData
 }
 
-var file_other_ticket_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_other_ticket_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_other_ticket_proto_goTypes = []any{
 	(*Ticket)(nil),                // 0: other.Ticket
-	(*timestamppb.Timestamp)(nil), // 1: google.protobuf.Timestamp
+	(*Reply)(nil),                 // 1: other.Reply
+	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
 }
 var file_other_ticket_proto_depIdxs = []int32{
-	1, // 0: other.Ticket.closed_at:type_name -> google.protobuf.Timestamp
+	2, // 0: other.Ticket.closed_at:type_name -> google.protobuf.Timestamp
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -188,13 +297,14 @@ func file_other_ticket_proto_init() {
 	if File_other_ticket_proto != nil {
 		return
 	}
+	file_other_ticket_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_other_ticket_proto_rawDesc), len(file_other_ticket_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

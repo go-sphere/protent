@@ -54,7 +54,8 @@ type generator struct {
 }
 
 func (g *generator) run() {
-	data := map[string]any{"Tables": g.tables, "Funcs": g.usedFuncs(), "Package": path.Base(g.cfg.ImportPath)}
+	foreignKeys := slices.ContainsFunc(g.tables, func(t *table) bool { return len(t.ForeignKeys) > 0 })
+	data := map[string]any{"Tables": g.tables, "ForeignKeys": foreignKeys, "Funcs": g.usedFuncs(), "Package": path.Base(g.cfg.ImportPath)}
 	g.file("client.go", "", "client.tmpl", data)
 	g.file("predicate/predicate.go", "predicate", "predicate.tmpl", data)
 	g.file("migrate/schema.go", "migrate", "schema.tmpl", data)
@@ -257,6 +258,7 @@ func (f *goFile) funcs() template.FuncMap {
 		"dbColumn":  f.dbColumn,
 		"entsql":    from(entsqlPath),
 		"indexNote": f.indexAnnotation,
+		"onDelete":  f.onDelete,
 		"adders":    adders,
 	}
 }
@@ -620,4 +622,16 @@ func (f *goFile) indexAnnotation(i index) string {
 }
 
 // ColumnIndex returns the position of a column of the index in its table.
-func (i index) ColumnIndex(c *column) int { return slices.Index(c.Table.Columns, c) }
+func (i index) ColumnIndex(c *column) int { return c.Index() }
+
+// Index returns the position of the column in its table.
+func (c *column) Index() int { return slices.Index(c.Table.Columns, c) }
+
+func (f *goFile) onDelete(c *column) string {
+	name := map[protentpb.OnDelete]string{
+		protentpb.OnDelete_ON_DELETE_RESTRICT: "Restrict",
+		protentpb.OnDelete_ON_DELETE_CASCADE:  "Cascade",
+		protentpb.OnDelete_ON_DELETE_SET_NULL: "SetNull",
+	}[c.Opts.GetOnDelete()]
+	return f.out.QualifiedGoIdent(protogen.GoImportPath("github.com/go-sphere/protent/ent/dialect/sql/schema").Ident(name))
+}

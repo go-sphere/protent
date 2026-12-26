@@ -17,7 +17,7 @@ const Table = "audit_logs"
 // Column names.
 const (
 	FieldId = "id"
-	// actor_id is NULL for jobs.
+	// actor_id is NULL for jobs, and after the user is deleted.
 	FieldActorId   = "actor_id"
 	FieldAction    = "action"
 	FieldDetail    = "detail"

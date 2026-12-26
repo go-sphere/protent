@@ -38,3 +38,4 @@
 - Indexes have `desc`, `prefix` and `where`, tables have `checks`, and string columns
   have a `collation`. The README says what each database makes of them.
 - `update_func` names a function that gives a column a new value on every update.
+- `on_delete` turns `references` into a foreign key. Without it, nothing changes.

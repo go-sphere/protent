@@ -60,8 +60,11 @@ message AuditLog {
   };
 
   int64 id = 1;
-  // actor_id is NULL for jobs.
-  optional int64 actor_id = 2 [(sphere.protent.column) = {references: "shopdb.User"}];
+  // actor_id is NULL for jobs, and after the user is deleted.
+  optional int64 actor_id = 2 [(sphere.protent.column) = {
+    references: "shopdb.User"
+    on_delete: ON_DELETE_SET_NULL
+  }];
   string action = 3 [(sphere.protent.column) = {
     required: true
     size: 64

@@ -75,3 +75,48 @@ message Ticket {
     size: 20
   }];
 }
+
+// Reply has a foreign key of each kind.
+message Reply {
+  option (sphere.protent.table) = {
+    indexes: [
+      {
+        fields: [
+          "ticket_id",
+          "created_at"
+        ]
+        desc: ["created_at"]
+      },
+      {
+        fields: ["parent_id"]
+      },
+      {
+        fields: ["admin_id"]
+      }
+    ]
+  };
+
+  int64 id = 1;
+  int64 ticket_id = 2 [(sphere.protent.column) = {
+    immutable: true
+    required: true
+    references: "other.Ticket"
+    on_delete: ON_DELETE_CASCADE
+  }];
+  // parent_id is NULL for the first reply of a thread.
+  optional int64 parent_id = 3 [(sphere.protent.column) = {
+    references: "other.Reply"
+    on_delete: ON_DELETE_SET_NULL
+  }];
+  optional int64 admin_id = 4 [(sphere.protent.column) = {
+    references: "dbpb.Admin"
+    on_delete: ON_DELETE_RESTRICT
+  }];
+  // setting_id has a unique index, and a string key.
+  optional string setting_id = 5 [(sphere.protent.column) = {
+    unique: true
+    references: "dbpb.Setting"
+    on_delete: ON_DELETE_CASCADE
+  }];
+  int64 created_at = 6 [(sphere.protent.column) = {auto_time: AUTO_TIME_CREATE}];
+}
