@@ -31,7 +31,7 @@ func TestUpgrade(t *testing.T) {
 		saveSchema(t, filepath.Join("testdata", "schema", version, database+".sql"))
 	}
 	files, err := filepath.Glob(filepath.Join("testdata", "schema", "*", database+".sql"))
-	if err != nil || len(files) == 0 && !onPostgres { // which came after v0.1.0-rc.1
+	if err != nil || len(files) == 0 {
 		t.Fatalf("no schemas of %s: %v", database, err)
 	}
 	for _, file := range files {
