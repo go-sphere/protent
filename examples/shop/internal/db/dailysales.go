@@ -102,8 +102,8 @@ func (c *DailySalesClient) UpdateOneID(id int64) *DailySalesUpdateOne {
 }
 
 // LoadProductId returns the Product rows that product_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *DailySalesClient) LoadProductId(ctx context.Context, ms ...*shopdb.DailySales) (map[int64]*shopdb.Product, error) {
 	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.DailySales) *int64 { return &m.ProductId })...)
 }

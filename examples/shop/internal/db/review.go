@@ -120,22 +120,22 @@ func (c *ReviewClient) UpdateOneID(id int64) *ReviewUpdateOne {
 }
 
 // LoadOrderItemId returns the OrderItem rows that order_item_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *ReviewClient) LoadOrderItemId(ctx context.Context, ms ...*shopdb.Review) (map[int64]*shopdb.OrderItem, error) {
 	return orderItemClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.OrderItemId })...)
 }
 
 // LoadProductId returns the Product rows that product_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *ReviewClient) LoadProductId(ctx context.Context, ms ...*shopdb.Review) (map[int64]*shopdb.Product, error) {
 	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.ProductId })...)
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *ReviewClient) LoadUserId(ctx context.Context, ms ...*shopdb.Review) (map[int64]*shopdb.User, error) {
 	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.UserId })...)
 }

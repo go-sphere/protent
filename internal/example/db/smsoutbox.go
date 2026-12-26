@@ -192,8 +192,8 @@ func (c *SMSOutboxClient) UpdateOneID(id uint32) *SMSOutboxUpdateOne {
 }
 
 // LoadAdminId returns the Admin rows that admin_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *SMSOutboxClient) LoadAdminId(ctx context.Context, ms ...*other.SMSOutbox) (map[int64]*dbpb.Admin, error) {
 	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.SMSOutbox) *int64 { return &m.AdminId })...)
 }

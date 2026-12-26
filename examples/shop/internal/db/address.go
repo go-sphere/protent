@@ -119,8 +119,8 @@ func (c *AddressClient) UpdateOneID(id int64) *AddressUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *AddressClient) LoadUserId(ctx context.Context, ms ...*shopdb.Address) (map[int64]*shopdb.User, error) {
 	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Address) *int64 { return &m.UserId })...)
 }

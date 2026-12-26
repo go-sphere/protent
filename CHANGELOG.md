@@ -41,4 +41,5 @@
 - `on_delete` turns `references` into a foreign key. Without it, nothing changes.
 - `references` generates methods that load the other side for many messages with one query:
   `client.Post.LoadAuthorId(ctx, posts...)` and `client.Author.LoadPostByAuthorId(ctx, authors)`.
+- `GetMany` accepts any number of keys. It failed with more than a statement can have.
 - The plugin parameter `comments=true` writes proto comments to the tables and columns of MySQL.

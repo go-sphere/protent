@@ -114,8 +114,8 @@ func (c *AdminSessionClient) UpdateOneID(id int64) *AdminSessionUpdateOne {
 }
 
 // LoadUid returns the Admin rows that uid points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *AdminSessionClient) LoadUid(ctx context.Context, ms ...*dbpb.AdminSession) (map[int64]*dbpb.Admin, error) {
 	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *dbpb.AdminSession) *int64 { return &m.Uid })...)
 }

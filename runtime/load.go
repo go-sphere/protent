@@ -22,7 +22,8 @@ func Refs[M any, K Key](ms []*M, ref func(*M) *K) []K {
 }
 
 // LoadReferencing returns the rows of c whose column has one of the values, grouped by
-// that value. ref returns the field of the column.
+// that value. ref returns the field of the column. It runs one query for every 10000
+// values.
 //
 // A string must be equal in Go: a reference that differs from the key in case has a
 // group of its own, although MySQL finds it.
@@ -40,17 +41,15 @@ func LoadReferencing[M any, P ~func(*sql.Selector), K, V Key](
 		q.fields = append(q.fields, column)
 	}
 	out := make(map[V][]*M, len(values))
-	if len(values) == 0 {
-		return out, nil
-	}
-	values = slices.Compact(slices.Sorted(slices.Values(values)))
-	ms, err := q.Where(P(sql.FieldIn(column, values...))).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range ms {
-		v := *ref(m)
-		out[v] = append(out[v], m)
+	for batch := range batchesOf(values) { // which has all rows of a group
+		ms, err := q.Clone().Where(P(sql.FieldIn(column, batch...))).All(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range ms {
+			v := *ref(m)
+			out[v] = append(out[v], m)
+		}
 	}
 	return out, nil
 }

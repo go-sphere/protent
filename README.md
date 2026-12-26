@@ -186,7 +186,8 @@ int64 author_id = 2 [(sphere.protent.column) = {
 ## Loading relations
 
 `references` also generates methods that read the other side for many messages, with one
-query. They return maps, because the messages have no fields for relations:
+query for every 10000 of them. They return maps, because the messages have no fields
+for relations:
 
 ```go
 // The author of each post, by the ID of the author.

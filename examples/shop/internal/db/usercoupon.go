@@ -96,22 +96,22 @@ func (c *UserCouponClient) UpdateOneID(id int64) *UserCouponUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *UserCouponClient) LoadUserId(ctx context.Context, ms ...*shopdb.UserCoupon) (map[int64]*shopdb.User, error) {
 	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return &m.UserId })...)
 }
 
 // LoadCouponId returns the Coupon rows that coupon_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *UserCouponClient) LoadCouponId(ctx context.Context, ms ...*shopdb.UserCoupon) (map[int64]*shopdb.Coupon, error) {
 	return couponClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return &m.CouponId })...)
 }
 
 // LoadOrderId returns the Order rows that order_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *UserCouponClient) LoadOrderId(ctx context.Context, ms ...*shopdb.UserCoupon) (map[int64]*shopdb.Order, error) {
 	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return m.OrderId })...)
 }

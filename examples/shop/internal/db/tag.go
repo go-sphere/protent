@@ -84,8 +84,8 @@ func (c *TagClient) UpdateOneID(id uint32) *TagUpdateOne {
 }
 
 // LoadProductTagByTagId returns the ProductTag rows whose tag_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *TagClient) LoadProductTagByTagId(ctx context.Context, ms []*shopdb.Tag, opts ...func(q *ProductTagQuery)) (map[uint32][]*shopdb.ProductTag, error) {
 	return runtime.LoadReferencing(ctx, productTagClientOf(c.drv).productTagClient, "tag_id",

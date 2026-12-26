@@ -109,36 +109,36 @@ func (c *ReplyClient) UpdateOneID(id int64) *ReplyUpdateOne {
 }
 
 // LoadTicketId returns the Ticket rows that ticket_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *ReplyClient) LoadTicketId(ctx context.Context, ms ...*other.Reply) (map[int64]*other.Ticket, error) {
 	return ticketClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return &m.TicketId })...)
 }
 
 // LoadParentId returns the Reply rows that parent_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *ReplyClient) LoadParentId(ctx context.Context, ms ...*other.Reply) (map[int64]*other.Reply, error) {
 	return replyClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return m.ParentId })...)
 }
 
 // LoadAdminId returns the Admin rows that admin_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *ReplyClient) LoadAdminId(ctx context.Context, ms ...*other.Reply) (map[int64]*dbpb.Admin, error) {
 	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return m.AdminId })...)
 }
 
 // LoadSettingId returns the Setting rows that setting_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *ReplyClient) LoadSettingId(ctx context.Context, ms ...*other.Reply) (map[string]*dbpb.Setting, error) {
 	return settingClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *string { return m.SettingId })...)
 }
 
 // LoadReplyByParentId returns the Reply rows whose parent_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *ReplyClient) LoadReplyByParentId(ctx context.Context, ms []*other.Reply, opts ...func(q *ReplyQuery)) (map[int64][]*other.Reply, error) {
 	return runtime.LoadReferencing(ctx, replyClientOf(c.drv).replyClient, "parent_id",

@@ -115,29 +115,29 @@ func (c *OrderItemClient) UpdateOneID(id int64) *OrderItemUpdateOne {
 }
 
 // LoadOrderId returns the Order rows that order_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *OrderItemClient) LoadOrderId(ctx context.Context, ms ...*shopdb.OrderItem) (map[int64]*shopdb.Order, error) {
 	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.OrderItem) *int64 { return &m.OrderId })...)
 }
 
 // LoadProductId returns the Product rows that product_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *OrderItemClient) LoadProductId(ctx context.Context, ms ...*shopdb.OrderItem) (map[int64]*shopdb.Product, error) {
 	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.OrderItem) *int64 { return &m.ProductId })...)
 }
 
 // LoadSkuId returns the Sku rows that sku_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *OrderItemClient) LoadSkuId(ctx context.Context, ms ...*shopdb.OrderItem) (map[int64]*shopdb.Sku, error) {
 	return skuClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.OrderItem) *int64 { return &m.SkuId })...)
 }
 
 // LoadReviewByOrderItemId returns the Review rows whose order_item_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *OrderItemClient) LoadReviewByOrderItemId(ctx context.Context, ms []*shopdb.OrderItem, opts ...func(q *ReviewQuery)) (map[int64][]*shopdb.Review, error) {
 	return runtime.LoadReferencing(ctx, reviewClientOf(c.drv).reviewClient, "order_item_id",

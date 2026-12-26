@@ -111,8 +111,8 @@ func (c *PaymentClient) UpdateOneID(id int64) *PaymentUpdateOne {
 }
 
 // LoadOrderId returns the Order rows that order_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *PaymentClient) LoadOrderId(ctx context.Context, ms ...*shopdb.Payment) (map[int64]*shopdb.Order, error) {
 	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Payment) *int64 { return &m.OrderId })...)
 }

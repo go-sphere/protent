@@ -87,8 +87,8 @@ func (c *SettingClient) UpdateOneID(id string) *SettingUpdateOne {
 }
 
 // LoadReplyBySettingId returns the Reply rows whose setting_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *SettingClient) LoadReplyBySettingId(ctx context.Context, ms []*dbpb.Setting, opts ...func(q *ReplyQuery)) (map[string][]*other.Reply, error) {
 	return runtime.LoadReferencing(ctx, replyClientOf(c.drv).replyClient, "setting_id",

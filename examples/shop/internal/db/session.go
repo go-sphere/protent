@@ -118,8 +118,8 @@ func (c *SessionClient) UpdateOneID(id string) *SessionUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *SessionClient) LoadUserId(ctx context.Context, ms ...*shopdb.Session) (map[int64]*shopdb.User, error) {
 	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Session) *int64 { return &m.UserId })...)
 }

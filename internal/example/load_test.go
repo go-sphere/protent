@@ -3,6 +3,7 @@ package example_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/internal/example/db"
 	"github.com/go-sphere/protent/internal/example/db/adminsession"
+	"github.com/go-sphere/protent/internal/example/db/reply"
 	"github.com/go-sphere/protent/internal/example/dbpb"
 	"github.com/go-sphere/protent/internal/example/other"
 )
@@ -96,6 +98,41 @@ func TestLoad(t *testing.T) {
 	broken := func(s *sql.Selector) { s.AddError(errors.New("broken predicate")) }
 	if _, err := client.Admin.LoadAdminSessionByUid(ctx, admins, func(q *db.AdminSessionQuery) { q.Where(broken) }); err == nil {
 		t.Error("the error of a predicate is lost")
+	}
+}
+
+// TestLoadMany has more keys than SQLite accepts in a statement.
+func TestLoadMany(t *testing.T) {
+	client, statements := openCounted(t)
+	ctx := t.Context()
+	settings := make([]*dbpb.Setting, 40000)
+	ids := make([]string, len(settings))
+	for i := range settings {
+		ids[i] = fmt.Sprintf("s%05d", i)
+		settings[i] = &dbpb.Setting{Id: ids[i]}
+	}
+	ticket := must[*other.Ticket](t)(client.Ticket.Create().SetCode("a").Save(ctx))
+	for _, id := range []string{ids[0], ids[39999]} {
+		if err := client.Setting.Create().SetId(id).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Reply.Create().SetTicketId(ticket.Id).SetSettingId(id).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	*statements = 0
+	found := must[map[string]*dbpb.Setting](t)(client.Setting.GetMany(ctx, ids...))
+	if len(found) != 2 || found[ids[0]] == nil || found[ids[39999]] == nil {
+		t.Errorf("GetMany: %v", found)
+	}
+	replies := must[map[string][]*other.Reply](t)(client.Setting.LoadReplyBySettingId(ctx, settings, func(q *db.ReplyQuery) {
+		q.Where(reply.TicketIdEQ(ticket.Id))
+	}))
+	if len(replies) != 2 || len(replies[ids[0]]) != 1 || len(replies[ids[39999]]) != 1 {
+		t.Errorf("LoadReplyBySettingId: %v", replies)
+	}
+	if *statements != 8 {
+		t.Errorf("%d statements, want 4 for each call", *statements)
 	}
 }
 

@@ -102,15 +102,15 @@ func (c *CategoryClient) UpdateOneID(id int64) *CategoryUpdateOne {
 }
 
 // LoadParentId returns the Category rows that parent_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *CategoryClient) LoadParentId(ctx context.Context, ms ...*shopdb.Category) (map[int64]*shopdb.Category, error) {
 	return categoryClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Category) *int64 { return &m.ParentId })...)
 }
 
 // LoadCategoryByParentId returns the Category rows whose parent_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *CategoryClient) LoadCategoryByParentId(ctx context.Context, ms []*shopdb.Category, opts ...func(q *CategoryQuery)) (map[int64][]*shopdb.Category, error) {
 	return runtime.LoadReferencing(ctx, categoryClientOf(c.drv).categoryClient, "parent_id",
@@ -119,8 +119,8 @@ func (c *CategoryClient) LoadCategoryByParentId(ctx context.Context, ms []*shopd
 }
 
 // LoadProductByCategoryId returns the Product rows whose category_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *CategoryClient) LoadProductByCategoryId(ctx context.Context, ms []*shopdb.Category, opts ...func(q *ProductQuery)) (map[int64][]*shopdb.Product, error) {
 	return runtime.LoadReferencing(ctx, productClientOf(c.drv).productClient, "category_id",

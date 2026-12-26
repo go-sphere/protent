@@ -153,15 +153,15 @@ func (c *UserClient) UpdateOneID(id int64) *UserUpdateOne {
 }
 
 // LoadInviterId returns the User rows that inviter_id points to, by primary key. It
-// takes one query for all messages. A reference that is unset, or points to nothing,
-// has no entry.
+// takes one query for every 10000 of them. A reference that is unset, or points to
+// nothing, has no entry.
 func (c *UserClient) LoadInviterId(ctx context.Context, ms ...*shopdb.User) (map[int64]*shopdb.User, error) {
 	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.User) *int64 { return m.InviterId })...)
 }
 
 // LoadUserByInviterId returns the User rows whose inviter_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *UserClient) LoadUserByInviterId(ctx context.Context, ms []*shopdb.User, opts ...func(q *UserQuery)) (map[int64][]*shopdb.User, error) {
 	return runtime.LoadReferencing(ctx, userClientOf(c.drv).userClient, "inviter_id",
@@ -170,8 +170,8 @@ func (c *UserClient) LoadUserByInviterId(ctx context.Context, ms []*shopdb.User,
 }
 
 // LoadSessionByUserId returns the Session rows whose user_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *UserClient) LoadSessionByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *SessionQuery)) (map[int64][]*shopdb.Session, error) {
 	return runtime.LoadReferencing(ctx, sessionClientOf(c.drv).sessionClient, "user_id",
@@ -180,8 +180,8 @@ func (c *UserClient) LoadSessionByUserId(ctx context.Context, ms []*shopdb.User,
 }
 
 // LoadAddressByUserId returns the Address rows whose user_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *UserClient) LoadAddressByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *AddressQuery)) (map[int64][]*shopdb.Address, error) {
 	return runtime.LoadReferencing(ctx, addressClientOf(c.drv).addressClient, "user_id",
@@ -190,8 +190,8 @@ func (c *UserClient) LoadAddressByUserId(ctx context.Context, ms []*shopdb.User,
 }
 
 // LoadReviewByUserId returns the Review rows whose user_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *UserClient) LoadReviewByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *ReviewQuery)) (map[int64][]*shopdb.Review, error) {
 	return runtime.LoadReferencing(ctx, reviewClientOf(c.drv).reviewClient, "user_id",
@@ -200,8 +200,8 @@ func (c *UserClient) LoadReviewByUserId(ctx context.Context, ms []*shopdb.User, 
 }
 
 // LoadOrderByUserId returns the Order rows whose user_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *UserClient) LoadOrderByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *OrderQuery)) (map[int64][]*shopdb.Order, error) {
 	return runtime.LoadReferencing(ctx, orderClientOf(c.drv).orderClient, "user_id",
@@ -210,8 +210,8 @@ func (c *UserClient) LoadOrderByUserId(ctx context.Context, ms []*shopdb.User, o
 }
 
 // LoadUserCouponByUserId returns the UserCoupon rows whose user_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *UserClient) LoadUserCouponByUserId(ctx context.Context, ms []*shopdb.User, opts ...func(q *UserCouponQuery)) (map[int64][]*shopdb.UserCoupon, error) {
 	return runtime.LoadReferencing(ctx, userCouponClientOf(c.drv).userCouponClient, "user_id",
@@ -220,8 +220,8 @@ func (c *UserClient) LoadUserCouponByUserId(ctx context.Context, ms []*shopdb.Us
 }
 
 // LoadAuditLogByActorId returns the AuditLog rows whose actor_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *UserClient) LoadAuditLogByActorId(ctx context.Context, ms []*shopdb.User, opts ...func(q *AuditLogQuery)) (map[int64][]*shopdb.AuditLog, error) {
 	return runtime.LoadReferencing(ctx, auditLogClientOf(c.drv).auditLogClient, "actor_id",

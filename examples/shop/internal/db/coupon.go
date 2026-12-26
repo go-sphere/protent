@@ -117,8 +117,8 @@ func (c *CouponClient) UpdateOneID(id int64) *CouponUpdateOne {
 }
 
 // LoadOrderByCouponId returns the Order rows whose coupon_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *CouponClient) LoadOrderByCouponId(ctx context.Context, ms []*shopdb.Coupon, opts ...func(q *OrderQuery)) (map[int64][]*shopdb.Order, error) {
 	return runtime.LoadReferencing(ctx, orderClientOf(c.drv).orderClient, "coupon_id",
@@ -127,8 +127,8 @@ func (c *CouponClient) LoadOrderByCouponId(ctx context.Context, ms []*shopdb.Cou
 }
 
 // LoadUserCouponByCouponId returns the UserCoupon rows whose coupon_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *CouponClient) LoadUserCouponByCouponId(ctx context.Context, ms []*shopdb.Coupon, opts ...func(q *UserCouponQuery)) (map[int64][]*shopdb.UserCoupon, error) {
 	return runtime.LoadReferencing(ctx, userCouponClientOf(c.drv).userCouponClient, "coupon_id",

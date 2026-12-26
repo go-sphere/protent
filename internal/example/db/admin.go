@@ -121,8 +121,8 @@ func (c *AdminClient) UpdateOneID(id int64) *AdminUpdateOne {
 }
 
 // LoadAdminSessionByUid returns the AdminSession rows whose uid points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *AdminClient) LoadAdminSessionByUid(ctx context.Context, ms []*dbpb.Admin, opts ...func(q *AdminSessionQuery)) (map[int64][]*dbpb.AdminSession, error) {
 	return runtime.LoadReferencing(ctx, adminSessionClientOf(c.drv).adminSessionClient, "uid",
@@ -131,8 +131,8 @@ func (c *AdminClient) LoadAdminSessionByUid(ctx context.Context, ms []*dbpb.Admi
 }
 
 // LoadSMSOutboxByAdminId returns the SMSOutbox rows whose admin_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *AdminClient) LoadSMSOutboxByAdminId(ctx context.Context, ms []*dbpb.Admin, opts ...func(q *SMSOutboxQuery)) (map[int64][]*other.SMSOutbox, error) {
 	return runtime.LoadReferencing(ctx, sMSOutboxClientOf(c.drv).sMSOutboxClient, "admin_id",
@@ -141,8 +141,8 @@ func (c *AdminClient) LoadSMSOutboxByAdminId(ctx context.Context, ms []*dbpb.Adm
 }
 
 // LoadReplyByAdminId returns the Reply rows whose admin_id points to one of the
-// messages, by the primary key of the message. It takes one query for all messages.
-// The options can filter, sort and select, but not limit: that would count the rows of
+// messages, by the primary key of the message. It takes one query for every 10000 of
+// them. The options can filter, sort and select, but not limit: that would count the rows of
 // all messages together. Without rows, a message has no entry.
 func (c *AdminClient) LoadReplyByAdminId(ctx context.Context, ms []*dbpb.Admin, opts ...func(q *ReplyQuery)) (map[int64][]*other.Reply, error) {
 	return runtime.LoadReferencing(ctx, replyClientOf(c.drv).replyClient, "admin_id",

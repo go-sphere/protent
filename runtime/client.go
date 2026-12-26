@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"iter"
 	"slices"
 
 	"github.com/go-sphere/protent/ent/dialect"
@@ -27,21 +28,29 @@ func (c *TableClient[M, P, K]) Get(ctx context.Context, id K) (*M, error) {
 }
 
 // GetMany returns the rows with the given primary keys, by key. It leaves out
-// the ones that do not exist, and runs no query if there are no keys.
+// the ones that do not exist. It runs one query for every 10000 keys, and none if
+// there are no keys.
 func (c *TableClient[M, P, K]) GetMany(ctx context.Context, ids ...K) (map[K]*M, error) {
 	out := make(map[K]*M, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
-	ms, err := c.Query().Where(P(sql.FieldIn(c.table.key().Name, ids...))).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range ms {
-		out[*c.table.id(m)] = m
+	for batch := range batchesOf(ids) {
+		ms, err := c.Query().Where(P(sql.FieldIn(c.table.key().Name, batch...))).All(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range ms {
+			out[*c.table.id(m)] = m
+		}
 	}
 	return out, nil
+}
+
+// maxKeys is how many keys a query looks for. The databases limit the parameters of a
+// statement, SQLite to 32766, and the predicates of the caller need some as well.
+const maxKeys = 10000
+
+// batchesOf returns the distinct keys in groups of at most maxKeys.
+func batchesOf[K Key](keys []K) iter.Seq[[]K] {
+	return slices.Chunk(slices.Compact(slices.Sorted(slices.Values(keys))), maxKeys)
 }
 
 // Query starts a query.
