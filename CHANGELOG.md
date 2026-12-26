@@ -33,6 +33,8 @@
   NULL into a pointer to it. It failed before. A string still gets the stored text.
 - `required` and `default` can be used together. A create without the field gets the
   default, and setting the zero value fails, as with an enum of ent.
+- The README says why a service that uses ent may not run again on a database that protent
+  has written to.
 
 ### Since v0.1.0-rc.1
 

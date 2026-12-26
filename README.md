@@ -360,6 +360,11 @@ with these changes:
 - On MySQL and MariaDB, an `ENUM` column becomes `varchar(255)` and a
   `timestamp` column becomes `datetime(6)`.
 
+Make a backup first: the version of the service that uses ent may not be able to run on
+this database again. In a JSON column, protent writes an `int64` as a string, which
+`encoding/json` does not read into an `int64` of Go. The other direction works: protent
+reads the numbers that ent wrote.
+
 ## Security
 
 - Predicates, setters and `Raw` pass values as arguments. `protent.Asc` and `Desc`
