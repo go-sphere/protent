@@ -8,6 +8,26 @@ Parameters of protoc-gen-protent, besides import_path:
   - func.token=github.com/go-sphere/protent/internal/integration/testdata/ent2protent/schema;Token
   - func.user_invite=TODO;UserInvite
 
+buf.gen.yaml snippet:
+
+  version: v2
+  plugins:
+    - local: ["go", "tool", "protoc-gen-go"]
+      out: api
+      opt: paths=source_relative
+    - local: ["go", "tool", "protoc-gen-protent"]
+      out: internal/pkg/database/db
+      strategy: all
+      opt:
+        - import_path=example.com/people/internal/pkg/database/db
+        - dialect=mysql
+        - dialect=postgres
+        - dialect=sqlite3
+        - func.new=TODO;New
+        - func.now=github.com/go-sphere/protent/internal/integration/testdata/ent2protent/schema;Now
+        - func.token=github.com/go-sphere/protent/internal/integration/testdata/ent2protent/schema;Token
+        - func.user_invite=TODO;UserInvite
+
 To check by hand:
 
   - the table friendships is left out: its primary key has several columns. Migrate leaves it alone; read and write it with ExecContext and QueryContext, or give it a key named id
@@ -32,4 +52,4 @@ To check by hand:
   - the parameter func.token names a function of the schema package: move it to a package that stays without ent. It is for User.token
   - the parameter func.user_invite stands for github.com/go-sphere/protent/internal/integration/testdata/ent2protent/schema.User.Fields.func1, which is not an exported function that returns string: write one without parameters for User.invite
   - a string without MaxLen has at most 255 characters, as ent has it on MySQL; on the other databases ent had no limit, so set size or text where values are longer
-  - on_delete makes the foreign keys that ent makes; if the project migrates with WithForeignKeys(false), remove every on_delete
+  - on_delete makes the foreign keys that ent makes; if the project migrates with protent.WithoutForeignKeys(), remove every on_delete

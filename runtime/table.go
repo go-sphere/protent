@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"time"
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/opctx"
 	"github.com/go-sphere/protent/internal/tablectx"
 )
 
@@ -142,10 +144,26 @@ func (cs *columns[M]) checkMatch(op string, s *sql.Selector) error {
 	return nil
 }
 
+func dialectOf(conn dialect.ExecQuerier) string {
+	if d, ok := conn.(interface{ Dialect() string }); ok {
+		return d.Dialect()
+	}
+	return ""
+}
+
 // read runs a query and scans each row into a new message by column name.
 // Columns the table does not have are skipped.
-func (t *Table[M, K]) read(ctx context.Context, conn dialect.ExecQuerier, query string, args []any) (_ []*M, err error) {
+func (t *Table[M, K]) read(ctx context.Context, conn dialect.ExecQuerier, query string, args []any) ([]*M, error) {
+	return t.readOp(ctx, conn, "query", query, args)
+}
+
+func (t *Table[M, K]) readOp(ctx context.Context, conn dialect.ExecQuerier, op, query string, args []any) (_ []*M, err error) {
 	defer func() { err = wrapError("query", t.table, err) }()
+	ctx = opctx.With(ctx, opctx.Info{
+		Dialect: dialectOf(conn),
+		Table:   t.table,
+		Op:      op,
+	})
 	var rows sql.Rows
 	if err := conn.Query(ctx, query, args, &rows); err != nil {
 		return nil, err
@@ -175,6 +193,49 @@ func (t *Table[M, K]) read(ctx context.Context, conn dialect.ExecQuerier, query 
 	return out, rows.Err()
 }
 
+func (t *Table[M, K]) readSeq(ctx context.Context, conn dialect.ExecQuerier, op, query string, args []any) iter.Seq2[*M, error] {
+	return func(yield func(*M, error) bool) {
+		ctx = opctx.With(ctx, opctx.Info{
+			Dialect: dialectOf(conn),
+			Table:   t.table,
+			Op:      op,
+		})
+		var rows sql.Rows
+		if err := conn.Query(ctx, query, args, &rows); err != nil {
+			yield(nil, wrapError("query", t.table, err))
+			return
+		}
+		defer rows.Close() //nolint:errcheck // closed on early exit or after Rows.Err
+		names, err := rows.Columns()
+		if err != nil {
+			yield(nil, wrapError("query", t.table, err))
+			return
+		}
+		dests := make([]any, len(names))
+		fields := make([]scanField[M], len(names))
+		for i, name := range names {
+			fields[i].column = t.byName[name]
+			dests[i] = &fields[i]
+		}
+		for rows.Next() {
+			m := new(M)
+			for i := range fields {
+				fields[i].m = m
+			}
+			if err := rows.Scan(dests...); err != nil {
+				yield(nil, wrapError("query", t.table, err))
+				return
+			}
+			if !yield(m, nil) {
+				return
+			}
+		}
+		if err := rows.Err(); err != nil {
+			yield(nil, wrapError("query", t.table, err))
+		}
+	}
+}
+
 // scanField is the scan destination of one column.
 type scanField[M any] struct {
 	column *Column[M] // nil for a column the table does not have
@@ -190,6 +251,11 @@ func (f *scanField[M]) Scan(src any) error {
 
 // exec runs a statement and returns its result.
 func exec(ctx context.Context, conn dialect.ExecQuerier, op, table, query string, args []any) (sql.Result, error) {
+	ctx = opctx.With(ctx, opctx.Info{
+		Dialect: dialectOf(conn),
+		Table:   table,
+		Op:      op,
+	})
 	var res sql.Result
 	if err := conn.Exec(ctx, query, args, &res); err != nil {
 		return nil, wrapError(op, table, err)

@@ -148,6 +148,13 @@ type BookingCreateBulk struct {
 	*bookingCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *BookingCreateBulk) BatchSize(n int) *BookingCreateBulk {
+	runtime.BatchSize(b.bookingCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is BookingCreate.OnConflictColumns for every row.
 func (b *BookingCreateBulk) OnConflictColumns(columns ...string) *BookingUpsert {
 	return bookingUpsertOf(runtime.NewBulkUpsert(b.bookingCreateBulk, columns...))

@@ -48,11 +48,11 @@ func (s *Service) Cart(ctx context.Context, userID int64) (*shopv1.Cart, error) 
 	if err != nil {
 		return nil, err
 	}
-	skus, err := s.db.CartItem.LoadSkuId(ctx, items...)
+	skus, err := s.db.CartItem.LoadSkuId(ctx, items)
 	if err != nil {
 		return nil, err
 	}
-	products, err := s.db.Sku.LoadProductId(ctx, slices.Collect(maps.Values(skus))...)
+	products, err := s.db.Sku.LoadProductId(ctx, slices.Collect(maps.Values(skus)))
 	if err != nil {
 		return nil, err
 	}

@@ -14,19 +14,36 @@ func wrapError(op, table string, err error) error {
 		return nil
 	}
 	wrapped := fmt.Errorf("protent: %s %s: %w", op, table, err)
-	if isConstraint(err) {
-		return &protent.ConstraintError{Err: wrapped}
+	if kind, ok := classifyConstraint(err); ok {
+		return &protent.ConstraintError{Kind: kind, Err: wrapped}
 	}
 	return wrapped
 }
 
-func isConstraint(err error) bool {
-	switch sqlState(err) {
-	case "":
-		// Error 4025 is a check constraint of MariaDB, which sqlgraph does not know.
-		return sqlgraph.IsConstraintError(err) || strings.Contains(err.Error(), "Error 4025")
-	case "23001", "23503", "23505", "23514", "23P01": // restrict, foreign key, unique, check, exclusion
-		return true
+func classifyConstraint(err error) (protent.ConstraintKind, bool) {
+	if err == nil {
+		return 0, false
 	}
-	return false
+	switch sqlState(err) {
+	case "23505":
+		return protent.ConstraintUnique, true
+	case "23503", "23001": // foreign key, restrict
+		return protent.ConstraintForeignKey, true
+	case "23514":
+		return protent.ConstraintCheck, true
+	case "23P01": // exclusion
+		return protent.ConstraintUnknown, true
+	}
+	switch {
+	case sqlgraph.IsUniqueConstraintError(err):
+		return protent.ConstraintUnique, true
+	case sqlgraph.IsForeignKeyConstraintError(err):
+		return protent.ConstraintForeignKey, true
+	case sqlgraph.IsCheckConstraintError(err) || strings.Contains(err.Error(), "Error 4025"):
+		// Error 4025 is a check constraint of MariaDB, which sqlgraph does not know.
+		return protent.ConstraintCheck, true
+	case sqlgraph.IsConstraintError(err):
+		return protent.ConstraintUnknown, true
+	}
+	return 0, false
 }

@@ -145,6 +145,13 @@ type ShiftCreateBulk struct {
 	*shiftCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *ShiftCreateBulk) BatchSize(n int) *ShiftCreateBulk {
+	runtime.BatchSize(b.shiftCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is ShiftCreate.OnConflictColumns for every row.
 func (b *ShiftCreateBulk) OnConflictColumns(columns ...string) *ShiftUpsert {
 	return shiftUpsertOf(runtime.NewBulkUpsert(b.shiftCreateBulk, columns...))

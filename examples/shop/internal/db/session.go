@@ -118,10 +118,11 @@ func (c *SessionClient) UpdateOneID(id string) *SessionUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *SessionClient) LoadUserId(ctx context.Context, ms ...*shopdb.Session) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Session) *int64 { return &m.UserId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *SessionClient) LoadUserId(ctx context.Context, ms []*shopdb.Session, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Session) *int64 { return &m.UserId }), opts...)
 }
 
 // SessionCreate builds an INSERT of one row.
@@ -170,6 +171,13 @@ func (b *SessionCreate) OnConflictColumns(columns ...string) *SessionUpsert {
 // SessionCreateBulk builds one INSERT of several rows.
 type SessionCreateBulk struct {
 	*sessionCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *SessionCreateBulk) BatchSize(n int) *SessionCreateBulk {
+	runtime.BatchSize(b.sessionCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is SessionCreate.OnConflictColumns for every row.

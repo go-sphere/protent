@@ -117,6 +117,13 @@ type TagCreateBulk struct {
 	*tagCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *TagCreateBulk) BatchSize(n int) *TagCreateBulk {
+	runtime.BatchSize(b.tagCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is TagCreate.OnConflictColumns for every row.
 func (b *TagCreateBulk) OnConflictColumns(columns ...string) *TagUpsert {
 	return tagUpsertOf(runtime.NewBulkUpsert(b.tagCreateBulk, columns...))

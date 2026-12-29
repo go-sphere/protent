@@ -39,13 +39,6 @@ enum SampleStatus {
   SAMPLE_STATUS_CLOSED = 2 [(sphere.protent.enum_string) = "closed"];
 }
 
-// SampleOptStatus is the type of Sample.opt_status.
-enum SampleOptStatus {
-  SAMPLE_OPT_STATUS_UNSPECIFIED = 0;
-  SAMPLE_OPT_STATUS_PAID = 1 [(sphere.protent.enum_string) = "paid"];
-  SAMPLE_OPT_STATUS_CLOSED = 2 [(sphere.protent.enum_string) = "closed"];
-}
-
 message Sample {
   option (sphere.protent.table) = {
     name: "samples"
@@ -85,7 +78,7 @@ message Sample {
   optional string opt_str = 15 [(sphere.protent.column) = {text: true}];
   optional int64 opt_i64 = 16;
   optional bool opt_flag = 17;
-  optional SampleOptStatus opt_status = 18;
+  optional SampleStatus opt_status = 18;
   google.protobuf.Timestamp at = 19;
   dbpb.Profile profile = 20;
   google.protobuf.Struct extra = 21;

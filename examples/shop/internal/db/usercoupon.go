@@ -96,24 +96,27 @@ func (c *UserCouponClient) UpdateOneID(id int64) *UserCouponUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *UserCouponClient) LoadUserId(ctx context.Context, ms ...*shopdb.UserCoupon) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return &m.UserId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *UserCouponClient) LoadUserId(ctx context.Context, ms []*shopdb.UserCoupon, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return &m.UserId }), opts...)
 }
 
 // LoadCouponId returns the Coupon rows that coupon_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *UserCouponClient) LoadCouponId(ctx context.Context, ms ...*shopdb.UserCoupon) (map[int64]*shopdb.Coupon, error) {
-	return couponClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return &m.CouponId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *UserCouponClient) LoadCouponId(ctx context.Context, ms []*shopdb.UserCoupon, opts ...func(q *CouponQuery)) (map[int64]*shopdb.Coupon, error) {
+	return couponClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return &m.CouponId }), opts...)
 }
 
 // LoadOrderId returns the Order rows that order_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *UserCouponClient) LoadOrderId(ctx context.Context, ms ...*shopdb.UserCoupon) (map[int64]*shopdb.Order, error) {
-	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return m.OrderId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *UserCouponClient) LoadOrderId(ctx context.Context, ms []*shopdb.UserCoupon, opts ...func(q *OrderQuery)) (map[int64]*shopdb.Order, error) {
+	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.UserCoupon) *int64 { return m.OrderId }), opts...)
 }
 
 // UserCouponCreate builds an INSERT of one row.
@@ -150,6 +153,13 @@ func (b *UserCouponCreate) OnConflictColumns(columns ...string) *UserCouponUpser
 // UserCouponCreateBulk builds one INSERT of several rows.
 type UserCouponCreateBulk struct {
 	*userCouponCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *UserCouponCreateBulk) BatchSize(n int) *UserCouponCreateBulk {
+	runtime.BatchSize(b.userCouponCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is UserCouponCreate.OnConflictColumns for every row.

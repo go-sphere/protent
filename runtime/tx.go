@@ -9,13 +9,17 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/opctx"
 	"github.com/go-sphere/protent/internal/option"
 )
+
+var nextTxID atomic.Uint64
 
 // Tx is a transaction that can be used as a driver, so a client can run on it.
 // Starting a transaction on it fails with ErrTxStarted, and Close does nothing.
@@ -26,6 +30,8 @@ import (
 type Tx struct {
 	tx      dialect.Tx
 	dialect string
+	txID    uint64
+	attempt int
 
 	mu         sync.Mutex
 	aborted    error // why the database rolled back the transaction
@@ -38,17 +44,21 @@ type Tx struct {
 // BeginTx starts a transaction. Nil options mean the defaults of the database.
 // The transaction is rolled back when ctx is cancelled.
 func BeginTx(ctx context.Context, drv dialect.Driver, opts *stdsql.TxOptions) (*Tx, error) {
+	return beginTx(ctx, drv, opts, nextTxID.Add(1), 1)
+}
+
+func beginTx(ctx context.Context, drv dialect.Driver, opts *stdsql.TxOptions, txID uint64, attempt int) (*Tx, error) {
 	b, ok := drv.(interface {
 		BeginTx(ctx context.Context, opts *stdsql.TxOptions) (dialect.Tx, error)
 	})
 	if !ok {
 		return nil, fmt.Errorf("protent: %T does not support BeginTx: use protent.WrapDriver to wrap a driver", drv)
 	}
-	tx, err := b.BeginTx(ctx, opts)
+	tx, err := b.BeginTx(opctx.WithTx(ctx, txID, attempt), opts)
 	if err != nil {
 		return nil, fmt.Errorf("protent: begin transaction: %w", err)
 	}
-	return &Tx{tx: tx, dialect: drv.Dialect()}, nil
+	return &Tx{tx: tx, dialect: drv.Dialect(), txID: txID, attempt: attempt}, nil
 }
 
 // WithTx runs fn in a transaction. It commits if fn returns nil and rolls back
@@ -58,8 +68,9 @@ func WithTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context
 	for _, opt := range opts {
 		opt(&o)
 	}
+	txID := nextTxID.Add(1)
 	for n := range o.Retries {
-		err := runTx(ctx, drv, fn, &o.SQL)
+		err := runTx(ctx, drv, fn, &o.SQL, txID, n+1)
 		if !isConflict(err) {
 			return err
 		}
@@ -67,7 +78,7 @@ func WithTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context
 			return err
 		}
 	}
-	return runTx(ctx, drv, fn, &o.SQL)
+	return runTx(ctx, drv, fn, &o.SQL, txID, o.Retries+1)
 }
 
 // pause waits before attempt n+1, for a random time so that the same transactions do
@@ -81,8 +92,8 @@ func pause(ctx context.Context, n int) bool {
 	}
 }
 
-func runTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context, drv dialect.Driver) error, opts *stdsql.TxOptions) error {
-	tx, err := BeginTx(ctx, drv, opts)
+func runTx(ctx context.Context, drv dialect.Driver, fn func(ctx context.Context, drv dialect.Driver) error, opts *stdsql.TxOptions, txID uint64, attempt int) error {
+	tx, err := beginTx(ctx, drv, opts, txID, attempt)
 	if err != nil {
 		return err
 	}
@@ -249,15 +260,19 @@ func (t *Tx) note(err error) error {
 	return err
 }
 
+func (t *Tx) enrichCtx(ctx context.Context) context.Context {
+	return opctx.WithTx(ctx, t.txID, t.attempt)
+}
+
 // Exec implements dialect.Driver.
 func (t *Tx) Exec(ctx context.Context, query string, args, v any) error {
-	return t.run(func() error { return t.tx.Exec(ctx, query, args, v) })
+	return t.run(func() error { return t.tx.Exec(t.enrichCtx(ctx), query, args, v) })
 }
 
 // Query implements dialect.Driver.
 func (t *Tx) Query(ctx context.Context, query string, args, v any) error {
 	return t.run(func() error {
-		err := t.tx.Query(ctx, query, args, v)
+		err := t.tx.Query(t.enrichCtx(ctx), query, args, v)
 		if rows, ok := v.(*sql.Rows); ok && err == nil {
 			rows.ColumnScanner = txRows{rows.ColumnScanner, t}
 		}
@@ -276,7 +291,7 @@ func (r txRows) Err() error { return r.tx.note(r.ColumnScanner.Err()) }
 // ExecContext runs a hand-written statement in the transaction.
 func (t *Tx) ExecContext(ctx context.Context, query string, args ...any) (res stdsql.Result, err error) {
 	err = t.run(func() error {
-		res, err = execContext(ctx, t.tx, query, args...)
+		res, err = execContext(t.enrichCtx(ctx), t.tx, query, args...)
 		return err
 	})
 	return res, err
@@ -286,7 +301,7 @@ func (t *Tx) ExecContext(ctx context.Context, query string, args ...any) (res st
 // does not see an error that only the rows report, so do not ignore rows.Err.
 func (t *Tx) QueryContext(ctx context.Context, query string, args ...any) (rows *stdsql.Rows, err error) {
 	err = t.run(func() error {
-		rows, err = queryContext(ctx, t.tx, query, args...)
+		rows, err = queryContext(t.enrichCtx(ctx), t.tx, query, args...)
 		return err
 	})
 	return rows, err
@@ -312,5 +327,5 @@ func inTx(ctx context.Context, drv dialect.Driver, fn func(conn dialect.ExecQuer
 	if txOf(drv) != nil {
 		return fn(drv)
 	}
-	return runTx(ctx, drv, func(_ context.Context, drv dialect.Driver) error { return fn(drv) }, nil)
+	return runTx(ctx, drv, func(_ context.Context, drv dialect.Driver) error { return fn(drv) }, nil, nextTxID.Add(1), 1)
 }

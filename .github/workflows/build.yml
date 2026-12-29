@@ -53,6 +53,8 @@ jobs:
         run: make lint
       - name: Test
         run: make test
+      - name: Check API compatibility
+        run: make api-compat
       # The tests of the examples on MySQL 8.4, MySQL 8.0, MariaDB and PostgreSQL.
       - name: Test on server databases
         run: make test-databases

@@ -2,11 +2,14 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"slices"
 
+	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/tablectx"
 )
 
 // TableClient holds the operations of a table that do not depend on its
@@ -29,11 +32,19 @@ func (c *TableClient[M, P, K]) Get(ctx context.Context, id K) (*M, error) {
 
 // GetMany returns the rows with the given primary keys, by key. It leaves out
 // the ones that do not exist. It runs one query for every 10000 keys, and none if
-// there are no keys.
-func (c *TableClient[M, P, K]) GetMany(ctx context.Context, ids ...K) (map[K]*M, error) {
+// there are no keys. The options can filter, sort and select, but not limit or
+// offset: that would cut off rows across keys.
+func (c *TableClient[M, P, K]) GetMany(ctx context.Context, ids []K, opts ...func(q *Query[M, P, K])) (map[K]*M, error) {
+	q := c.Query()
+	for _, opt := range opts {
+		opt(q)
+	}
+	if q.limit != nil || q.offset != 0 {
+		return nil, &protent.ValidationError{Table: q.table.table, Err: errors.New("a limit or an offset would cut off rows across keys")}
+	}
 	out := make(map[K]*M, len(ids))
 	for batch := range batchesOf(ids) {
-		ms, err := c.Query().Where(P(sql.FieldIn(c.table.key().Name, batch...))).All(ctx)
+		ms, err := q.Clone().Where(P(sql.FieldIn(c.table.key().Name, batch...))).All(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -73,5 +84,63 @@ func (c *TableClient[M, P, K]) DeleteOneID(id K) *DeleteOne[M, P, K] {
 // the table does not have are ignored, and fields without a column stay zero.
 // Placeholders are those of the database.
 func (c *TableClient[M, P, K]) Raw(ctx context.Context, query string, args ...any) ([]*M, error) {
-	return c.table.read(ctx, c.drv, query, args)
+	return c.table.readOp(ctx, c.drv, "raw", query, args)
+}
+
+// RawSeq streams the rows of a hand-written query by column name. Columns the
+// table does not have are ignored, and fields without a column stay zero.
+// Placeholders are those of the database. Breaking out of the range loop closes
+// the underlying rows immediately.
+func (c *TableClient[M, P, K]) RawSeq(ctx context.Context, query string, args ...any) iter.Seq2[*M, error] {
+	return c.table.readSeq(ctx, c.drv, "raw", query, args)
+}
+
+// RawQuery runs a sql.Querier (such as a *sql.Selector or *runtime.Aggregation)
+// and scans the rows into table messages by column name. Columns the table does
+// not have are ignored, and fields without a column stay zero.
+func (c *TableClient[M, P, K]) RawQuery(ctx context.Context, query sql.Querier) ([]*M, error) {
+	text, args, err := c.prepareQuery(query)
+	if err != nil {
+		return nil, err
+	}
+	return c.table.readOp(ctx, c.drv, "raw", text, args)
+}
+
+// RawQuerySeq streams the rows of a sql.Querier into table messages by column
+// name. Breaking out of the range loop closes the underlying rows immediately.
+func (c *TableClient[M, P, K]) RawQuerySeq(ctx context.Context, query sql.Querier) iter.Seq2[*M, error] {
+	return func(yield func(*M, error) bool) {
+		text, args, err := c.prepareQuery(query)
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		c.table.readSeq(ctx, c.drv, "raw", text, args)(yield)
+	}
+}
+
+func (c *TableClient[M, P, K]) prepareQuery(query sql.Querier) (string, []any, error) {
+	if query == nil {
+		return "", nil, &protent.ValidationError{Table: c.table.table, Err: errors.New("nil query")}
+	}
+	if b, ok := query.(interface {
+		Dialect() string
+		SetDialect(name string)
+		SetTotal(n int)
+	}); ok {
+		if b.Dialect() == "" {
+			b.SetDialect(c.drv.Dialect())
+		}
+		b.SetTotal(0)
+	}
+	text, args := query.Query()
+	if s, ok := query.(*sql.Selector); ok {
+		if err := tablectx.Err(s); err != nil {
+			return "", nil, err
+		}
+	}
+	if q, ok := query.(interface{ Err() error }); ok && q.Err() != nil {
+		return "", nil, wrapError("query", c.table.table, q.Err())
+	}
+	return text, args, nil
 }

@@ -176,7 +176,7 @@ func (s *Service) placeOrder(ctx context.Context, req *shopv1.PlaceOrderRequest,
 		if len(skus) != len(ids) {
 			return nil, ErrNotOnSale
 		}
-		products, err := tx.Sku.LoadProductId(ctx, skus...)
+		products, err := tx.Sku.LoadProductId(ctx, skus)
 		if err != nil {
 			return nil, err
 		}

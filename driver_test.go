@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
+	"github.com/go-sphere/protent/internal/opctx"
 )
 
 // callDriver is a driver, and its own transaction, that records the calls.
@@ -132,6 +133,255 @@ func TestWrapDriverErrors(t *testing.T) {
 		}
 		if tx, err := drv.Tx(ctx); tx != nil || err != failed {
 			t.Errorf("Tx: %v, %v", tx, err)
+		}
+	})
+}
+
+func TestOpInfoAndOpCtx(t *testing.T) {
+	if _, ok := protent.OpInfoFromContext(nil); ok { //nolint:staticcheck // testing nil context safety
+		t.Fatal("OpInfoFromContext(nil) should be false")
+	}
+	if _, ok := protent.OpInfoFromContext(t.Context()); ok {
+		t.Fatal("OpInfoFromContext(empty) should be false")
+	}
+
+	ctx := opctx.WithTx(t.Context(), 42, 2)
+	ctx = opctx.With(ctx, opctx.Info{Dialect: dialect.Postgres, Table: "orders", Op: "insert into"})
+	info, ok := protent.OpInfoFromContext(ctx)
+	if !ok {
+		t.Fatal("OpInfoFromContext returned false")
+	}
+	want := protent.OpInfo{Dialect: dialect.Postgres, Table: "orders", Op: "insert into", TxID: 42, Attempt: 2}
+	if info != want {
+		t.Fatalf("OpInfo = %+v, want %+v", info, want)
+	}
+
+	// WithTx preserves existing Dialect/Table/Op while updating TxID and Attempt.
+	ctx2 := opctx.WithTx(ctx, 43, 3)
+	info2, ok := protent.OpInfoFromContext(ctx2)
+	if !ok {
+		t.Fatal("OpInfoFromContext returned false after WithTx")
+	}
+	want2 := protent.OpInfo{Dialect: dialect.Postgres, Table: "orders", Op: "insert into", TxID: 43, Attempt: 3}
+	if info2 != want2 {
+		t.Fatalf("OpInfo after WithTx = %+v, want %+v", info2, want2)
+	}
+}
+
+func TestObserveTx(t *testing.T) {
+	ctx := t.Context()
+
+	t.Run("nil observer is no-op", func(t *testing.T) {
+		inner := &callDriver{}
+		if got := protent.ObserveTx(inner, nil); got != inner {
+			t.Fatalf("ObserveTx(drv, nil) = %T, want inner", got)
+		}
+	})
+
+	t.Run("commit and trailing rollback emit once", func(t *testing.T) {
+		inner := beginDriver{&callDriver{}}
+		var events []protent.TxEvent
+		var infos []protent.OpInfo
+		drv := protent.ObserveTx(inner, func(ctx context.Context, ev protent.TxEvent) {
+			events = append(events, ev)
+			if info, ok := protent.OpInfoFromContext(ctx); ok {
+				infos = append(infos, info)
+			}
+		})
+
+		tx, err := drv.(interface {
+			BeginTx(ctx context.Context, opts *stdsql.TxOptions) (dialect.Tx, error)
+		}).BeginTx(ctx, &stdsql.TxOptions{Isolation: stdsql.LevelSerializable, ReadOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(statements(ctx, drv)...); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(statements(ctx, tx)...); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		// Trailing defer Rollback() must not emit a second terminal event.
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+
+		if len(events) != 2 {
+			t.Fatalf("got %d events, want 2: %+v", len(events), events)
+		}
+		if events[0].Phase != protent.TxBegin || events[0].Duration != 0 || events[0].Err != nil ||
+			events[0].TxID != 1 || events[0].Attempt != 1 ||
+			events[0].Isolation != stdsql.LevelSerializable || !events[0].ReadOnly ||
+			events[0].Dialect != dialect.SQLite {
+			t.Fatalf("unexpected begin event: %+v", events[0])
+		}
+		if events[1].Phase != protent.TxCommit || events[1].Err != nil ||
+			events[1].TxID != 1 || events[1].Attempt != 1 {
+			t.Fatalf("unexpected commit event: %+v", events[1])
+		}
+		if len(infos) != 2 || infos[0].TxID != 1 || infos[1].TxID != 1 {
+			t.Fatalf("unexpected op infos: %+v", infos)
+		}
+		if want := []string{
+			"begin tx",
+			"exec context c", "query context d", "exec a", "query b",
+			"exec context c", "query context d", "exec a", "query b",
+			"commit", "rollback",
+		}; !slices.Equal(inner.calls, want) {
+			t.Fatalf("inner calls = %v, want %v", inner.calls, want)
+		}
+	})
+
+	t.Run("rollback propagates pre-attached TxID and Attempt", func(t *testing.T) {
+		inner := beginDriver{&callDriver{}}
+		var events []protent.TxEvent
+		drv := protent.ObserveTx(inner, func(_ context.Context, ev protent.TxEvent) {
+			events = append(events, ev)
+		})
+		txCtx := opctx.WithTx(ctx, 99, 3)
+		tx, err := drv.Tx(txCtx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != 2 || events[0].Phase != protent.TxBegin || events[1].Phase != protent.TxRollback {
+			t.Fatalf("events = %+v", events)
+		}
+		if events[1].TxID != 99 || events[1].Attempt != 3 {
+			t.Fatalf("TxID/Attempt = %d/%d, want 99/3", events[1].TxID, events[1].Attempt)
+		}
+		if want := "begin"; events[0].Phase.String() != want {
+			t.Errorf("Phase.String() = %q", events[0].Phase.String())
+		}
+		if want := "rollback"; events[1].Phase.String() != want {
+			t.Errorf("Phase.String() = %q", events[1].Phase.String())
+		}
+		if want := "commit"; protent.TxCommit.String() != want {
+			t.Errorf("TxCommit.String() = %q", protent.TxCommit.String())
+		}
+	})
+
+	t.Run("begin error emits TxBegin with error", func(t *testing.T) {
+		failed := errors.New("begin failed")
+		inner := beginDriver{&callDriver{err: failed}}
+		var events []protent.TxEvent
+		drv := protent.ObserveTx(inner, func(_ context.Context, ev protent.TxEvent) {
+			events = append(events, ev)
+		})
+		tx, err := drv.(interface {
+			BeginTx(ctx context.Context, opts *stdsql.TxOptions) (dialect.Tx, error)
+		}).BeginTx(ctx, nil)
+		if tx != nil || !errors.Is(err, failed) {
+			t.Fatalf("BeginTx = (%v, %v), want (nil, %v)", tx, err, failed)
+		}
+		if len(events) != 1 || events[0].Phase != protent.TxBegin || !errors.Is(events[0].Err, failed) {
+			t.Fatalf("events = %+v", events)
+		}
+
+		// Driver without BeginTx also emits TxBegin with error.
+		noBegin := protent.ObserveTx(&callDriver{}, func(_ context.Context, ev protent.TxEvent) {
+			events = append(events, ev)
+		})
+		_, err = noBegin.(interface {
+			BeginTx(ctx context.Context, opts *stdsql.TxOptions) (dialect.Tx, error)
+		}).BeginTx(ctx, nil)
+		if err == nil {
+			t.Fatal("expected error for missing BeginTx")
+		}
+		if len(events) != 2 || events[1].Phase != protent.TxBegin || events[1].Err == nil {
+			t.Fatalf("events = %+v", events)
+		}
+	})
+
+	t.Run("composes with WrapDriver in both orders and supports Unwrap/Rewrap", func(t *testing.T) {
+		for _, order := range []string{"observe-outer", "wrap-outer"} {
+			t.Run(order, func(t *testing.T) {
+				inner := beginDriver{&callDriver{}}
+				var seen []string
+				var phases []protent.TxPhase
+				var txIDs []uint64
+				interceptor := func(ctx context.Context, query string, _ []any, next func(context.Context) error) error {
+					seen = append(seen, query)
+					if info, ok := protent.OpInfoFromContext(ctx); ok {
+						txIDs = append(txIDs, info.TxID)
+					}
+					return next(ctx)
+				}
+				observer := func(_ context.Context, ev protent.TxEvent) {
+					phases = append(phases, ev.Phase)
+				}
+				var drv dialect.Driver
+				if order == "observe-outer" {
+					drv = protent.ObserveTx(protent.WrapDriver(inner, interceptor), observer)
+				} else {
+					drv = protent.WrapDriver(protent.ObserveTx(inner, observer), interceptor)
+				}
+
+				tx, err := drv.(interface {
+					BeginTx(ctx context.Context, opts *stdsql.TxOptions) (dialect.Tx, error)
+				}).BeginTx(ctx, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := errors.Join(statements(ctx, tx)...); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx.Commit(); err != nil {
+					t.Fatal(err)
+				}
+				if want := []string{"c", "d", "a", "b"}; !slices.Equal(seen, want) {
+					t.Errorf("interceptor saw %v, want %v", seen, want)
+				}
+				if want := []protent.TxPhase{protent.TxBegin, protent.TxCommit}; !slices.Equal(phases, want) {
+					t.Errorf("phases = %v, want %v", phases, want)
+				}
+				if order == "observe-outer" {
+					// ObserveTx enriches ctx on observedTx before forwarding to inner WrapDriver.
+					if want := []uint64{1, 1, 1, 1}; !slices.Equal(txIDs, want) {
+						t.Errorf("txIDs = %v, want %v", txIDs, want)
+					}
+				}
+
+				// Unwrap + Rewrap preserves wrappers on a new driver.
+				other := beginDriver{&callDriver{}}
+				u1 := drv.(interface{ Unwrap() dialect.Driver }).Unwrap()
+				u2 := u1.(interface{ Unwrap() dialect.Driver }).Unwrap()
+				if u2 != inner {
+					t.Fatalf("Unwrap chain did not reach inner driver")
+				}
+				rewrapped1 := u1.(interface {
+					Rewrap(dialect.Driver) dialect.Driver
+				}).Rewrap(other)
+				rewrapped := drv.(interface {
+					Rewrap(dialect.Driver) dialect.Driver
+				}).Rewrap(rewrapped1)
+				seen = nil
+				phases = nil
+				tx2, err := rewrapped.Tx(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := tx2.Exec(ctx, "rewrapped", []any{1}, nil); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx2.Rollback(); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(seen, []string{"rewrapped"}) {
+					t.Errorf("rewrapped interceptor saw %v", seen)
+				}
+				if !slices.Equal(phases, []protent.TxPhase{protent.TxBegin, protent.TxRollback}) {
+					t.Errorf("rewrapped phases = %v", phases)
+				}
+			})
 		}
 	})
 }

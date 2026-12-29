@@ -24,10 +24,21 @@ func (e *NotSingularError) Error() string {
 	return "protent: " + e.Table + ": more than one row matches"
 }
 
+// ConstraintKind classifies a database constraint violation.
+type ConstraintKind uint8
+
+const (
+	ConstraintUnknown ConstraintKind = iota
+	ConstraintUnique
+	ConstraintForeignKey
+	ConstraintCheck
+)
+
 // ConstraintError is returned when the database rejects a write because of a
 // unique, foreign key or check constraint. It unwraps to the driver error.
 type ConstraintError struct {
-	Err error
+	Kind ConstraintKind
+	Err  error
 }
 
 func (e *ConstraintError) Error() string { return e.Err.Error() }
@@ -63,10 +74,29 @@ func IsNotSingular(err error) bool {
 	return ok
 }
 
-// IsConstraintError reports whether err is or wraps a *ConstraintError.
+// IsConstraintError reports whether err is or wraps a *ConstraintError. It is a
+// superset of IsUniqueError, IsForeignKeyError, and IsCheckError.
 func IsConstraintError(err error) bool {
 	_, ok := errors.AsType[*ConstraintError](err)
 	return ok
+}
+
+// IsUniqueError reports whether err is or wraps a unique *ConstraintError.
+func IsUniqueError(err error) bool {
+	ce, ok := errors.AsType[*ConstraintError](err)
+	return ok && ce.Kind == ConstraintUnique
+}
+
+// IsForeignKeyError reports whether err is or wraps a foreign key *ConstraintError.
+func IsForeignKeyError(err error) bool {
+	ce, ok := errors.AsType[*ConstraintError](err)
+	return ok && ce.Kind == ConstraintForeignKey
+}
+
+// IsCheckError reports whether err is or wraps a check *ConstraintError.
+func IsCheckError(err error) bool {
+	ce, ok := errors.AsType[*ConstraintError](err)
+	return ok && ce.Kind == ConstraintCheck
 }
 
 // IsValidationError reports whether err is or wraps a *ValidationError.

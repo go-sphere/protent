@@ -102,10 +102,11 @@ func (c *AuditLogClient) UpdateOneID(id int64) *AuditLogUpdateOne {
 }
 
 // LoadActorId returns the User rows that actor_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *AuditLogClient) LoadActorId(ctx context.Context, ms ...*shopdb.AuditLog) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.AuditLog) *int64 { return m.ActorId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *AuditLogClient) LoadActorId(ctx context.Context, ms []*shopdb.AuditLog, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.AuditLog) *int64 { return m.ActorId }), opts...)
 }
 
 // AuditLogCreate builds an INSERT of one row.
@@ -130,6 +131,13 @@ func (b *AuditLogCreate) OnConflictColumns(columns ...string) *AuditLogUpsert {
 // AuditLogCreateBulk builds one INSERT of several rows.
 type AuditLogCreateBulk struct {
 	*auditLogCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *AuditLogCreateBulk) BatchSize(n int) *AuditLogCreateBulk {
+	runtime.BatchSize(b.auditLogCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is AuditLogCreate.OnConflictColumns for every row.

@@ -166,12 +166,12 @@ func TestMigrateLeavesForeignKeysOn(t *testing.T) {
 		check()
 	}
 	cancelled, cancel := context.WithCancel(ctx)
-	hook := schema.WithApplyHook(func(next schema.Applier) schema.Applier {
+	hook := runtime.WithSchemaOptions(schema.WithApplyHook(func(next schema.Applier) schema.Applier {
 		return schema.ApplyFunc(func(ctx context.Context, conn dialect.ExecQuerier, plan *migrate.Plan) error {
 			cancel()
 			return next.Apply(ctx, conn, plan)
 		})
-	})
+	}))
 	if err := runtime.Migrate(cancelled, drv, family(schema.Cascade, "c"), hook); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v", err)
 	}
@@ -269,11 +269,11 @@ func TestRebuildOfAForeignTable(t *testing.T) {
 		PrimaryKey: []*schema.Column{code},
 	}}
 	for name, tt := range map[string]struct {
-		opts []schema.MigrateOption
+		opts []protent.MigrateOption
 		want string
 	}{
 		"keep": {want: "code,name,sku,size,area items_sku,by_size"},
-		"drop": {opts: []schema.MigrateOption{schema.WithDropColumn(true)}, want: "code,name "},
+		"drop": {opts: []protent.MigrateOption{protent.DropColumns()}, want: "code,name "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()

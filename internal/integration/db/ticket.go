@@ -148,6 +148,13 @@ type TicketCreateBulk struct {
 	*ticketCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *TicketCreateBulk) BatchSize(n int) *TicketCreateBulk {
+	runtime.BatchSize(b.ticketCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is TicketCreate.OnConflictColumns for every row.
 func (b *TicketCreateBulk) OnConflictColumns(columns ...string) *TicketUpsert {
 	return ticketUpsertOf(runtime.NewBulkUpsert(b.ticketCreateBulk, columns...))

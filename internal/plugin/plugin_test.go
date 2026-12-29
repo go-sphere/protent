@@ -2,6 +2,9 @@ package plugin_test
 
 import (
 	"fmt"
+	"go/ast"
+	goparser "go/parser"
+	"go/token"
 	"io/fs"
 	"maps"
 	"os"
@@ -408,5 +411,112 @@ message Plain { int64 id = 1; }
 		if _, msg := generate(t, files, "test.proto", param); !strings.Contains(msg, text) {
 			t.Errorf("parameter %q: error %q, want %q", param, msg, text)
 		}
+	}
+}
+
+func TestGeneratedClientAPIs(t *testing.T) {
+	files := compileFile(t, []byte(`syntax = "proto3";
+package test;
+import "sphere/protent/protent.proto";
+option go_package = "example.com/test";
+
+message User {
+  option (sphere.protent.table) = {};
+  int64 id = 1;
+  string name = 2;
+}
+
+message Order {
+  option (sphere.protent.table) = {
+    indexes: [{fields: ["user_id"]}]
+  };
+  int64 id = 1;
+  optional int64 user_id = 2 [(sphere.protent.column) = {references: "test.User"}];
+}
+`))
+	out, msg := generate(t, files, "test.proto", "import_path=example.com/db")
+	if msg != "" {
+		t.Fatalf("unexpected generation error: %s", msg)
+	}
+
+	clientSrc := out["client.go"]
+	if strings.Contains(clientSrc, "ent/dialect/sql/schema") {
+		t.Errorf("client.go must not import ent/dialect/sql/schema:\n%s", clientSrc)
+	}
+	clientFile, err := goparser.ParseFile(token.NewFileSet(), "client.go", clientSrc, 0)
+	if err != nil {
+		t.Fatalf("parse client.go: %v", err)
+	}
+	var foundMigrate, foundWrite, foundPlan bool
+	for _, decl := range clientFile.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil {
+			continue
+		}
+		switch fn.Name.Name {
+		case "Migrate":
+			foundMigrate = true
+			sig := clientSrc[fn.Pos()-1 : fn.Body.Pos()-1]
+			if !strings.Contains(sig, "opts ...protent.MigrateOption") {
+				t.Errorf("Migrate signature = %q, want opts ...protent.MigrateOption", sig)
+			}
+		case "WriteMigration":
+			foundWrite = true
+			sig := clientSrc[fn.Pos()-1 : fn.Body.Pos()-1]
+			if !strings.Contains(sig, "opts ...protent.MigrateOption") {
+				t.Errorf("WriteMigration signature = %q, want opts ...protent.MigrateOption", sig)
+			}
+		case "PlanMigration":
+			foundPlan = true
+			sig := clientSrc[fn.Pos()-1 : fn.Body.Pos()-1]
+			if !strings.Contains(sig, "opts ...protent.MigrateOption") || !strings.Contains(sig, "(*protent.MigrationPlan, error)") {
+				t.Errorf("PlanMigration signature = %q, want opts ...protent.MigrateOption returning (*protent.MigrationPlan, error)", sig)
+			}
+			body := clientSrc[fn.Body.Pos()-1 : fn.Body.End()-1]
+			if !strings.Contains(body, "runtime.PlanMigration(ctx, c.drv, migrate.Tables, opts...)") {
+				t.Errorf("PlanMigration body = %q", body)
+			}
+		}
+	}
+	if !foundMigrate || !foundWrite || !foundPlan {
+		t.Fatalf("missing client methods: migrate=%v write=%v plan=%v", foundMigrate, foundWrite, foundPlan)
+	}
+
+	orderSrc := out["order.go"]
+	orderFile, err := goparser.ParseFile(token.NewFileSet(), "order.go", orderSrc, 0)
+	if err != nil {
+		t.Fatalf("parse order.go: %v", err)
+	}
+	var foundLoad, foundBatchSize bool
+	for _, decl := range orderFile.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil {
+			continue
+		}
+		switch fn.Name.Name {
+		case "LoadUserId":
+			foundLoad = true
+			sig := orderSrc[fn.Pos()-1 : fn.Body.Pos()-1]
+			if !strings.Contains(sig, "ms []*test.Order, opts ...func(q *UserQuery)") {
+				t.Errorf("LoadUserId signature = %q, want slice + query options", sig)
+			}
+			body := orderSrc[fn.Body.Pos()-1 : fn.Body.End()-1]
+			if !strings.Contains(body, "GetMany(ctx,") || !strings.Contains(body, ", opts...)") {
+				t.Errorf("LoadUserId body = %q, want GetMany(..., opts...)", body)
+			}
+		case "BatchSize":
+			foundBatchSize = true
+			sig := orderSrc[fn.Pos()-1 : fn.Body.Pos()-1]
+			if !strings.Contains(sig, "(b *OrderCreateBulk) BatchSize(n int) *OrderCreateBulk") {
+				t.Errorf("BatchSize signature = %q", sig)
+			}
+			body := orderSrc[fn.Body.Pos()-1 : fn.Body.End()-1]
+			if !strings.Contains(body, "runtime.BatchSize(b.orderCreateBulk, n)") || !strings.Contains(body, "return b") {
+				t.Errorf("BatchSize body = %q", body)
+			}
+		}
+	}
+	if !foundLoad || !foundBatchSize {
+		t.Fatalf("missing order methods: load=%v batchSize=%v", foundLoad, foundBatchSize)
 	}
 }

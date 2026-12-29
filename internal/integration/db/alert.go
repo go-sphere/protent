@@ -110,6 +110,13 @@ type AlertCreateBulk struct {
 	*alertCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *AlertCreateBulk) BatchSize(n int) *AlertCreateBulk {
+	runtime.BatchSize(b.alertCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is AlertCreate.OnConflictColumns for every row.
 func (b *AlertCreateBulk) OnConflictColumns(columns ...string) *AlertUpsert {
 	return alertUpsertOf(runtime.NewBulkUpsert(b.alertCreateBulk, columns...))

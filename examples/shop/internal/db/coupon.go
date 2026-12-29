@@ -160,6 +160,13 @@ type CouponCreateBulk struct {
 	*couponCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *CouponCreateBulk) BatchSize(n int) *CouponCreateBulk {
+	runtime.BatchSize(b.couponCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is CouponCreate.OnConflictColumns for every row.
 func (b *CouponCreateBulk) OnConflictColumns(columns ...string) *CouponUpsert {
 	return couponUpsertOf(runtime.NewBulkUpsert(b.couponCreateBulk, columns...))

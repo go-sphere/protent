@@ -101,10 +101,11 @@ func (c *IdempotencyKeyClient) UpdateOneID(id string) *IdempotencyKeyUpdateOne {
 }
 
 // LoadOrderId returns the Order rows that order_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *IdempotencyKeyClient) LoadOrderId(ctx context.Context, ms ...*shopdb.IdempotencyKey) (map[int64]*shopdb.Order, error) {
-	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.IdempotencyKey) *int64 { return &m.OrderId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *IdempotencyKeyClient) LoadOrderId(ctx context.Context, ms []*shopdb.IdempotencyKey, opts ...func(q *OrderQuery)) (map[int64]*shopdb.Order, error) {
+	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.IdempotencyKey) *int64 { return &m.OrderId }), opts...)
 }
 
 // IdempotencyKeyCreate builds an INSERT of one row.
@@ -141,6 +142,13 @@ func (b *IdempotencyKeyCreate) OnConflictColumns(columns ...string) *Idempotency
 // IdempotencyKeyCreateBulk builds one INSERT of several rows.
 type IdempotencyKeyCreateBulk struct {
 	*idempotencyKeyCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *IdempotencyKeyCreateBulk) BatchSize(n int) *IdempotencyKeyCreateBulk {
+	runtime.BatchSize(b.idempotencyKeyCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is IdempotencyKeyCreate.OnConflictColumns for every row.

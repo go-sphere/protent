@@ -41,7 +41,11 @@ func Interceptor(log *slog.Logger, slow time.Duration) protent.Interceptor {
 			s.nanoseconds.Add(int64(took))
 		}
 		if took > slow {
-			log.WarnContext(ctx, "slow statement", "took", took, "query", query, "args", len(args), "error", err)
+			attrs := []any{"took", took, "query", query, "args", len(args), "error", err}
+			if info, ok := protent.OpInfoFromContext(ctx); ok {
+				attrs = append(attrs, "op", info.Op, "table", info.Table, "tx_id", info.TxID, "attempt", info.Attempt)
+			}
+			log.WarnContext(ctx, "slow statement", attrs...)
 		}
 		return err
 	}

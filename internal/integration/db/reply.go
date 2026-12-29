@@ -109,31 +109,35 @@ func (c *ReplyClient) UpdateOneID(id int64) *ReplyUpdateOne {
 }
 
 // LoadTicketId returns the Ticket rows that ticket_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ReplyClient) LoadTicketId(ctx context.Context, ms ...*other.Reply) (map[int64]*other.Ticket, error) {
-	return ticketClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return &m.TicketId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ReplyClient) LoadTicketId(ctx context.Context, ms []*other.Reply, opts ...func(q *TicketQuery)) (map[int64]*other.Ticket, error) {
+	return ticketClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return &m.TicketId }), opts...)
 }
 
 // LoadParentId returns the Reply rows that parent_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ReplyClient) LoadParentId(ctx context.Context, ms ...*other.Reply) (map[int64]*other.Reply, error) {
-	return replyClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return m.ParentId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ReplyClient) LoadParentId(ctx context.Context, ms []*other.Reply, opts ...func(q *ReplyQuery)) (map[int64]*other.Reply, error) {
+	return replyClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return m.ParentId }), opts...)
 }
 
 // LoadAdminId returns the Admin rows that admin_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ReplyClient) LoadAdminId(ctx context.Context, ms ...*other.Reply) (map[int64]*dbpb.Admin, error) {
-	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return m.AdminId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ReplyClient) LoadAdminId(ctx context.Context, ms []*other.Reply, opts ...func(q *AdminQuery)) (map[int64]*dbpb.Admin, error) {
+	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *int64 { return m.AdminId }), opts...)
 }
 
 // LoadSettingId returns the Setting rows that setting_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ReplyClient) LoadSettingId(ctx context.Context, ms ...*other.Reply) (map[string]*dbpb.Setting, error) {
-	return settingClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *string { return m.SettingId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ReplyClient) LoadSettingId(ctx context.Context, ms []*other.Reply, opts ...func(q *SettingQuery)) (map[string]*dbpb.Setting, error) {
+	return settingClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *other.Reply) *string { return m.SettingId }), opts...)
 }
 
 // LoadReplyByParentId returns the Reply rows whose parent_id points to one of the
@@ -174,6 +178,13 @@ func (b *ReplyCreate) OnConflictColumns(columns ...string) *ReplyUpsert {
 // ReplyCreateBulk builds one INSERT of several rows.
 type ReplyCreateBulk struct {
 	*replyCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *ReplyCreateBulk) BatchSize(n int) *ReplyCreateBulk {
+	runtime.BatchSize(b.replyCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is ReplyCreate.OnConflictColumns for every row.

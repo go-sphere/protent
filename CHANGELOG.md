@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Since v0.1.0-rc.3
+
+- **API freeze & compatibility gate (`DIR-01`):**
+  - **Signature change (before `v0.1.0`):** `GetMany` and `Load<Col>` now take a slice and optional query functions instead of variadic IDs/messages, unifying them with `Load<Table>By<Col>`:
+    - Before: `GetMany(ctx, ids ...K)` / `Load<Col>(ctx, ms ...*M)`
+    - After: `GetMany(ctx, ids []K, opts ...func(*Query))` / `Load<Col>(ctx, ms []*M, opts ...func(*TargetQuery))`
+  - **Signature change (before `v0.1.0`):** `Client.Migrate` and `Client.WriteMigration` (and `runtime.Migrate` / `runtime.WriteMigration`) now accept `...protent.MigrateOption` (`protent.DropColumns()`, `protent.DropIndexes()`, `protent.WithoutForeignKeys()`, `protent.SchemaName(name)`) instead of `...schema.MigrateOption`, decoupling service code from `ent/dialect/sql/schema` and `ariga.io/atlas` (`runtime.WithSchemaOptions` remains available as an escape hatch).
+  - Documented the `ent/` exposure boundary (`ent/dialect`, `ent/dialect/sql`, `ent/dialect/sql/sqljson` public; remaining `ent/` packages codegen/internal-facing) in `AGENTS.md` and `doc.go`.
+  - Added `make api-compat` (`scripts/check-api-compat.sh`), `compat/` baseline policy (`compat/README.md`, `compat/api-incompatibilities.txt`, `compat/behavior-changes.md`), and `internal/compatconsumer` compile-time contract fixture.
+- **Parameterized JSON column queries (`DIR-02`):**
+  - Added cross-dialect predicates `JSONHasKey`, `JSONIsNull`, `JSONIsNotNull`, `JSONEQ`, `JSONNEQ`, `JSONGT`, `JSONGTE`, `JSONLT`, `JSONLTE`, `JSONIn`, `JSONNotIn`, `JSONContains`, `JSONStringContains`, `JSONStringHasPrefix`, `JSONStringHasSuffix`, `JSONLenEQ`, `JSONLenNEQ`, `JSONLenGT`, `JSONLenGTE`, `JSONLenLT`, `JSONLenLTE`, and `ProtoEnum`.
+  - All JSON path segments are bound as SQL parameters across MySQL 8, MariaDB 11.4, PostgreSQL 17, and SQLite JSON1, with `protojson` `int64`/`uint64` string encoding and `enum_string` awareness.
+- **Constraint error classification & read-only observability (`DIR-03`):**
+  - Added `ConstraintKind` (`ConstraintUnknown`, `ConstraintUnique`, `ConstraintForeignKey`, `ConstraintCheck`) and `IsUniqueError`, `IsForeignKeyError`, `IsCheckError` (with `IsConstraintError` remaining the superset across all dialects, including MariaDB `Error 4025`).
+  - Added strictly read-only `ObserveTx`, `TxObserver`, `TxEvent`, `TxPhase`, `OpInfo`, and `OpInfoFromContext` without storing clients or transactions in `context.Context` and without query/mutation interception hooks.
+- **Production migration tooling (`DIR-04`):**
+  - Added `Client.PlanMigration` / `runtime.PlanMigration` returning `*protent.MigrationPlan` with `HasDrift`, `MaxRisk` (`RiskSafe`, `RiskDataCheck`, `RiskTableRebuild`, `RiskDestructive`), per-change `SQL` and `Reasons`, and `Warnings` across multi-pass `NOT NULL` backfills without modifying the database.
+  - Added `github.com/go-sphere/protent/atlas` (`StateReader`, offline `WriteSQL`, and `WriteVersionedDiff`) for Atlas external schema and versioned migration directory workflows.
+- **Batching, streaming, and `QueryAs`/`Raw` symmetry (`DIR-05`):**
+  - Added `CreateBulk.BatchSize(n)` and automatic chunking inside a transaction to stay within dialect parameter limits (`32000` on SQLite, `60000` on MySQL/PostgreSQL).
+  - Added `Delete.Limit(n)` and `Delete.BatchSize(n)` for bounded, keyset-paginated deletes in primary-key order.
+  - Added `iter.Seq2` streaming and symmetric `QueryAs`/`Raw` helpers: `Query.AllSeq`, `TableClient.RawSeq`, `TableClient.RawQuery`, `TableClient.RawQuerySeq`, `protent.QueryAsSeq`, `protent.RawAs`, and `protent.RawAsSeq`.
+- **`ent2protent` migration loop (`DIR-06`):**
+  - Deduplicated enums with identical value sets in `cmd/ent2protent`, added `buf.gen.yaml` snippet output (with optional `-import_path`), replaced the stale `WithForeignKeys(false)` note with `protent.WithoutForeignKeys()`, and added `-check-dsn` (`-check-dialect`, `-proto-root`) for read-only `PlanMigration` / `WriteMigration` pre-checks against existing Ent DB copies.
+
+### Summary of v0.1.0 features
+
 - `sphere.protent` proto options: `table`, `column` and `enum_string`.
 - `protoc-gen-protent`: generates the client, the predicates and the schema
   of all table messages.

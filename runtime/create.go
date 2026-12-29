@@ -3,11 +3,13 @@ package runtime
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/opctx"
 )
 
 // Create builds an INSERT of one row. Generated code embeds it and adds the
@@ -32,7 +34,7 @@ func (c *Create[M, K]) Save(ctx context.Context) (*M, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := c.table.insert(ctx, c.drv, []row[M]{r}); err != nil {
+	if err := c.table.insert(ctx, c.drv, c.drv.Dialect(), []row[M]{r}); err != nil {
 		return nil, err
 	}
 	return r.msg, nil
@@ -60,18 +62,38 @@ type Conflict[M any, K Key] struct {
 // Exec runs the statement. It does not return the row, because the databases
 // disagree on what they report for a row that already exists.
 func (c *Conflict[M, K]) Exec(ctx context.Context) error {
+	if c.bulk.err != nil {
+		return c.bulk.err
+	}
 	rows, err := c.bulk.rows(time.Now())
 	if err != nil || len(rows) == 0 {
 		return err
 	}
-	return c.bulk.table.upsert(ctx, c.bulk.drv, c.bulk.drv.Dialect(), rows, c.opts)
+	generated, err := c.bulk.table.generatedKeys(rows)
+	if err != nil {
+		return err
+	}
+	chunkSize := c.bulk.chunkSize(generated, 0)
+	if len(rows) <= chunkSize {
+		return c.bulk.table.upsert(ctx, c.bulk.drv, c.bulk.drv.Dialect(), rows, c.opts)
+	}
+	return inTx(ctx, c.bulk.drv, func(conn dialect.ExecQuerier) error {
+		for chunk := range slices.Chunk(rows, chunkSize) {
+			if err := c.bulk.table.upsert(ctx, conn, c.bulk.drv.Dialect(), chunk, c.opts); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // CreateBulk builds one INSERT of several rows.
 type CreateBulk[M any, K Key] struct {
-	drv     dialect.Driver
-	table   *Table[M, K]
-	creates []*Create[M, K]
+	drv       dialect.Driver
+	table     *Table[M, K]
+	creates   []*Create[M, K]
+	batchSize int
+	err       error
 }
 
 // NewCreateBulk starts an INSERT of the rows of the given builders.
@@ -79,16 +101,57 @@ func NewCreateBulk[M any, K Key](drv dialect.Driver, table *Table[M, K], creates
 	return &CreateBulk[M, K]{drv: drv, table: table, creates: creates}
 }
 
-// Save inserts all rows with one statement, or none if a row is invalid. The
-// messages are in the order of the builders. A statement has a parameter for
-// each column of each row, and the databases limit their number: MySQL, MariaDB
-// and PostgreSQL to 65535, SQLite to 32766.
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError. When unset or larger than the dialect's
+// parameter limit, CreateBulk automatically splits into safe chunks inside a
+// transaction.
+func (c *CreateBulk[M, K]) BatchSize(n int) *CreateBulk[M, K] {
+	if n <= 0 {
+		c.err = &protent.ValidationError{Table: c.table.table, Err: errors.New("batch size must be positive")}
+		return c
+	}
+	c.batchSize = n
+	return c
+}
+
+// BatchSize sets the batch size on a CreateBulk builder. Generated clients call
+// this helper to preserve their concrete wrapper return type.
+func BatchSize[M any, K Key](c *CreateBulk[M, K], n int) {
+	c.BatchSize(n)
+}
+
+func maxParamsForDialect(name string) int {
+	if name == dialect.SQLite {
+		return 32000
+	}
+	return 60000
+}
+
+func (c *CreateBulk[M, K]) chunkSize(generated bool, extraParams int) int {
+	cols := len(c.table.names)
+	if generated {
+		cols--
+	}
+	avail := max(1, maxParamsForDialect(c.drv.Dialect())-extraParams)
+	maxRows := max(1, avail/max(1, cols))
+	if c.batchSize > 0 {
+		return min(c.batchSize, maxRows)
+	}
+	return maxRows
+}
+
+// Save inserts all rows and returns the messages in the order of the builders.
+// When the rows fit within a single statement and BatchSize, they run in one
+// statement; otherwise they are chunked atomically inside a transaction.
 //
 // Except on PostgreSQL, primary keys the database generates are derived from the one
 // it reports, on the assumption that they are consecutive. On MySQL and MariaDB that needs
 // auto_increment_increment to be 1, its default outside of multi-primary
 // clusters.
 func (c *CreateBulk[M, K]) Save(ctx context.Context) ([]*M, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
 	rows, err := c.rows(time.Now())
 	if err != nil {
 		return nil, err
@@ -100,7 +163,26 @@ func (c *CreateBulk[M, K]) Save(ctx context.Context) ([]*M, error) {
 	if len(rows) == 0 {
 		return msgs, nil
 	}
-	if err := c.table.insert(ctx, c.drv, rows); err != nil {
+	generated, err := c.table.generatedKeys(rows)
+	if err != nil {
+		return nil, err
+	}
+	chunkSize := c.chunkSize(generated, 0)
+	if len(rows) <= chunkSize {
+		if err := c.table.insert(ctx, c.drv, c.drv.Dialect(), rows); err != nil {
+			return nil, err
+		}
+		return msgs, nil
+	}
+	err = inTx(ctx, c.drv, func(conn dialect.ExecQuerier) error {
+		for chunk := range slices.Chunk(rows, chunkSize) {
+			if err := c.table.insert(ctx, conn, c.drv.Dialect(), chunk); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return msgs, nil
@@ -175,19 +257,20 @@ func (t *Table[M, K]) generatedKeys(rows []row[M]) (bool, error) {
 	return generated, nil
 }
 
-func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row[M]) error {
+func (t *Table[M, K]) insert(ctx context.Context, conn dialect.ExecQuerier, dialectName string, rows []row[M]) error {
 	generated, err := t.generatedKeys(rows)
 	if err != nil {
 		return err
 	}
-	if generated && drv.Dialect() == dialect.Postgres {
-		return t.insertReturning(ctx, drv, rows)
+	if generated && dialectName == dialect.Postgres {
+		return t.insertReturning(ctx, conn, rows)
 	}
-	query, args, err := t.insertInto(drv.Dialect(), rows, generated).QueryErr()
+	query, args, err := t.insertInto(dialectName, rows, generated).QueryErr()
 	if err != nil {
 		return wrapError("insert into", t.table, err)
 	}
-	res, err := exec(ctx, drv, "insert into", t.table, query, args)
+	ctx = opctx.With(ctx, opctx.Info{Dialect: dialectName, Table: t.table, Op: "insert into"})
+	res, err := exec(ctx, conn, "insert into", t.table, query, args)
 	if err != nil || !generated {
 		return err
 	}
@@ -195,7 +278,7 @@ func (t *Table[M, K]) insert(ctx context.Context, drv dialect.Driver, rows []row
 	if err != nil {
 		return wrapError("insert into", t.table, err)
 	}
-	if drv.Dialect() == dialect.SQLite {
+	if dialectName == dialect.SQLite {
 		// SQLite reports the last row of the statement, MySQL the first.
 		id -= int64(len(rows) - 1)
 	}
@@ -226,6 +309,7 @@ func (t *Table[M, K]) upsert(ctx context.Context, conn dialect.ExecQuerier, name
 	if err != nil {
 		return wrapError("upsert into", t.table, err)
 	}
+	ctx = opctx.With(ctx, opctx.Info{Dialect: name, Table: t.table, Op: "upsert into"})
 	_, err = exec(ctx, conn, "upsert into", t.table, query, args)
 	return err
 }

@@ -58,6 +58,9 @@ func Ignore[M any, K Key](u *Upsert[M, K]) { u.ignore = true }
 // It does not return the rows, because the databases disagree on what they
 // report for a row that already exists.
 func (u *Upsert[M, K]) Exec(ctx context.Context) error {
+	if u.bulk.err != nil {
+		return u.bulk.err
+	}
 	table := u.bulk.table
 	if err := table.known(u.conflict...); err != nil {
 		return err
@@ -116,7 +119,8 @@ func (u *Upsert[M, K]) batches(rows []row[M], changes []change) []batch[M] {
 			}
 			seen[key] = true
 		}
-		if n := len(out) - 1; n >= 0 && !repeated && out[n].generated == b.generated && slices.Equal(out[n].excluded, b.excluded) {
+		chunkLimit := u.bulk.chunkSize(b.generated, len(changes))
+		if n := len(out) - 1; n >= 0 && !repeated && len(out[n].rows) < chunkLimit && out[n].generated == b.generated && slices.Equal(out[n].excluded, b.excluded) {
 			out[n].rows = rows[i-len(out[n].rows) : i+1]
 			continue
 		}

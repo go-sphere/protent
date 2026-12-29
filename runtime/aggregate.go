@@ -9,6 +9,7 @@ import (
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/opctx"
 )
 
 // Aggregation is a query that returns groups or aggregates, not messages.
@@ -88,6 +89,11 @@ func (a *Aggregation) Scan(ctx context.Context, v any) error {
 	if err != nil {
 		return err
 	}
+	ctx = opctx.With(ctx, opctx.Info{
+		Dialect: a.drv.Dialect(),
+		Table:   a.table,
+		Op:      "aggregate",
+	})
 	var rows sql.Rows
 	if err := a.drv.Query(ctx, query, args, &rows); err != nil {
 		return wrapError("aggregate", a.table, err)
@@ -126,7 +132,7 @@ func scanAggregate[T int | float64](ctx context.Context, a *Aggregation) (T, err
 	if err != nil {
 		return 0, err
 	}
-	return scanNumber[T](ctx, a.drv, a.table, query, args)
+	return scanNumberOp[T](ctx, a.drv, "aggregate", a.table, query, args)
 }
 
 func (a *Aggregation) statement(ctx context.Context) (string, []any, error) {
@@ -148,6 +154,15 @@ func (a *Aggregation) statement(ctx context.Context) (string, []any, error) {
 
 // scanNumber reads the single number a query returns.
 func scanNumber[T int | float64](ctx context.Context, conn dialect.ExecQuerier, table, query string, args []any) (T, error) {
+	return scanNumberOp[T](ctx, conn, "", table, query, args)
+}
+
+func scanNumberOp[T int | float64](ctx context.Context, conn dialect.ExecQuerier, op, table, query string, args []any) (T, error) {
+	ctx = opctx.With(ctx, opctx.Info{
+		Dialect: dialectOf(conn),
+		Table:   table,
+		Op:      op,
+	})
 	var rows sql.Rows
 	if err := conn.Query(ctx, query, args, &rows); err != nil {
 		return 0, wrapError("query", table, err)

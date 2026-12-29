@@ -114,10 +114,11 @@ func (c *AdminSessionClient) UpdateOneID(id int64) *AdminSessionUpdateOne {
 }
 
 // LoadUid returns the Admin rows that uid points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *AdminSessionClient) LoadUid(ctx context.Context, ms ...*dbpb.AdminSession) (map[int64]*dbpb.Admin, error) {
-	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *dbpb.AdminSession) *int64 { return &m.Uid })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *AdminSessionClient) LoadUid(ctx context.Context, ms []*dbpb.AdminSession, opts ...func(q *AdminQuery)) (map[int64]*dbpb.Admin, error) {
+	return adminClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *dbpb.AdminSession) *int64 { return &m.Uid }), opts...)
 }
 
 // AdminSessionCreate builds an INSERT of one row.
@@ -160,6 +161,13 @@ func (b *AdminSessionCreate) OnConflictColumns(columns ...string) *AdminSessionU
 // AdminSessionCreateBulk builds one INSERT of several rows.
 type AdminSessionCreateBulk struct {
 	*adminSessionCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *AdminSessionCreateBulk) BatchSize(n int) *AdminSessionCreateBulk {
+	runtime.BatchSize(b.adminSessionCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is AdminSessionCreate.OnConflictColumns for every row.

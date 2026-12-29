@@ -62,7 +62,7 @@ func TestMigrateWaits(t *testing.T) {
 	first := make(chan error, 1)
 	go func() {
 		var once sync.Once
-		first <- client.Migrate(ctx, schema.WithApplyHook(func(next schema.Applier) schema.Applier {
+		first <- client.Migrate(ctx, runtime.WithSchemaOptions(schema.WithApplyHook(func(next schema.Applier) schema.Applier {
 			return schema.ApplyFunc(func(ctx context.Context, conn dialect.ExecQuerier, plan *migrate.Plan) error {
 				once.Do(func() {
 					close(started)
@@ -70,7 +70,7 @@ func TestMigrateWaits(t *testing.T) {
 				})
 				return next.Apply(ctx, conn, plan)
 			})
-		}))
+		})))
 	}()
 	<-started
 	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)

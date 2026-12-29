@@ -100,6 +100,13 @@ type NewUserCreateBulk struct {
 	*newUserCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *NewUserCreateBulk) BatchSize(n int) *NewUserCreateBulk {
+	runtime.BatchSize(b.newUserCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is NewUserCreate.OnConflictColumns for every row.
 func (b *NewUserCreateBulk) OnConflictColumns(columns ...string) *NewUserUpsert {
 	return newUserUpsertOf(runtime.NewBulkUpsert(b.newUserCreateBulk, columns...))

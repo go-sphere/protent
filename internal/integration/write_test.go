@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/go-sphere/protent/internal/integration/db/sample"
 	"github.com/go-sphere/protent/internal/integration/db/setting"
 	"github.com/go-sphere/protent/internal/integration/dbpb"
+	"github.com/go-sphere/protent/internal/integration/other"
 )
 
 func validationColumn(t *testing.T, err error, column string) {
@@ -565,5 +567,312 @@ func TestUpsertBulk(t *testing.T) {
 	})
 	if exists := must[bool](t)(client.Sample.Query().Where(sample.CodeIn("k", "l")).Exist(ctx)); !errors.Is(err, fail) || exists {
 		t.Errorf("err = %v, rows written: %v", err, exists)
+	}
+}
+
+func TestCreateBulkChunking(t *testing.T) {
+	drv := openEmpty(t)
+	if err := db.NewClient(drv).Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var inserts int
+	client := db.NewClient(protent.WrapDriver(drv, func(ctx context.Context, query string, _ []any, next func(context.Context) error) error {
+		if strings.HasPrefix(query, "INSERT") {
+			inserts++
+		}
+		return next(ctx)
+	}))
+	ctx := t.Context()
+
+	t.Run("validation", func(t *testing.T) {
+		for _, n := range []int{0, -1} {
+			if _, err := client.Sample.CreateBulk(client.Sample.Create().SetCode("bad")).BatchSize(n).Save(ctx); !protent.IsValidationError(err) {
+				t.Errorf("Save BatchSize(%d): %v", n, err)
+			}
+			if err := client.Sample.CreateBulk(client.Sample.Create().SetCode("bad")).BatchSize(n).OnConflictColumns(sample.FieldCode).UpdateNewValues().Exec(ctx); !protent.IsValidationError(err) {
+				t.Errorf("Upsert BatchSize(%d): %v", n, err)
+			}
+		}
+	})
+
+	t.Run("explicit BatchSize and rollback", func(t *testing.T) {
+		builders := make([]*db.SampleCreate, 10)
+		for i := range builders {
+			builders[i] = client.Sample.Create().SetCode(fmt.Sprintf("b-%02d", i)).SetI64(int64(i))
+		}
+		inserts = 0
+		saved := must[[]*dbpb.Sample](t)(client.Sample.CreateBulk(builders...).BatchSize(3).Save(ctx))
+		if inserts != 4 || len(saved) != 10 {
+			t.Fatalf("inserts=%d len=%d, want 4, 10", inserts, len(saved))
+		}
+		for i, m := range saved {
+			if m.Id == 0 {
+				t.Fatalf("row %d has zero ID", i)
+			}
+			if i > 0 && m.Id == saved[i-1].Id {
+				t.Fatalf("duplicate ID %d", m.Id)
+			}
+		}
+		equal(t, "first", must[*dbpb.Sample](t)(client.Sample.Get(ctx, saved[0].Id)), saved[0])
+		equal(t, "last", must[*dbpb.Sample](t)(client.Sample.Get(ctx, saved[9].Id)), saved[9])
+
+		// Failure in batch 2 rolls back batch 1 atomically.
+		failing := []*db.SampleCreate{
+			client.Sample.Create().SetCode("roll-1"),
+			client.Sample.Create().SetCode("roll-2"),
+			client.Sample.Create().SetCode("b-00"), // duplicate unique code in second batch
+		}
+		if err := client.Sample.CreateBulk(failing...).BatchSize(2).Exec(ctx); !protent.IsUniqueError(err) {
+			t.Errorf("expected unique error, got %v", err)
+		}
+		if exists := must[bool](t)(client.Sample.Query().Where(sample.CodeIn("roll-1", "roll-2")).Exist(ctx)); exists {
+			t.Error("batch 1 was committed despite failure in batch 2")
+		}
+	})
+
+	t.Run("auto chunking over parameter limit and upsert", func(t *testing.T) {
+		// Sample has 33 non-PK columns; 2000 rows exceed 32766 (SQLite) and 65535 (MySQL/Postgres) params.
+		const total = 2000
+		builders := make([]*db.SampleCreate, total)
+		for i := range builders {
+			builders[i] = client.Sample.Create().SetCode(fmt.Sprintf("auto-%04d", i)).SetI64(int64(i))
+		}
+		inserts = 0
+		saved := must[[]*dbpb.Sample](t)(client.Sample.CreateBulk(builders...).Save(ctx))
+		if inserts < 2 || len(saved) != total {
+			t.Fatalf("inserts=%d len=%d, want >=2, %d", inserts, len(saved), total)
+		}
+		seen := make(map[int64]bool, total)
+		for _, m := range saved {
+			if m.Id == 0 || seen[m.Id] {
+				t.Fatalf("invalid or duplicate ID %d", m.Id)
+			}
+			seen[m.Id] = true
+		}
+		equal(t, "auto first", must[*dbpb.Sample](t)(client.Sample.Get(ctx, saved[0].Id)), saved[0])
+		equal(t, "auto last", must[*dbpb.Sample](t)(client.Sample.Get(ctx, saved[total-1].Id)), saved[total-1])
+
+		// Chunked upsert updating existing rows and inserting one new row.
+		upserts := make([]*db.SampleCreate, total+1)
+		for i := range total {
+			upserts[i] = client.Sample.Create().SetCode(fmt.Sprintf("auto-%04d", i)).SetI64(int64(i + 10000))
+		}
+		upserts[total] = client.Sample.Create().SetCode("auto-extra").SetI64(99999)
+		inserts = 0
+		if err := client.Sample.CreateBulk(upserts...).OnConflictColumns(sample.FieldCode).UpdateNewValues().Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if inserts < 2 {
+			t.Errorf("upsert inserts=%d, want >=2 chunks", inserts)
+		}
+		if got := must[*dbpb.Sample](t)(client.Sample.Query().Where(sample.CodeEQ("auto-0000")).Only(ctx)); got.I64 != 10000 {
+			t.Errorf("upserted i64=%d, want 10000", got.I64)
+		}
+		if got := must[*dbpb.Sample](t)(client.Sample.Query().Where(sample.CodeEQ("auto-extra")).Only(ctx)); got.I64 != 99999 {
+			t.Errorf("inserted i64=%d, want 99999", got.I64)
+		}
+	})
+}
+
+func TestDeleteBatchAndLimit(t *testing.T) {
+	drv := openEmpty(t)
+	if err := db.NewClient(drv).Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var selects, deletes int
+	var onDelete func(query string)
+	client := db.NewClient(protent.WrapDriver(drv, func(ctx context.Context, query string, _ []any, next func(context.Context) error) error {
+		switch {
+		case strings.HasPrefix(query, "SELECT"):
+			selects++
+		case strings.HasPrefix(query, "DELETE"):
+			deletes++
+			if onDelete != nil {
+				onDelete(query)
+			}
+		}
+		return next(ctx)
+	}))
+	ctx := t.Context()
+
+	reseed := func(n int) {
+		t.Helper()
+		if _, err := client.Sample.Delete().Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		builders := make([]*db.SampleCreate, n)
+		for i := range builders {
+			builders[i] = client.Sample.Create().SetCode(fmt.Sprintf("d-%02d", i)).SetI64(int64(i))
+		}
+		if err := client.Sample.CreateBulk(builders...).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("validation and zero limit", func(t *testing.T) {
+		if _, err := client.Sample.Delete().Limit(-1).Exec(ctx); !protent.IsValidationError(err) {
+			t.Errorf("Limit(-1): %v", err)
+		}
+		for _, n := range []int{0, -2} {
+			if _, err := client.Sample.Delete().BatchSize(n).Exec(ctx); !protent.IsValidationError(err) {
+				t.Errorf("BatchSize(%d): %v", n, err)
+			}
+		}
+		reseed(3)
+		if n := must[int](t)(client.Sample.Delete().Limit(0).Exec(ctx)); n != 0 {
+			t.Errorf("Limit(0) deleted %d", n)
+		}
+		if n := must[int](t)(client.Sample.Query().Count(ctx)); n != 3 {
+			t.Errorf("remaining = %d, want 3", n)
+		}
+	})
+
+	t.Run("Limit", func(t *testing.T) {
+		reseed(7)
+		if n := must[int](t)(client.Sample.Delete().Where(sample.I64LT(5)).Limit(3).Exec(ctx)); n != 3 {
+			t.Errorf("deleted %d, want 3", n)
+		}
+		if n := must[int](t)(client.Sample.Query().Count(ctx)); n != 4 {
+			t.Errorf("remaining = %d, want 4", n)
+		}
+	})
+
+	t.Run("BatchSize and Limit", func(t *testing.T) {
+		reseed(7)
+		selects, deletes = 0, 0
+		if n := must[int](t)(client.Sample.Delete().BatchSize(2).Exec(ctx)); n != 7 {
+			t.Errorf("deleted %d, want 7", n)
+		}
+		if selects != 4 || deletes != 4 {
+			t.Errorf("selects=%d deletes=%d, want 4, 4", selects, deletes)
+		}
+		if n := must[int](t)(client.Sample.Query().Count(ctx)); n != 0 {
+			t.Errorf("remaining = %d, want 0", n)
+		}
+
+		reseed(7)
+		selects, deletes = 0, 0
+		if n := must[int](t)(client.Sample.Delete().BatchSize(2).Limit(5).Exec(ctx)); n != 5 {
+			t.Errorf("BatchSize(2).Limit(5) deleted %d, want 5", n)
+		}
+		if selects != 3 || deletes != 3 {
+			t.Errorf("selects=%d deletes=%d, want 3, 3", selects, deletes)
+		}
+		if n := must[int](t)(client.Sample.Query().Count(ctx)); n != 2 {
+			t.Errorf("remaining = %d, want 2", n)
+		}
+	})
+
+	t.Run("concurrent deletion preserves keyset progression", func(t *testing.T) {
+		reseed(7)
+		ids := must[[]int64](t)(client.Sample.Query().Order(sample.ById()).IDs(ctx))
+		deletes = 0
+		onDelete = func(string) {
+			if deletes == 2 {
+				// Concurrently delete the 2nd batch's keys right before DELETE runs so affected == 0.
+				if _, err := drv.ExecContext(ctx, rebind("DELETE FROM samples WHERE id IN (?, ?)"), ids[2], ids[3]); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		defer func() { onDelete = nil }()
+		n := must[int](t)(client.Sample.Delete().BatchSize(2).Exec(ctx))
+		if n != 5 {
+			t.Errorf("BatchSize reported %d deleted (concurrently deleted 2), want 5", n)
+		}
+		if rem := must[int](t)(client.Sample.Query().Count(ctx)); rem != 0 {
+			t.Errorf("remaining = %d, want 0 (stopped early after concurrent delete)", rem)
+		}
+	})
+
+	t.Run("concurrent modification skips row no longer matching Where", func(t *testing.T) {
+		reseed(7)
+		matchingIDs := must[[]int64](t)(client.Sample.Query().Where(sample.I64LT(5)).Order(sample.ById()).IDs(ctx))
+		if len(matchingIDs) != 5 {
+			t.Fatalf("matchingIDs = %v, want 5 rows", matchingIDs)
+		}
+		targetID := matchingIDs[2]
+		deletes = 0
+		onDelete = func(string) {
+			if deletes == 2 {
+				// Concurrently update a row in batch 2 so it no longer matches Where(i64 < 5).
+				if _, err := drv.ExecContext(ctx, rebind("UPDATE samples SET i64 = 99 WHERE id = ?"), targetID); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		defer func() { onDelete = nil }()
+		n := must[int](t)(client.Sample.Delete().Where(sample.I64LT(5)).BatchSize(2).Exec(ctx))
+		if n != len(matchingIDs)-1 {
+			t.Errorf("deleted %d, want %d (modified row should be skipped)", n, len(matchingIDs)-1)
+		}
+		row, err := client.Sample.Get(ctx, targetID)
+		if err != nil {
+			t.Fatalf("modified row %d should survive batch delete: %v", targetID, err)
+		}
+		if row.I64 != 99 {
+			t.Errorf("modified row i64 = %d, want 99", row.I64)
+		}
+		if rem := must[int](t)(client.Sample.Query().Where(sample.I64LT(5)).Count(ctx)); rem != 0 {
+			t.Errorf("remaining matching rows = %d, want 0", rem)
+		}
+	})
+}
+
+func TestConstraintErrors(t *testing.T) {
+	client := open(t)
+	ctx := t.Context()
+
+	t.Run("unique", func(t *testing.T) {
+		root := must[*dbpb.Admin](t)(client.Admin.Create().SetUsername("uniq").SetPassword("p").Save(ctx))
+		_ = root
+		err := client.Admin.Create().SetUsername("uniq").SetPassword("p").Exec(ctx)
+		if !protent.IsUniqueError(err) || !protent.IsConstraintError(err) || protent.IsForeignKeyError(err) || protent.IsCheckError(err) {
+			t.Errorf("unique violation classification wrong: %v", err)
+		}
+	})
+
+	t.Run("foreign key", func(t *testing.T) {
+		root := must[*dbpb.Admin](t)(client.Admin.Create().SetUsername("fk-admin").SetPassword("p").Save(ctx))
+		tk := must[*other.Ticket](t)(client.Ticket.Create().SetCode("fk-t").Save(ctx))
+		reply := must[*other.Reply](t)(client.Reply.Create().SetTicketId(tk.Id).SetAdminId(root.Id).Save(ctx))
+
+		for name, err := range map[string]error{
+			"insert missing parent": client.Reply.Create().SetTicketId(-1).Exec(ctx),
+			"update missing parent": client.Reply.UpdateOneID(reply.Id).SetParentId(-1).Exec(ctx),
+			"delete restricted":     client.Admin.DeleteOneID(root.Id).Exec(ctx),
+		} {
+			if !protent.IsForeignKeyError(err) || !protent.IsConstraintError(err) || protent.IsUniqueError(err) || protent.IsCheckError(err) {
+				t.Errorf("%s classification wrong: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("check", func(t *testing.T) {
+		m := must[*other.Ticket](t)(client.Ticket.Create().SetCode("chk-ok").SetPriority(9).Save(ctx))
+		for name, err := range map[string]error{
+			"create priority": client.Ticket.Create().SetCode("chk-p").SetPriority(10).Exec(ctx),
+			"create queue":    client.Ticket.Create().SetCode("chk-q").SetQueue("it's").Exec(ctx),
+			"update priority": client.Ticket.UpdateOneID(m.Id).AddPriority(1).Exec(ctx),
+		} {
+			if !protent.IsCheckError(err) || !protent.IsConstraintError(err) || protent.IsUniqueError(err) || protent.IsForeignKeyError(err) {
+				t.Errorf("%s classification wrong: %v", name, err)
+			}
+		}
+	})
+
+	if onPostgres {
+		t.Run("postgres exclusion superset", func(t *testing.T) {
+			if _, err := client.ExecContext(ctx, "ALTER TABLE samples ADD COLUMN span int4range DEFAULT '[1,5)'::int4range, ADD CONSTRAINT samples_span_excl EXCLUDE USING gist (span WITH &&)"); err != nil {
+				t.Fatal(err)
+			}
+			if err := client.Sample.Create().SetCode("excl-1").Exec(ctx); err != nil {
+				t.Fatal(err)
+			}
+			err := client.Sample.Create().SetCode("excl-2").Exec(ctx)
+			if !protent.IsConstraintError(err) || protent.IsUniqueError(err) || protent.IsForeignKeyError(err) || protent.IsCheckError(err) {
+				t.Errorf("exclusion violation classification wrong: %v", err)
+			}
+		})
 	}
 }

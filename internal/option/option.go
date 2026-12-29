@@ -17,3 +17,12 @@ type Tx struct {
 	SQL     stdsql.TxOptions
 	Retries int
 }
+
+// Migrate configures Migrate, WriteMigration, PlanMigration, and atlas helpers.
+type Migrate struct {
+	DropColumns bool
+	DropIndexes bool
+	WithoutFKs  bool
+	SchemaName  string
+	SchemaOpts  []any // holds schema.MigrateOption bridged via runtime.WithSchemaOptions
+}

@@ -140,10 +140,11 @@ func (c *SkuClient) UpdateOneID(id int64) *SkuUpdateOne {
 }
 
 // LoadProductId returns the Product rows that product_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *SkuClient) LoadProductId(ctx context.Context, ms ...*shopdb.Sku) (map[int64]*shopdb.Product, error) {
-	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Sku) *int64 { return &m.ProductId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *SkuClient) LoadProductId(ctx context.Context, ms []*shopdb.Sku, opts ...func(q *ProductQuery)) (map[int64]*shopdb.Product, error) {
+	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Sku) *int64 { return &m.ProductId }), opts...)
 }
 
 // LoadCartItemBySkuId returns the CartItem rows whose sku_id points to one of the
@@ -204,6 +205,13 @@ func (b *SkuCreate) OnConflictColumns(columns ...string) *SkuUpsert {
 // SkuCreateBulk builds one INSERT of several rows.
 type SkuCreateBulk struct {
 	*skuCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *SkuCreateBulk) BatchSize(n int) *SkuCreateBulk {
+	runtime.BatchSize(b.skuCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is SkuCreate.OnConflictColumns for every row.

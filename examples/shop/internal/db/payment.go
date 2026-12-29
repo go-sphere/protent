@@ -111,10 +111,11 @@ func (c *PaymentClient) UpdateOneID(id int64) *PaymentUpdateOne {
 }
 
 // LoadOrderId returns the Order rows that order_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *PaymentClient) LoadOrderId(ctx context.Context, ms ...*shopdb.Payment) (map[int64]*shopdb.Order, error) {
-	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Payment) *int64 { return &m.OrderId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *PaymentClient) LoadOrderId(ctx context.Context, ms []*shopdb.Payment, opts ...func(q *OrderQuery)) (map[int64]*shopdb.Order, error) {
+	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Payment) *int64 { return &m.OrderId }), opts...)
 }
 
 // PaymentCreate builds an INSERT of one row.
@@ -163,6 +164,13 @@ func (b *PaymentCreate) OnConflictColumns(columns ...string) *PaymentUpsert {
 // PaymentCreateBulk builds one INSERT of several rows.
 type PaymentCreateBulk struct {
 	*paymentCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *PaymentCreateBulk) BatchSize(n int) *PaymentCreateBulk {
+	runtime.BatchSize(b.paymentCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is PaymentCreate.OnConflictColumns for every row.

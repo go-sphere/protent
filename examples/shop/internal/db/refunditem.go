@@ -96,17 +96,19 @@ func (c *RefundItemClient) UpdateOneID(id int64) *RefundItemUpdateOne {
 }
 
 // LoadRefundId returns the Refund rows that refund_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *RefundItemClient) LoadRefundId(ctx context.Context, ms ...*shopdb.RefundItem) (map[int64]*shopdb.Refund, error) {
-	return refundClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.RefundItem) *int64 { return &m.RefundId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *RefundItemClient) LoadRefundId(ctx context.Context, ms []*shopdb.RefundItem, opts ...func(q *RefundQuery)) (map[int64]*shopdb.Refund, error) {
+	return refundClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.RefundItem) *int64 { return &m.RefundId }), opts...)
 }
 
 // LoadOrderItemId returns the OrderItem rows that order_item_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *RefundItemClient) LoadOrderItemId(ctx context.Context, ms ...*shopdb.RefundItem) (map[int64]*shopdb.OrderItem, error) {
-	return orderItemClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.RefundItem) *int64 { return &m.OrderItemId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *RefundItemClient) LoadOrderItemId(ctx context.Context, ms []*shopdb.RefundItem, opts ...func(q *OrderItemQuery)) (map[int64]*shopdb.OrderItem, error) {
+	return orderItemClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.RefundItem) *int64 { return &m.OrderItemId }), opts...)
 }
 
 // RefundItemCreate builds an INSERT of one row.
@@ -149,6 +151,13 @@ func (b *RefundItemCreate) OnConflictColumns(columns ...string) *RefundItemUpser
 // RefundItemCreateBulk builds one INSERT of several rows.
 type RefundItemCreateBulk struct {
 	*refundItemCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *RefundItemCreateBulk) BatchSize(n int) *RefundItemCreateBulk {
+	runtime.BatchSize(b.refundItemCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is RefundItemCreate.OnConflictColumns for every row.

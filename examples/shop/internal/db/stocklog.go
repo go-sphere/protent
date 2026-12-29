@@ -108,17 +108,19 @@ func (c *StockLogClient) UpdateOneID(id int64) *StockLogUpdateOne {
 }
 
 // LoadSkuId returns the Sku rows that sku_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *StockLogClient) LoadSkuId(ctx context.Context, ms ...*shopdb.StockLog) (map[int64]*shopdb.Sku, error) {
-	return skuClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.StockLog) *int64 { return &m.SkuId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *StockLogClient) LoadSkuId(ctx context.Context, ms []*shopdb.StockLog, opts ...func(q *SkuQuery)) (map[int64]*shopdb.Sku, error) {
+	return skuClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.StockLog) *int64 { return &m.SkuId }), opts...)
 }
 
 // LoadOrderId returns the Order rows that order_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *StockLogClient) LoadOrderId(ctx context.Context, ms ...*shopdb.StockLog) (map[int64]*shopdb.Order, error) {
-	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.StockLog) *int64 { return m.OrderId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *StockLogClient) LoadOrderId(ctx context.Context, ms []*shopdb.StockLog, opts ...func(q *OrderQuery)) (map[int64]*shopdb.Order, error) {
+	return orderClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.StockLog) *int64 { return m.OrderId }), opts...)
 }
 
 // StockLogCreate builds an INSERT of one row.
@@ -167,6 +169,13 @@ func (b *StockLogCreate) OnConflictColumns(columns ...string) *StockLogUpsert {
 // StockLogCreateBulk builds one INSERT of several rows.
 type StockLogCreateBulk struct {
 	*stockLogCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *StockLogCreateBulk) BatchSize(n int) *StockLogCreateBulk {
+	runtime.BatchSize(b.stockLogCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is StockLogCreate.OnConflictColumns for every row.

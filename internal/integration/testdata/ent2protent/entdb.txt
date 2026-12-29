@@ -2,8 +2,22 @@ Parameters of protoc-gen-protent, besides import_path:
 
   - dialect=sqlite3
 
+buf.gen.yaml snippet:
+
+  version: v2
+  plugins:
+    - local: ["go", "tool", "protoc-gen-go"]
+      out: api
+      opt: paths=source_relative
+    - local: ["go", "tool", "protoc-gen-protent"]
+      out: internal/pkg/database/db
+      strategy: all
+      opt:
+        - import_path=example.com/entdb/internal/pkg/database/db
+        - dialect=sqlite3
+
 To check by hand:
 
   - Admin.updated_at gets the time on creation only, as in ent, and an upsert with UpdateNewValues does not write it: for the time of the last change, use AUTO_TIME_UPDATE
   - Sample.parent_id has a new index: protent asks for one on every foreign key
-  - on_delete makes the foreign keys that ent makes; if the project migrates with WithForeignKeys(false), remove every on_delete
+  - on_delete makes the foreign keys that ent makes; if the project migrates with protent.WithoutForeignKeys(), remove every on_delete

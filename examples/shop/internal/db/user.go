@@ -153,10 +153,11 @@ func (c *UserClient) UpdateOneID(id int64) *UserUpdateOne {
 }
 
 // LoadInviterId returns the User rows that inviter_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *UserClient) LoadInviterId(ctx context.Context, ms ...*shopdb.User) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.User) *int64 { return m.InviterId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *UserClient) LoadInviterId(ctx context.Context, ms []*shopdb.User, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.User) *int64 { return m.InviterId }), opts...)
 }
 
 // LoadUserByInviterId returns the User rows whose inviter_id points to one of the
@@ -281,6 +282,13 @@ func (b *UserCreate) OnConflictColumns(columns ...string) *UserUpsert {
 // UserCreateBulk builds one INSERT of several rows.
 type UserCreateBulk struct {
 	*userCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *UserCreateBulk) BatchSize(n int) *UserCreateBulk {
+	runtime.BatchSize(b.userCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is UserCreate.OnConflictColumns for every row.

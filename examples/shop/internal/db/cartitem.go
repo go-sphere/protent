@@ -108,17 +108,19 @@ func (c *CartItemClient) UpdateOneID(id int64) *CartItemUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *CartItemClient) LoadUserId(ctx context.Context, ms ...*shopdb.CartItem) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.CartItem) *int64 { return &m.UserId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *CartItemClient) LoadUserId(ctx context.Context, ms []*shopdb.CartItem, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.CartItem) *int64 { return &m.UserId }), opts...)
 }
 
 // LoadSkuId returns the Sku rows that sku_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *CartItemClient) LoadSkuId(ctx context.Context, ms ...*shopdb.CartItem) (map[int64]*shopdb.Sku, error) {
-	return skuClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.CartItem) *int64 { return &m.SkuId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *CartItemClient) LoadSkuId(ctx context.Context, ms []*shopdb.CartItem, opts ...func(q *SkuQuery)) (map[int64]*shopdb.Sku, error) {
+	return skuClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.CartItem) *int64 { return &m.SkuId }), opts...)
 }
 
 // CartItemCreate builds an INSERT of one row.
@@ -155,6 +157,13 @@ func (b *CartItemCreate) OnConflictColumns(columns ...string) *CartItemUpsert {
 // CartItemCreateBulk builds one INSERT of several rows.
 type CartItemCreateBulk struct {
 	*cartItemCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *CartItemCreateBulk) BatchSize(n int) *CartItemCreateBulk {
+	runtime.BatchSize(b.cartItemCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is CartItemCreate.OnConflictColumns for every row.

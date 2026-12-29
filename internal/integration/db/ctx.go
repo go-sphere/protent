@@ -100,6 +100,13 @@ type CtxCreateBulk struct {
 	*ctxCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *CtxCreateBulk) BatchSize(n int) *CtxCreateBulk {
+	runtime.BatchSize(b.ctxCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is CtxCreate.OnConflictColumns for every row.
 func (b *CtxCreateBulk) OnConflictColumns(columns ...string) *CtxUpsert {
 	return ctxUpsertOf(runtime.NewBulkUpsert(b.ctxCreateBulk, columns...))

@@ -98,10 +98,11 @@ func (c *{{$n}}Client) UpdateOneID(id {{$k}}) *{{$n}}UpdateOne {
 }
 {{range $c := $t.Columns}}{{with .Target}}
 // Load{{$c.Field.GoName}} returns the {{.GoName}} rows that {{$c.Name}} points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *{{$n}}Client) Load{{$c.Field.GoName}}(ctx {{context "Context"}}, ms ...*{{$m}}) (map[{{argType .Key}}]*{{ident .Msg.GoIdent}}, error) {
-	return {{lower .GoName}}ClientOf(c.drv).GetMany(ctx, {{runtime "Refs"}}(ms, func(m *{{$m}}) *{{argType .Key}} { return {{pointerTo $c}} })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *{{$n}}Client) Load{{$c.Field.GoName}}(ctx {{context "Context"}}, ms []*{{$m}}, opts ...func(q *{{.GoName}}Query)) (map[{{argType .Key}}]*{{ident .Msg.GoIdent}}, error) {
+	return {{lower .GoName}}ClientOf(c.drv).GetMany(ctx, {{runtime "Refs"}}(ms, func(m *{{$m}}) *{{argType .Key}} { return {{pointerTo $c}} }), opts...)
 }
 {{end}}{{end}}
 {{- range $t.ReferencedBy}}{{$r := .Table}}{{$rm := ident $r.Msg.GoIdent}}
@@ -137,6 +138,13 @@ func (b *{{$n}}Create) OnConflictColumns(columns ...string) *{{$n}}Upsert {
 // {{$n}}CreateBulk builds one INSERT of several rows.
 type {{$n}}CreateBulk struct {
 	*{{$l}}CreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *{{$n}}CreateBulk) BatchSize(n int) *{{$n}}CreateBulk {
+	{{runtime "BatchSize"}}(b.{{$l}}CreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is {{$n}}Create.OnConflictColumns for every row.

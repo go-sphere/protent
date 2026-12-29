@@ -12,11 +12,13 @@ import (
 	atlas "ariga.io/atlas/sql/schema"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 	"github.com/go-sphere/protent/internal/integration/db"
 	"github.com/go-sphere/protent/internal/integration/dbpb"
+	"github.com/go-sphere/protent/runtime"
 )
 
 // TestUpgrade migrates databases of earlier releases, whose statements are in
@@ -60,8 +62,8 @@ func TestUpgrade(t *testing.T) {
 
 // onlyAdditions reports every change but new tables, new columns, indexes with a new
 // column, and new defaults of MySQL: the messages of this module may get more of them.
-func onlyAdditions(t *testing.T) schema.MigrateOption {
-	return schema.WithDiffHook(func(next schema.Differ) schema.Differ {
+func onlyAdditions(t *testing.T) protent.MigrateOption {
+	return runtime.WithSchemaOptions(schema.WithDiffHook(func(next schema.Differ) schema.Differ {
 		return schema.DiffFunc(func(current, desired *atlas.Schema) ([]atlas.Change, error) {
 			changes, err := next.Diff(current, desired)
 			for _, c := range changes {
@@ -96,7 +98,7 @@ func onlyAdditions(t *testing.T) schema.MigrateOption {
 			}
 			return changes, err
 		})
-	})
+	}))
 }
 
 // databaseName returns the name of the files in testdata/schema.

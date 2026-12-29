@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/opctx"
 )
 
 // Conn holds the methods of a generated client that do not depend on its
@@ -28,11 +29,13 @@ func (c *Conn) Close() error { return c.drv.Close() }
 
 // ExecContext runs a hand-written statement.
 func (c *Conn) ExecContext(ctx context.Context, query string, args ...any) (stdsql.Result, error) {
+	ctx = opctx.With(ctx, opctx.Info{Dialect: c.drv.Dialect(), Op: "raw"})
 	return execContext(ctx, c.drv, query, args...)
 }
 
 // QueryContext runs a hand-written query. The caller closes the rows.
 func (c *Conn) QueryContext(ctx context.Context, query string, args ...any) (*stdsql.Rows, error) {
+	ctx = opctx.With(ctx, opctx.Info{Dialect: c.drv.Dialect(), Op: "raw"})
 	return queryContext(ctx, c.drv, query, args...)
 }
 

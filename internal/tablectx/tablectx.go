@@ -52,6 +52,18 @@ func Check(s *sql.Selector, column string) bool {
 
 func notInName(r rune) bool { return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 
+// AddError records err on s and preserves its concrete type in the selector's
+// tablectx so render returns it instead of a flattened Builder error string.
+func AddError(s *sql.Selector, err error) {
+	if err == nil {
+		return
+	}
+	if c, ok := s.Context().Value(key{}).(*check); ok && c.err == nil {
+		c.err = err
+	}
+	s.AddError(err)
+}
+
 // Err returns the first failed check of the selector with its type.
 func Err(s *sql.Selector) error {
 	if c, ok := s.Context().Value(key{}).(*check); ok {

@@ -18,8 +18,8 @@ import (
 )
 
 type options struct {
-	Package, GoPackage string
-	Dialects           []string
+	Package, GoPackage, ImportPath string
+	Dialects                       []string
 }
 
 // schema is what the programs in helper write, which describe the fields.
@@ -96,11 +96,12 @@ const (
 	anyJSON     = "google.protobuf.Value"
 )
 
-// result is the proto file, the parameters of the plugin, and the notes for the reader.
+// result is the proto file, the parameters of the plugin, the buf.gen.yaml snippet, and the notes for the reader.
 type result struct {
-	Proto  string
-	Params []string
-	Notes  []string
+	Proto      string
+	Params     []string
+	BufGenYAML string
+	Notes      []string
 }
 
 type converter struct {
@@ -108,6 +109,7 @@ type converter struct {
 	opts    options
 	mysql   bool
 	names   map[string]bool // the messages and enums of the file
+	enums   map[string]string
 	json    map[string]string
 	pending []string // keys of the JSON messages to write
 	funcs   map[string]*registered
@@ -123,6 +125,7 @@ func convert(s *schema, opts options) result {
 		opts:    opts,
 		mysql:   slices.Contains(opts.Dialects, "mysql"),
 		names:   make(map[string]bool),
+		enums:   make(map[string]string),
 		json:    make(map[string]string),
 		funcs:   make(map[string]*registered),
 		imports: map[string]bool{"sphere/protent/protent.proto": true},
@@ -167,7 +170,40 @@ func convert(s *schema, opts options) result {
 	for _, name := range slices.Sorted(maps.Keys(c.funcs)) {
 		r.Params = append(r.Params, "func."+name+"="+c.funcs[name].target)
 	}
+	r.BufGenYAML = buildBufGenYAML(defaultImportPath(opts), r.Params)
 	return r
+}
+
+func defaultImportPath(opts options) string {
+	if opts.ImportPath != "" {
+		return opts.ImportPath
+	}
+	if opts.GoPackage != "" {
+		pkgPath, _, _ := strings.Cut(opts.GoPackage, ";")
+		pkgPath = strings.TrimRight(pkgPath, "/")
+		if pkgPath != "" {
+			return pkgPath + "/internal/pkg/database/db"
+		}
+	}
+	return "example.com/app/internal/pkg/database/db"
+}
+
+func buildBufGenYAML(importPath string, params []string) string {
+	var b strings.Builder
+	b.WriteString("version: v2\n")
+	b.WriteString("plugins:\n")
+	b.WriteString("  - local: [\"go\", \"tool\", \"protoc-gen-go\"]\n")
+	b.WriteString("    out: api\n")
+	b.WriteString("    opt: paths=source_relative\n")
+	b.WriteString("  - local: [\"go\", \"tool\", \"protoc-gen-protent\"]\n")
+	b.WriteString("    out: internal/pkg/database/db\n")
+	b.WriteString("    strategy: all\n")
+	b.WriteString("    opt:\n")
+	fmt.Fprintf(&b, "      - import_path=%s\n", importPath)
+	for _, p := range params {
+		fmt.Fprintf(&b, "      - %s\n", p)
+	}
+	return b.String()
 }
 
 func (c *converter) notef(format string, args ...any) {
@@ -197,7 +233,7 @@ func (c *converter) general() {
 		c.notef("a string without MaxLen has at most %d characters, as ent has it on MySQL; on the other databases ent had no limit, so set size or text where values are longer", defaultSize)
 	}
 	if some(func(col *column) bool { return col.OnDelete != "" }) {
-		c.notef("on_delete makes the foreign keys that ent makes; if the project migrates with WithForeignKeys(false), remove every on_delete")
+		c.notef("on_delete makes the foreign keys that ent makes; if the project migrates with protent.WithoutForeignKeys(), remove every on_delete")
 	}
 }
 
@@ -568,8 +604,24 @@ func (c *converter) name(name string) string {
 	return name
 }
 
+func enumSetKey(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	sorted := slices.Clone(values)
+	slices.Sort(sorted)
+	sorted = slices.Compact(sorted)
+	b, _ := json.Marshal(sorted)
+	return string(b)
+}
+
 func (c *converter) enum(t *table, col *column) string {
+	key := enumSetKey(col.Enums)
+	if existing, ok := c.enums[key]; ok {
+		return existing
+	}
 	name := c.name(t.Message + camel(col.Field))
+	c.enums[key] = name
 	fmt.Fprintf(&c.body, "\n// %s is the type of %s.%s.\nenum %s {\n  %s = 0;\n", name, t.Message, col.Field, name, enumValue(name, "unspecified"))
 	seen := map[string]bool{enumValue(name, "unspecified"): true}
 	for i, v := range col.Enums {

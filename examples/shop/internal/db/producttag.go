@@ -96,17 +96,19 @@ func (c *ProductTagClient) UpdateOneID(id int64) *ProductTagUpdateOne {
 }
 
 // LoadProductId returns the Product rows that product_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ProductTagClient) LoadProductId(ctx context.Context, ms ...*shopdb.ProductTag) (map[int64]*shopdb.Product, error) {
-	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.ProductTag) *int64 { return &m.ProductId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ProductTagClient) LoadProductId(ctx context.Context, ms []*shopdb.ProductTag, opts ...func(q *ProductQuery)) (map[int64]*shopdb.Product, error) {
+	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.ProductTag) *int64 { return &m.ProductId }), opts...)
 }
 
 // LoadTagId returns the Tag rows that tag_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ProductTagClient) LoadTagId(ctx context.Context, ms ...*shopdb.ProductTag) (map[uint32]*shopdb.Tag, error) {
-	return tagClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.ProductTag) *uint32 { return &m.TagId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ProductTagClient) LoadTagId(ctx context.Context, ms []*shopdb.ProductTag, opts ...func(q *TagQuery)) (map[uint32]*shopdb.Tag, error) {
+	return tagClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.ProductTag) *uint32 { return &m.TagId }), opts...)
 }
 
 // ProductTagCreate builds an INSERT of one row.
@@ -143,6 +145,13 @@ func (b *ProductTagCreate) OnConflictColumns(columns ...string) *ProductTagUpser
 // ProductTagCreateBulk builds one INSERT of several rows.
 type ProductTagCreateBulk struct {
 	*productTagCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *ProductTagCreateBulk) BatchSize(n int) *ProductTagCreateBulk {
+	runtime.BatchSize(b.productTagCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is ProductTagCreate.OnConflictColumns for every row.

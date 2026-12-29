@@ -10,6 +10,7 @@ import (
 	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/internal/integration/db"
+	"github.com/go-sphere/protent/internal/integration/db/admin"
 	"github.com/go-sphere/protent/internal/integration/db/adminsession"
 	"github.com/go-sphere/protent/internal/integration/db/reply"
 	"github.com/go-sphere/protent/internal/integration/dbpb"
@@ -45,7 +46,7 @@ func TestLoad(t *testing.T) {
 	admins := []*dbpb.Admin{root, bob, idle, root}
 
 	*statements = 0
-	users := must[map[int64]*dbpb.Admin](t)(client.AdminSession.LoadUid(ctx, late, early, bobs, lost, unset))
+	users := must[map[int64]*dbpb.Admin](t)(client.AdminSession.LoadUid(ctx, []*dbpb.AdminSession{late, early, bobs, lost, unset}))
 	if len(users) != 2 || users[root.Id].GetUsername() != "root" || users[bob.Id].GetUsername() != "bob" {
 		t.Errorf("LoadUid: %v", users)
 	}
@@ -74,8 +75,16 @@ func TestLoad(t *testing.T) {
 		t.Errorf("with a filter: %v", sessions)
 	}
 
+	// Load<Col> accepts the same query options (Select, Where) and rejects Limit/Offset.
+	filteredUsers := must[map[int64]*dbpb.Admin](t)(client.AdminSession.LoadUid(ctx, []*dbpb.AdminSession{late, early, bobs, lost, unset}, func(q *db.AdminQuery) {
+		q.Select(admin.FieldUsername).Where(admin.UsernameEQ("root"))
+	}))
+	if len(filteredUsers) != 1 || filteredUsers[root.Id].GetUsername() != "root" || filteredUsers[root.Id].GetPassword() != "" {
+		t.Errorf("LoadUid with options: %v", filteredUsers)
+	}
+
 	*statements = 0
-	users, err := client.AdminSession.LoadUid(ctx, unset)
+	users, err := client.AdminSession.LoadUid(ctx, []*dbpb.AdminSession{unset})
 	if err != nil || users == nil || len(users) != 0 {
 		t.Errorf("without references: %v, %v", users, err)
 	}
@@ -89,6 +98,14 @@ func TestLoad(t *testing.T) {
 	} {
 		if _, err := client.Admin.LoadAdminSessionByUid(ctx, admins, page); !protent.IsValidationError(err) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, page := range map[string]func(*db.AdminQuery){
+		"Limit":  func(q *db.AdminQuery) { q.Limit(1) },
+		"Offset": func(q *db.AdminQuery) { q.Offset(1) },
+	} {
+		if _, err := client.AdminSession.LoadUid(ctx, []*dbpb.AdminSession{late}, page); !protent.IsValidationError(err) {
+			t.Errorf("LoadUid %s: %v", name, err)
 		}
 	}
 	if *statements != 0 {
@@ -121,7 +138,7 @@ func TestLoadMany(t *testing.T) {
 		}
 	}
 	*statements = 0
-	found := must[map[string]*dbpb.Setting](t)(client.Setting.GetMany(ctx, ids...))
+	found := must[map[string]*dbpb.Setting](t)(client.Setting.GetMany(ctx, ids))
 	if len(found) != 2 || found[ids[0]] == nil || found[ids[39999]] == nil {
 		t.Errorf("GetMany: %v", found)
 	}
@@ -148,7 +165,7 @@ func TestLoadOptional(t *testing.T) {
 	first := must[*other.Reply](t)(client.Reply.Create().SetTicketId(ticket.Id).Save(ctx))
 	second := must[*other.Reply](t)(client.Reply.Create().SetTicketId(ticket.Id).SetParentId(first.Id).SetSettingId("s").Save(ctx))
 
-	parents := must[map[int64]*other.Reply](t)(client.Reply.LoadParentId(ctx, first, second))
+	parents := must[map[int64]*other.Reply](t)(client.Reply.LoadParentId(ctx, []*other.Reply{first, second}))
 	if len(parents) != 1 || parents[first.Id] == nil {
 		t.Errorf("LoadParentId: %v", parents)
 	}
@@ -156,7 +173,7 @@ func TestLoadOptional(t *testing.T) {
 	if len(children) != 1 || len(children[first.Id]) != 1 || children[first.Id][0].Id != second.Id {
 		t.Errorf("LoadReplyByParentId: %v", children)
 	}
-	settings := must[map[string]*dbpb.Setting](t)(client.Reply.LoadSettingId(ctx, first, second))
+	settings := must[map[string]*dbpb.Setting](t)(client.Reply.LoadSettingId(ctx, []*other.Reply{first, second}))
 	if len(settings) != 1 || settings["s"] == nil {
 		t.Errorf("LoadSettingId: %v", settings)
 	}

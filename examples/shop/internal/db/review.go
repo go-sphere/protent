@@ -120,24 +120,27 @@ func (c *ReviewClient) UpdateOneID(id int64) *ReviewUpdateOne {
 }
 
 // LoadOrderItemId returns the OrderItem rows that order_item_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ReviewClient) LoadOrderItemId(ctx context.Context, ms ...*shopdb.Review) (map[int64]*shopdb.OrderItem, error) {
-	return orderItemClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.OrderItemId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ReviewClient) LoadOrderItemId(ctx context.Context, ms []*shopdb.Review, opts ...func(q *OrderItemQuery)) (map[int64]*shopdb.OrderItem, error) {
+	return orderItemClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.OrderItemId }), opts...)
 }
 
 // LoadProductId returns the Product rows that product_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ReviewClient) LoadProductId(ctx context.Context, ms ...*shopdb.Review) (map[int64]*shopdb.Product, error) {
-	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.ProductId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ReviewClient) LoadProductId(ctx context.Context, ms []*shopdb.Review, opts ...func(q *ProductQuery)) (map[int64]*shopdb.Product, error) {
+	return productClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.ProductId }), opts...)
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *ReviewClient) LoadUserId(ctx context.Context, ms ...*shopdb.Review) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.UserId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *ReviewClient) LoadUserId(ctx context.Context, ms []*shopdb.Review, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Review) *int64 { return &m.UserId }), opts...)
 }
 
 // ReviewCreate builds an INSERT of one row.
@@ -180,6 +183,13 @@ func (b *ReviewCreate) OnConflictColumns(columns ...string) *ReviewUpsert {
 // ReviewCreateBulk builds one INSERT of several rows.
 type ReviewCreateBulk struct {
 	*reviewCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *ReviewCreateBulk) BatchSize(n int) *ReviewCreateBulk {
+	runtime.BatchSize(b.reviewCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is ReviewCreate.OnConflictColumns for every row.

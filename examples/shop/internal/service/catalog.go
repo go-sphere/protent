@@ -235,11 +235,11 @@ func loadProducts(ctx context.Context, tx *db.Client, products ...*shopdb.Produc
 	if err != nil {
 		return err
 	}
-	tags, err := tx.ProductTag.LoadTagId(ctx, slices.Concat(slices.Collect(maps.Values(joins))...)...)
+	tags, err := tx.ProductTag.LoadTagId(ctx, slices.Concat(slices.Collect(maps.Values(joins))...))
 	if err != nil {
 		return err
 	}
-	categories, err := tx.Product.LoadCategoryId(ctx, products...)
+	categories, err := tx.Product.LoadCategoryId(ctx, products)
 	if err != nil {
 		return err
 	}

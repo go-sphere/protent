@@ -102,6 +102,13 @@ type ConnCreateBulk struct {
 	*connCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *ConnCreateBulk) BatchSize(n int) *ConnCreateBulk {
+	runtime.BatchSize(b.connCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is ConnCreate.OnConflictColumns for every row.
 func (b *ConnCreateBulk) OnConflictColumns(columns ...string) *ConnUpsert {
 	return connUpsertOf(runtime.NewBulkUpsert(b.connCreateBulk, columns...))

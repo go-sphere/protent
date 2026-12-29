@@ -3,8 +3,10 @@ package integration_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,10 +15,13 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/go-sphere/protent"
+	esql "github.com/go-sphere/protent/ent/dialect/entsql"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 	"github.com/go-sphere/protent/ent/schema/field"
 	"github.com/go-sphere/protent/internal/integration/db"
+	"github.com/go-sphere/protent/internal/integration/db/migrate"
 	"github.com/go-sphere/protent/internal/integration/dbpb"
 	"github.com/go-sphere/protent/internal/integration/entdb"
 	"github.com/go-sphere/protent/internal/integration/other"
@@ -274,4 +279,318 @@ func TestTakeOverEntDatabase(t *testing.T) {
 	if created.Id <= full.ID {
 		t.Errorf("the new row has id %d after %d", created.Id, full.ID)
 	}
+}
+
+func TestMigrateOptions(t *testing.T) {
+	ctx := t.Context()
+
+	t.Run("DropColumns and DropIndexes", func(t *testing.T) {
+		drv := openEmpty(t)
+		client := db.NewClient(drv)
+		if err := client.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := drv.ExecContext(ctx, "ALTER TABLE settings ADD COLUMN extra_col VARCHAR(32) NOT NULL DEFAULT ''"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := drv.ExecContext(ctx, "CREATE INDEX idx_settings_extra ON settings (extra_col)"); err != nil {
+			t.Fatal(err)
+		}
+		// Default PlanMigration/Migrate keeps extra column and index.
+		plan, err := client.PlanMigration(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan.HasDrift {
+			t.Errorf("default plan should ignore extra col/index, got %+v", plan)
+		}
+		// DropIndexes only.
+		planIdx, err := client.PlanMigration(ctx, protent.DropIndexes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !planIdx.HasDrift || len(planIdx.SQL) == 0 || !strings.Contains(strings.Join(planIdx.SQL, "\n"), "idx_settings_extra") {
+			t.Errorf("DropIndexes plan = %+v", planIdx)
+		}
+		if !onSQLite && planIdx.MaxRisk != protent.RiskDestructive {
+			t.Errorf("DropIndexes MaxRisk = %v, want destructive", planIdx.MaxRisk)
+		}
+		if err := client.Migrate(ctx, protent.DropIndexes()); err != nil {
+			t.Fatal(err)
+		}
+		// DropColumns removes the leftover column.
+		planCol, err := client.PlanMigration(ctx, protent.DropColumns())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !planCol.HasDrift || planCol.MaxRisk != protent.RiskDestructive && !onSQLite {
+			t.Errorf("DropColumns plan = %+v", planCol)
+		}
+		var script bytes.Buffer
+		if err := client.WriteMigration(ctx, &script, protent.DropColumns()); err != nil {
+			t.Fatal(err)
+		}
+		if onSQLite {
+			if !strings.Contains(script.String(), "CREATE TABLE `new_settings`") {
+				t.Errorf("WriteMigration(DropColumns) did not rebuild settings on SQLite:\n%s", script.String())
+			}
+		} else if !strings.Contains(script.String(), "extra_col") {
+			t.Errorf("WriteMigration(DropColumns) did not mention extra_col:\n%s", script.String())
+		}
+		if err := client.Migrate(ctx, protent.DropColumns()); err != nil {
+			t.Fatal(err)
+		}
+		mustNotMigrate(t, client)
+	})
+
+	t.Run("WithoutForeignKeys", func(t *testing.T) {
+		drv := openEmpty(t)
+		client := db.NewClient(drv)
+		var script bytes.Buffer
+		if err := client.WriteMigration(ctx, &script, protent.WithoutForeignKeys()); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToUpper(script.String()), "FOREIGN KEY") || strings.Contains(strings.ToUpper(script.String()), "REFERENCES") {
+			t.Errorf("WithoutForeignKeys emitted FK constraint:\n%s", script.String())
+		}
+		if err := client.Migrate(ctx, protent.WithoutForeignKeys()); err != nil {
+			t.Fatal(err)
+		}
+		// Dangling parent reference is accepted because FKs were omitted.
+		tk := must[*other.Ticket](t)(client.Ticket.Create().SetCode("nofk").Save(ctx))
+		if err := client.Reply.Create().SetTicketId(tk.Id).SetParentId(-99).Exec(ctx); err != nil {
+			t.Errorf("insert with omitted FK failed: %v", err)
+		}
+	})
+
+	t.Run("SchemaName", func(t *testing.T) {
+		drv := openEmpty(t)
+		client := db.NewClient(drv)
+		var opts []protent.MigrateOption
+		switch {
+		case onPostgres:
+			opts = append(opts, protent.SchemaName("public"))
+		case onMySQL:
+			var dbName string
+			if err := drv.DB().QueryRowContext(ctx, "SELECT DATABASE()").Scan(&dbName); err != nil {
+				t.Fatal(err)
+			}
+			opts = append(opts, protent.SchemaName(dbName))
+		default:
+			opts = append(opts, protent.SchemaName("main"))
+		}
+		if err := client.Migrate(ctx, opts...); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := client.PlanMigration(ctx, opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan.HasDrift {
+			t.Errorf("SchemaName repeated plan had drift: %+v", plan)
+		}
+	})
+}
+
+func TestPlanMigration(t *testing.T) {
+	ctx := t.Context()
+
+	t.Run("client initial drift and idempotent second plan", func(t *testing.T) {
+		drv := openEmpty(t)
+		client := db.NewClient(drv)
+
+		plan, err := client.PlanMigration(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !plan.HasDrift || len(plan.Changes) < len(migrate.Tables) || len(plan.SQL) == 0 || plan.MaxRisk > protent.RiskDataCheck {
+			t.Fatalf("unexpected initial plan: HasDrift=%v MaxRisk=%v Changes=%d SQL=%d", plan.HasDrift, plan.MaxRisk, len(plan.Changes), len(plan.SQL))
+		}
+		// PlanMigration must not modify the database.
+		if _, err := client.Sample.Query().Count(ctx); err == nil {
+			t.Fatal("PlanMigration created tables on the database")
+		}
+		if err := client.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		second, err := client.PlanMigration(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if second.HasDrift || len(second.Changes) != 0 || len(second.SQL) != 0 || len(second.Warnings) != 0 {
+			t.Errorf("expected empty second plan, got %+v", second)
+		}
+	})
+
+	t.Run("PlanMigration fails inside transaction", func(t *testing.T) {
+		client := open(t)
+		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+			_, err := tx.PlanMigration(ctx)
+			return err
+		})
+		if !errors.Is(err, protent.ErrTxStarted) {
+			t.Errorf("err = %v, want ErrTxStarted", err)
+		}
+	})
+
+	t.Run("risk levels and two-pass backfill", func(t *testing.T) {
+		makeTables := func(extraCol *schema.Column, extraIdx *schema.Index, checkExpr string) []*schema.Table {
+			id := &schema.Column{Name: "id", Type: field.TypeInt64, Increment: true}
+			code := &schema.Column{Name: "code", Type: field.TypeString, Size: 32, Default: ""}
+			cols := []*schema.Column{id, code}
+			if extraCol != nil {
+				cols = append(cols, extraCol)
+			}
+			var idxs []*schema.Index
+			if extraIdx != nil {
+				idxs = append(idxs, extraIdx)
+			}
+			tbl := &schema.Table{Name: "items", PrimaryKey: []*schema.Column{id}, Columns: cols, Indexes: idxs}
+			if checkExpr != "" {
+				tbl.Annotation = &esql.Annotation{Checks: map[string]string{"items_check": checkExpr}}
+			}
+			return []*schema.Table{tbl}
+		}
+
+		drv := openEmpty(t)
+		base := makeTables(nil, nil, "")
+		if err := runtime.Migrate(ctx, drv, base); err != nil {
+			t.Fatal(err)
+		}
+
+		// Additive nullable column -> RiskSafe.
+		optCol := &schema.Column{Name: "note", Type: field.TypeString, Nullable: true}
+		safePlan, err := runtime.PlanMigration(ctx, drv, makeTables(optCol, nil, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !safePlan.HasDrift || safePlan.MaxRisk != protent.RiskSafe {
+			t.Errorf("safe plan = %+v", safePlan)
+		}
+
+		// Adding unique index / check constraint -> RiskDataCheck (or RiskTableRebuild on SQLite) + warning.
+		uniqIdx := &schema.Index{Name: "items_code_key", Columns: []*schema.Column{base[0].Columns[1]}, Unique: true}
+		dataPlan, err := runtime.PlanMigration(ctx, drv, makeTables(nil, uniqIdx, "code <> 'bad'"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantDataRisk := protent.RiskDataCheck
+		if onSQLite {
+			wantDataRisk = protent.RiskTableRebuild
+		}
+		if !dataPlan.HasDrift || dataPlan.MaxRisk != wantDataRisk || len(dataPlan.Warnings) == 0 {
+			t.Errorf("data_check plan = %+v", dataPlan)
+		}
+		uniqOnlyPlan, err := runtime.PlanMigration(ctx, drv, makeTables(nil, uniqIdx, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !uniqOnlyPlan.HasDrift || uniqOnlyPlan.MaxRisk != protent.RiskDataCheck || len(uniqOnlyPlan.Warnings) == 0 {
+			t.Errorf("unique-only data_check plan = %+v", uniqOnlyPlan)
+		}
+
+		// SQLite table rebuild when default changes -> RiskTableRebuild + warning.
+		if onSQLite {
+			rebuildPlan, err := runtime.PlanMigration(ctx, drv, family(schema.Cascade, "a"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := runtime.Migrate(ctx, drv, family(schema.Cascade, "a")); err != nil {
+				t.Fatal(err)
+			}
+			_ = rebuildPlan
+			rb, err := runtime.PlanMigration(ctx, drv, family(schema.Cascade, "b"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !rb.HasDrift || rb.MaxRisk != protent.RiskTableRebuild || len(rb.Warnings) == 0 {
+				t.Errorf("table_rebuild plan = %+v", rb)
+			}
+		}
+
+		// Two-pass createFilled (nullable -> NOT NULL with default on existing row).
+		if err := runtime.Migrate(ctx, drv, makeTables(optCol, nil, "")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := drv.ExecContext(ctx, "INSERT INTO items (code, note) VALUES ('r1', NULL)"); err != nil {
+			t.Fatal(err)
+		}
+		reqDefault := &schema.Column{Name: "note", Type: field.TypeString, Default: "filled"}
+		fillPlan, err := runtime.PlanMigration(ctx, drv, makeTables(reqDefault, nil, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !fillPlan.HasDrift || len(fillPlan.SQL) == 0 {
+			t.Errorf("two-pass plan empty: %+v", fillPlan)
+		}
+		if !onSQLite && !slices.ContainsFunc(fillPlan.Changes, func(c protent.MigrationChange) bool {
+			return c.Kind == "backfill_column" && c.Table == "items" && c.Column == "note"
+		}) {
+			t.Errorf("expected backfill_column in two-pass plan: %+v", fillPlan.Changes)
+		}
+
+		// Destructive change -> RiskDestructive + warning.
+		if err := runtime.Migrate(ctx, drv, makeTables(optCol, nil, "")); err != nil {
+			t.Fatal(err)
+		}
+		destPlan, err := runtime.PlanMigration(ctx, drv, makeTables(nil, nil, ""), protent.DropColumns())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !destPlan.HasDrift || destPlan.MaxRisk != protent.RiskDestructive || len(destPlan.Warnings) == 0 {
+			t.Errorf("destructive plan = %+v", destPlan)
+		}
+	})
+
+	t.Run("SQLite AUTOINCREMENT table rebuild", func(t *testing.T) {
+		if !onSQLite {
+			t.Skip("SQLite-specific AUTOINCREMENT table rebuild test")
+		}
+		drv := openEmpty(t)
+		makeAuto := func(def string) []*schema.Table {
+			id := &schema.Column{Name: "id", Type: field.TypeInt64, Increment: true}
+			return []*schema.Table{{
+				Name:       "auto_items",
+				PrimaryKey: []*schema.Column{id},
+				Columns: []*schema.Column{
+					id,
+					{Name: "label", Type: field.TypeString, Default: def},
+				},
+			}}
+		}
+		if err := runtime.Migrate(ctx, drv, makeAuto("a")); err != nil {
+			t.Fatal(err)
+		}
+		// Insert a row so sqlite_sequence exists and triggers UPDATE sqlite_sequence on rebuild.
+		if _, err := drv.ExecContext(ctx, "INSERT INTO auto_items (label) VALUES ('first')"); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := runtime.PlanMigration(ctx, drv, makeAuto("b"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !plan.HasDrift || plan.MaxRisk != protent.RiskTableRebuild {
+			t.Fatalf("got HasDrift=%v MaxRisk=%v, want true / table_rebuild: %+v", plan.HasDrift, plan.MaxRisk, plan)
+		}
+		for _, c := range plan.Changes {
+			if strings.HasPrefix(c.Table, "new_") {
+				t.Errorf("staging table leaked into change: %+v", c)
+			}
+			if c.Kind == "backfill_column" {
+				t.Errorf("unexpected backfill_column (sqlite_sequence misclassified): %+v", c)
+			}
+		}
+		var rebuildWarnings int
+		for _, w := range plan.Warnings {
+			if strings.Contains(w, `"new_`) {
+				t.Errorf("staging table leaked into warning: %q", w)
+			}
+			if strings.Contains(w, `table "auto_items" requires a SQLite table rebuild`) {
+				rebuildWarnings++
+			}
+		}
+		if rebuildWarnings != 1 {
+			t.Errorf("got %d rebuild warnings for auto_items, want 1: %v", rebuildWarnings, plan.Warnings)
+		}
+	})
 }

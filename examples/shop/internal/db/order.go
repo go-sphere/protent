@@ -153,17 +153,19 @@ func (c *OrderClient) UpdateOneID(id int64) *OrderUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *OrderClient) LoadUserId(ctx context.Context, ms ...*shopdb.Order) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.UserId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *OrderClient) LoadUserId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Order) *int64 { return &m.UserId }), opts...)
 }
 
 // LoadCouponId returns the Coupon rows that coupon_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *OrderClient) LoadCouponId(ctx context.Context, ms ...*shopdb.Order) (map[int64]*shopdb.Coupon, error) {
-	return couponClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Order) *int64 { return m.CouponId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *OrderClient) LoadCouponId(ctx context.Context, ms []*shopdb.Order, opts ...func(q *CouponQuery)) (map[int64]*shopdb.Coupon, error) {
+	return couponClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Order) *int64 { return m.CouponId }), opts...)
 }
 
 // LoadIdempotencyKeyByOrderId returns the IdempotencyKey rows whose order_id points to one of the
@@ -276,6 +278,13 @@ func (b *OrderCreate) OnConflictColumns(columns ...string) *OrderUpsert {
 // OrderCreateBulk builds one INSERT of several rows.
 type OrderCreateBulk struct {
 	*orderCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *OrderCreateBulk) BatchSize(n int) *OrderCreateBulk {
+	runtime.BatchSize(b.orderCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is OrderCreate.OnConflictColumns for every row.

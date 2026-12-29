@@ -10,7 +10,6 @@ import (
 	sql "database/sql"
 	protent "github.com/go-sphere/protent"
 	dialect "github.com/go-sphere/protent/ent/dialect"
-	schema "github.com/go-sphere/protent/ent/dialect/sql/schema"
 	migrate "github.com/go-sphere/protent/examples/shop/internal/db/migrate"
 	id "github.com/go-sphere/protent/examples/shop/internal/id"
 	runtime "github.com/go-sphere/protent/runtime"
@@ -98,14 +97,20 @@ func NewClient(drv dialect.Driver) *Client {
 func (c *Client) Debug() *Client { return NewClient(dialect.Debug(c.drv)) }
 
 // Migrate brings the database to the schema of the messages. See runtime.Migrate.
-func (c *Client) Migrate(ctx context.Context, opts ...schema.MigrateOption) error {
+func (c *Client) Migrate(ctx context.Context, opts ...protent.MigrateOption) error {
 	return runtime.Migrate(ctx, c.drv, migrate.Tables, opts...)
 }
 
 // WriteMigration writes the statements that Migrate would run now, and changes
 // nothing.
-func (c *Client) WriteMigration(ctx context.Context, w io.Writer, opts ...schema.MigrateOption) error {
+func (c *Client) WriteMigration(ctx context.Context, w io.Writer, opts ...protent.MigrateOption) error {
 	return runtime.WriteMigration(ctx, c.drv, w, migrate.Tables, opts...)
+}
+
+// PlanMigration inspects the database and returns the migration plan, SQL
+// statements, and risk classification without modifying the database.
+func (c *Client) PlanMigration(ctx context.Context, opts ...protent.MigrateOption) (*protent.MigrationPlan, error) {
+	return runtime.PlanMigration(ctx, c.drv, migrate.Tables, opts...)
 }
 
 // WithTx runs fn in a transaction. It commits if fn returns nil and rolls back

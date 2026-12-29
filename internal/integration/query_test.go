@@ -273,14 +273,31 @@ func TestQuery(t *testing.T) {
 	})
 	t.Run("GetMany", func(t *testing.T) {
 		all := must[[]*dbpb.Sample](t)(q.Clone().Order(sample.ByCode()).All(ctx))
-		got := must[map[int64]*dbpb.Sample](t)(client.Sample.GetMany(ctx, all[3].Id, all[0].Id, all[3].Id, -1))
+		got := must[map[int64]*dbpb.Sample](t)(client.Sample.GetMany(ctx, []int64{all[3].Id, all[0].Id, all[3].Id, -1}))
 		if len(got) != 2 {
 			t.Errorf("%d rows, want 2", len(got))
 		}
 		equal(t, "GetMany", got[all[3].Id], all[3])
 		equal(t, "GetMany", got[all[0].Id], all[0])
-		if got := must[map[int64]*dbpb.Sample](t)(client.Sample.GetMany(ctx)); got == nil || len(got) != 0 {
+		if got := must[map[int64]*dbpb.Sample](t)(client.Sample.GetMany(ctx, nil)); got == nil || len(got) != 0 {
 			t.Errorf("no keys: %v", got)
+		}
+		filtered := must[map[int64]*dbpb.Sample](t)(client.Sample.GetMany(ctx, []int64{all[0].Id, all[3].Id}, func(q *db.SampleQuery) {
+			q.Select(sample.FieldCode).Where(sample.I64GT(1))
+		}))
+		if len(filtered) != 1 || filtered[all[3].Id].GetCode() != all[3].Code || filtered[all[3].Id].GetNote() != "" {
+			t.Errorf("GetMany with options: %v", filtered)
+		}
+		for name, page := range map[string]func(*db.SampleQuery){
+			"Limit":  func(q *db.SampleQuery) { q.Limit(1) },
+			"Offset": func(q *db.SampleQuery) { q.Offset(1) },
+		} {
+			if _, err := client.Sample.GetMany(ctx, []int64{all[0].Id}, page); !protent.IsValidationError(err) {
+				t.Errorf("GetMany %s: %v", name, err)
+			}
+			if _, err := client.Sample.GetMany(ctx, nil, page); !protent.IsValidationError(err) {
+				t.Errorf("GetMany empty %s: %v", name, err)
+			}
 		}
 	})
 	t.Run("count with a select expression", func(t *testing.T) {
@@ -598,4 +615,172 @@ func TestReferences(t *testing.T) {
 	if id := must[int64](t)(client.Sample.Query().Where(sample.HasSampleByParentIdWith(sample.CodeEQ("child"))).OnlyID(ctx)); id != parent.Id {
 		t.Errorf("parent = %d, want %d", id, parent.Id)
 	}
+}
+
+func TestStreamingAndSymmetry(t *testing.T) {
+	drv := openEmpty(t)
+	drv.DB().SetMaxOpenConns(1) // early break must release the single connection immediately
+	client := db.NewClient(drv)
+	ctx := t.Context()
+	if err := client.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, client)
+
+	t.Run("AllSeq", func(t *testing.T) {
+		var got []*dbpb.Sample
+		for m, err := range client.Sample.Query().Order(sample.ByCode()).AllSeq(ctx) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, m)
+		}
+		if codes(got) != "abcde" {
+			t.Errorf("AllSeq: %q", codes(got))
+		}
+		// Early break must close rows and free the single connection.
+		var first string
+		for m, err := range client.Sample.Query().Order(sample.ByCode()).AllSeq(ctx) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			first = m.Code
+			break
+		}
+		if first != "a" || drv.DB().Stats().InUse != 0 {
+			t.Errorf("early break: first=%q inUse=%d", first, drv.DB().Stats().InUse)
+		}
+		// Subsequent query succeeds on single-connection pool.
+		if n := must[int](t)(client.Sample.Query().Count(ctx)); n != 5 {
+			t.Errorf("Count after early break = %d", n)
+		}
+		// Setup / validation error propagates.
+		var gotErr error
+		for _, err := range client.Sample.Query().Limit(-1).AllSeq(ctx) {
+			gotErr = err
+		}
+		if !protent.IsValidationError(gotErr) {
+			t.Errorf("AllSeq validation error = %v", gotErr)
+		}
+	})
+
+	t.Run("RawSeq and RawQuery", func(t *testing.T) {
+		rawSQL := rebind("SELECT code, i64 * 2 AS i64, 'ignored' AS extra_col FROM samples WHERE i64 > ? ORDER BY i64")
+		var got []*dbpb.Sample
+		for m, err := range client.Sample.RawSeq(ctx, rawSQL, 2) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, m)
+		}
+		if codes(got) != "cde" || got[0].I64 != 6 {
+			t.Errorf("RawSeq: %q, i64=%d", codes(got), got[0].I64)
+		}
+		for _, err := range client.Sample.RawSeq(ctx, rawSQL, 2) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		if drv.DB().Stats().InUse != 0 {
+			t.Errorf("RawSeq early break leaked connection: %d", drv.DB().Stats().InUse)
+		}
+
+		sel := sql.Select("code", "i64").From(sql.Table(sample.Table)).Where(sql.GT("i64", 3)).OrderBy("i64")
+		// RawQuery injects dialect and runs the same selector twice cleanly.
+		for range 2 {
+			rows := must[[]*dbpb.Sample](t)(client.Sample.RawQuery(ctx, sel))
+			if codes(rows) != "de" {
+				t.Errorf("RawQuery: %q", codes(rows))
+			}
+		}
+		var streamed []*dbpb.Sample
+		for m, err := range client.Sample.RawQuerySeq(ctx, sel) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			streamed = append(streamed, m)
+			break
+		}
+		if len(streamed) != 1 || streamed[0].Code != "d" || drv.DB().Stats().InUse != 0 {
+			t.Errorf("RawQuerySeq early break: %v, inUse=%d", streamed, drv.DB().Stats().InUse)
+		}
+
+		// Mid-stream / invalid SQL error propagates.
+		var sqlErr error
+		for _, err := range client.Sample.RawSeq(ctx, "SELECT FROM") {
+			sqlErr = err
+		}
+		if sqlErr == nil {
+			t.Error("RawSeq invalid SQL returned nil error")
+		}
+		var qErr error
+		for _, err := range client.Sample.RawQuerySeq(ctx, client.Sample.Query().GroupBy("nope")) {
+			qErr = err
+		}
+		validationColumn(t, qErr, "nope")
+	})
+
+	t.Run("QueryAsSeq RawAs RawAsSeq", func(t *testing.T) {
+		sel := sql.Select("code", "i64").From(sql.Table(sample.Table)).Where(sql.GTE("i64", 2)).OrderBy("i64")
+		var got []*dbpb.Sample
+		for m, err := range protent.QueryAsSeq[dbpb.Sample](ctx, client, sel) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, m)
+		}
+		if codes(got) != "bcde" {
+			t.Errorf("QueryAsSeq: %q", codes(got))
+		}
+		for _, err := range protent.QueryAsSeq[dbpb.Sample](ctx, client, sel) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		if drv.DB().Stats().InUse != 0 {
+			t.Errorf("QueryAsSeq early break leaked connection: %d", drv.DB().Stats().InUse)
+		}
+
+		rawSQL := rebind("SELECT code, i64 FROM samples WHERE i64 >= ? ORDER BY i64")
+		rawRows := must[[]*dbpb.Sample](t)(protent.RawAs[dbpb.Sample](ctx, client, rawSQL, 4))
+		if codes(rawRows) != "de" {
+			t.Errorf("RawAs: %q", codes(rawRows))
+		}
+		var rawSeqRows []*dbpb.Sample
+		for m, err := range protent.RawAsSeq[dbpb.Sample](ctx, client, rawSQL, 3) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			rawSeqRows = append(rawSeqRows, m)
+			if len(rawSeqRows) == 2 {
+				break
+			}
+		}
+		if codes(rawSeqRows) != "cd" || drv.DB().Stats().InUse != 0 {
+			t.Errorf("RawAsSeq early break: %q, inUse=%d", codes(rawSeqRows), drv.DB().Stats().InUse)
+		}
+
+		// Mid-stream scan error (e.g. second row fails conversion) propagates wrapped with message name.
+		if err := client.Sample.Create().SetCode("z").SetI64(99).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		midSQL := rebind("SELECT code, CASE WHEN code = 'z' THEN 'bad' ELSE 'paid' END AS status FROM samples WHERE code IN ('a', 'z') ORDER BY code")
+		var seen []string
+		var midErr error
+		for m, err := range protent.RawAsSeq[dbpb.Sample](ctx, client, midSQL) {
+			if err != nil {
+				midErr = err
+				break
+			}
+			seen = append(seen, m.Code)
+		}
+		if !slices.Equal(seen, []string{"a"}) || midErr == nil || !strings.Contains(midErr.Error(), "dbpb.Sample") {
+			t.Errorf("mid-stream error: seen=%v err=%v", seen, midErr)
+		}
+		if drv.DB().Stats().InUse != 0 {
+			t.Errorf("RawAsSeq mid-stream error leaked connection: %d", drv.DB().Stats().InUse)
+		}
+	})
 }

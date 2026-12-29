@@ -15,6 +15,7 @@ import (
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 	"github.com/go-sphere/protent/ent/schema/field"
+	"github.com/go-sphere/protent/internal/opctx"
 )
 
 // sqlState returns the code of an error of PostgreSQL, or nothing. The errors of pgx
@@ -60,6 +61,7 @@ func (migrationTx) Dialect() string { return dialect.Postgres }
 // LastInsertId.
 func (t *Table[M, K]) insertReturning(ctx context.Context, conn dialect.ExecQuerier, rows []row[M]) (err error) {
 	defer func() { err = wrapError("insert into", t.table, err) }()
+	ctx = opctx.With(ctx, opctx.Info{Dialect: dialect.Postgres, Table: t.table, Op: "insert into"})
 	query, args, err := t.insertInto(dialect.Postgres, rows, true).Returning(t.key().Name).QueryErr()
 	if err != nil {
 		return err

@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"iter"
 	"math"
 	"slices"
 
@@ -95,19 +96,40 @@ func (q *Query[M, P, K]) Clone() *Query[M, P, K] {
 // All returns the matching rows. The slice is empty, not nil, if there are
 // none.
 func (q *Query[M, P, K]) All(ctx context.Context) ([]*M, error) {
-	if err := q.checkPage(); err != nil {
+	query, args, err := q.statement(ctx)
+	if err != nil {
 		return nil, err
+	}
+	return q.table.read(ctx, q.drv, query, args)
+}
+
+// AllSeq streams the matching rows one by one. Breaking out of the range loop
+// closes the underlying rows immediately.
+func (q *Query[M, P, K]) AllSeq(ctx context.Context) iter.Seq2[*M, error] {
+	return func(yield func(*M, error) bool) {
+		query, args, err := q.statement(ctx)
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		q.table.readSeq(ctx, q.drv, "query", query, args)(yield)
+	}
+}
+
+func (q *Query[M, P, K]) statement(ctx context.Context) (string, []any, error) {
+	if err := q.checkPage(); err != nil {
+		return "", nil, err
 	}
 	columns := q.table.quoted
 	if q.fields != nil {
 		if err := q.table.known(q.fields...); err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		columns = q.table.quote(append([]string{q.table.key().Name}, q.fields...)...)
 	}
 	s := selector(ctx, q.drv, &q.table.columns, columns, q.preds)
 	q.page(s)
-	return q.run(ctx, s)
+	return render("query", q.table.table, s)
 }
 
 // First returns the first matching row, or a *NotFoundError.
@@ -148,7 +170,7 @@ func (q *Query[M, P, K]) Count(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return scanNumber[int](ctx, q.drv, q.table.table, query, args)
+	return scanNumberOp[int](ctx, q.drv, "query", q.table.table, query, args)
 }
 
 // Exist reports whether any row matches.
@@ -220,12 +242,4 @@ func (q *Query[M, P, K]) modify(s *sql.Selector) {
 	for _, m := range q.modifiers {
 		m(s)
 	}
-}
-
-func (q *Query[M, P, K]) run(ctx context.Context, s *sql.Selector) ([]*M, error) {
-	query, args, err := render("query", q.table.table, s)
-	if err != nil {
-		return nil, err
-	}
-	return q.table.read(ctx, q.drv, query, args)
 }

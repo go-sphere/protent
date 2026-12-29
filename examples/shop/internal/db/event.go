@@ -148,6 +148,13 @@ type EventCreateBulk struct {
 	*eventCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *EventCreateBulk) BatchSize(n int) *EventCreateBulk {
+	runtime.BatchSize(b.eventCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is EventCreate.OnConflictColumns for every row.
 func (b *EventCreateBulk) OnConflictColumns(columns ...string) *EventUpsert {
 	return eventUpsertOf(runtime.NewBulkUpsert(b.eventCreateBulk, columns...))

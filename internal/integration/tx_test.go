@@ -599,3 +599,283 @@ func TestOnCommitAndOnRollback(t *testing.T) {
 	}
 	check("wrapped", committed)
 }
+
+func TestObserveTxAndOpInfo(t *testing.T) {
+	var (
+		mu     sync.Mutex
+		events []protent.TxEvent
+		ops    []protent.OpInfo
+	)
+	recordOp := func(ctx context.Context, _ string, _ []any, next func(context.Context) error) error {
+		if info, ok := protent.OpInfoFromContext(ctx); ok {
+			mu.Lock()
+			ops = append(ops, info)
+			mu.Unlock()
+		}
+		return next(ctx)
+	}
+	recordTx := func(_ context.Context, ev protent.TxEvent) {
+		mu.Lock()
+		events = append(events, ev)
+		mu.Unlock()
+	}
+
+	// Compose ObserveTx outside WrapDriver so WrapDriver sees TxID/Attempt attached by ObserveTx/runtime.
+	drv := protent.ObserveTx(protent.WrapDriver(openEmpty(t), recordOp), recordTx)
+	client := db.NewClient(drv)
+	ctx := t.Context()
+	if err := client.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	migrateOps := slices.Clone(ops)
+	ops = nil
+	events = nil
+	mu.Unlock()
+	if len(migrateOps) == 0 || !slices.ContainsFunc(migrateOps, func(info protent.OpInfo) bool {
+		return info.Op == "migrate" && info.Dialect == drv.Dialect()
+	}) {
+		t.Errorf("migrate OpInfo missing: %+v", migrateOps)
+	}
+
+	t.Run("operations outside tx", func(t *testing.T) {
+		mu.Lock()
+		ops = nil
+		mu.Unlock()
+		if err := client.Setting.Create().SetId("op1").SetValue([]byte("v")).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Setting.Create().SetId("op1").SetValue([]byte("v2")).OnConflictColumns(setting.FieldId).UpdateNewValues().Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Setting.Update().Where(setting.IdEQ("op1")).SetValue([]byte("v3")).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Setting.Query().Where(setting.IdEQ("op1")).All(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Setting.Query().Aggregate(protent.Count()).Int(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := protent.QueryAs[dbpb.Setting](ctx, client, sql.Expr("SELECT id FROM settings")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := protent.RawAs[dbpb.Setting](ctx, client, "SELECT id FROM settings"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Setting.Delete().Where(setting.IdEQ("op1")).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+
+		wantOps := []string{"insert into", "upsert into", "update", "query", "aggregate", "query", "raw", "delete from"}
+		mu.Lock()
+		got := slices.Clone(ops)
+		mu.Unlock()
+		if len(got) != len(wantOps) {
+			t.Fatalf("got %d ops %+v, want %d (%v)", len(got), got, len(wantOps), wantOps)
+		}
+		for i, wantOp := range wantOps {
+			if got[i].Op != wantOp || got[i].TxID != 0 || got[i].Attempt != 0 {
+				t.Errorf("op[%d] = %+v, want Op=%q TxID=0 Attempt=0", i, got[i], wantOp)
+			}
+		}
+	})
+
+	t.Run("commit and OpInfo inside WithTx", func(t *testing.T) {
+		mu.Lock()
+		events, ops = nil, nil
+		mu.Unlock()
+
+		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+			if err := tx.Setting.Create().SetId("c1").Exec(ctx); err != nil {
+				return err
+			}
+			_, err := tx.Setting.Query().Where(setting.IdEQ("c1")).All(ctx)
+			return err
+		}, protent.Isolation(stdsql.LevelSerializable))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		evs, recorded := slices.Clone(events), slices.Clone(ops)
+		mu.Unlock()
+		if len(evs) != 2 || evs[0].Phase != protent.TxBegin || evs[1].Phase != protent.TxCommit || evs[1].Err != nil {
+			t.Fatalf("events = %+v", evs)
+		}
+		if evs[0].TxID == 0 || evs[0].TxID != evs[1].TxID || evs[0].Attempt != 1 || evs[0].Isolation != stdsql.LevelSerializable {
+			t.Errorf("event metadata mismatch: %+v", evs)
+		}
+		if len(recorded) != 2 || recorded[0].TxID != evs[0].TxID || recorded[0].Attempt != 1 || recorded[0].Table != setting.Table {
+			t.Errorf("recorded OpInfo inside tx: %+v", recorded)
+		}
+	})
+
+	t.Run("rollback and BeginTx raw calls", func(t *testing.T) {
+		mu.Lock()
+		events, ops = nil, nil
+		mu.Unlock()
+
+		tx := must[*db.Tx](t)(client.BeginTx(ctx, &stdsql.TxOptions{ReadOnly: onPostgres}))
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM settings")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = rows.Close()
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+
+		mu.Lock()
+		evs, recorded := slices.Clone(events), slices.Clone(ops)
+		mu.Unlock()
+		if len(evs) != 2 || evs[0].Phase != protent.TxBegin || evs[1].Phase != protent.TxRollback || evs[0].ReadOnly != onPostgres {
+			t.Fatalf("BeginTx events = %+v", evs)
+		}
+		if len(recorded) != 1 || recorded[0].TxID != evs[0].TxID || recorded[0].Attempt != 1 {
+			t.Errorf("BeginTx QueryContext OpInfo = %+v", recorded)
+		}
+	})
+
+	t.Run("retries track attempt with same TxID", func(t *testing.T) {
+		mu.Lock()
+		events, ops = nil, nil
+		mu.Unlock()
+
+		runs := 0
+		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+			runs++
+			_ = tx.Setting.Create().SetId(fmt.Sprintf("retry-%d", runs)).Exec(ctx)
+			if runs == 1 {
+				return errors.New("Error 1213 (40001): Deadlock found")
+			}
+			return nil
+		}, protent.Retry(2))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		evs, recorded := slices.Clone(events), slices.Clone(ops)
+		mu.Unlock()
+		if len(evs) != 4 {
+			t.Fatalf("expected 4 events (begin/rollback, begin/commit), got %+v", evs)
+		}
+		if evs[0].Phase != protent.TxBegin || evs[1].Phase != protent.TxRollback || evs[0].Attempt != 1 || evs[1].Attempt != 1 {
+			t.Errorf("attempt 1 events = %+v", evs[:2])
+		}
+		if evs[2].Phase != protent.TxBegin || evs[3].Phase != protent.TxCommit || evs[2].Attempt != 2 || evs[3].Attempt != 2 {
+			t.Errorf("attempt 2 events = %+v", evs[2:])
+		}
+		if evs[0].TxID == 0 || evs[0].TxID != evs[2].TxID {
+			t.Errorf("expected same non-zero TxID across WithTx retries, got %d vs %d", evs[0].TxID, evs[2].TxID)
+		}
+		if len(recorded) != 2 || recorded[0].Attempt != 1 || recorded[0].TxID != evs[0].TxID || recorded[1].Attempt != 2 || recorded[1].TxID != evs[2].TxID {
+			t.Errorf("retry OpInfo = %+v", recorded)
+		}
+	})
+
+	t.Run("WrapDriver outside ObserveTx also works", func(t *testing.T) {
+		c2 := db.NewClient(protent.WrapDriver(protent.ObserveTx(openEmpty(t), recordTx), recordOp))
+		if err := c2.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		events, ops = nil, nil
+		mu.Unlock()
+		err := c2.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+			return tx.Setting.Create().SetId("w").Exec(ctx)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		evs := slices.Clone(events)
+		mu.Unlock()
+		if len(evs) != 2 || evs[0].Phase != protent.TxBegin || evs[1].Phase != protent.TxCommit {
+			t.Errorf("events = %+v", evs)
+		}
+	})
+
+	t.Run("ctx inside WithTx does not taint outer client or independent BeginTx", func(t *testing.T) {
+		var (
+			mu2     sync.Mutex
+			ops2    []protent.OpInfo
+			events2 []protent.TxEvent
+		)
+		recordOp2 := func(ctx context.Context, _ string, _ []any, next func(context.Context) error) error {
+			if info, ok := protent.OpInfoFromContext(ctx); ok {
+				mu2.Lock()
+				ops2 = append(ops2, info)
+				mu2.Unlock()
+			}
+			return next(ctx)
+		}
+		recordTx2 := func(_ context.Context, ev protent.TxEvent) {
+			mu2.Lock()
+			events2 = append(events2, ev)
+			mu2.Unlock()
+		}
+		c2 := db.NewClient(protent.ObserveTx(protent.WrapDriver(openEmpty(t), recordOp2), recordTx2))
+		if err := c2.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		events, ops = nil, nil
+		mu.Unlock()
+		mu2.Lock()
+		events2, ops2 = nil, nil
+		mu2.Unlock()
+
+		var tx2 *db.Tx
+		err := client.WithTx(ctx, func(ctx context.Context, tx *db.Client) error {
+			if err := tx.Setting.Create().SetId("iso-tx").Exec(ctx); err != nil {
+				return err
+			}
+			// Using outer non-tx client with callback ctx must report TxID=0, Attempt=0.
+			if _, err := client.Setting.Query().Count(ctx); err != nil {
+				return err
+			}
+			// Starting an independent BeginTx on another client with callback ctx must get its own TxID.
+			var err error
+			tx2, err = c2.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			rows, err := tx2.QueryContext(ctx, "SELECT id FROM settings")
+			if err != nil {
+				_ = tx2.Rollback()
+				return err
+			}
+			_ = rows.Close()
+			return tx2.Rollback()
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		evs1, recorded1 := slices.Clone(events), slices.Clone(ops)
+		mu.Unlock()
+		mu2.Lock()
+		evs2, recorded2 := slices.Clone(events2), slices.Clone(ops2)
+		mu2.Unlock()
+
+		if len(evs1) != 2 || evs1[0].TxID == 0 {
+			t.Fatalf("evs1 = %+v", evs1)
+		}
+		if len(recorded1) != 2 {
+			t.Fatalf("recorded1 = %+v, want 2 ops (tx insert + outer count)", recorded1)
+		}
+		if recorded1[0].TxID != evs1[0].TxID || recorded1[0].Attempt != 1 {
+			t.Errorf("tx op OpInfo = %+v, want TxID=%d Attempt=1", recorded1[0], evs1[0].TxID)
+		}
+		if recorded1[1].TxID != 0 || recorded1[1].Attempt != 0 {
+			t.Errorf("outer client op OpInfo = %+v, want TxID=0 Attempt=0", recorded1[1])
+		}
+		if len(evs2) != 2 || evs2[0].TxID == 0 || evs2[0].TxID == evs1[0].TxID || evs2[0].Attempt != 1 {
+			t.Errorf("independent BeginTx events = %+v (outer TxID=%d)", evs2, evs1[0].TxID)
+		}
+		if len(recorded2) != 1 || recorded2[0].TxID != evs2[0].TxID || recorded2[0].Attempt != 1 {
+			t.Errorf("independent BeginTx op OpInfo = %+v, want TxID=%d Attempt=1", recorded2, evs2[0].TxID)
+		}
+	})
+}

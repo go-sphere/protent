@@ -5,7 +5,9 @@ import (
 	"context"
 	stdsql "database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"iter"
 	"slices"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -15,7 +17,9 @@ import (
 
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
+	"github.com/go-sphere/protent/internal/opctx"
 	"github.com/go-sphere/protent/internal/sqltime"
+	"github.com/go-sphere/protent/internal/tablectx"
 	protentpb "github.com/go-sphere/protent/sphere/protent"
 )
 
@@ -39,14 +43,43 @@ import (
 func QueryAs[T any, PT interface {
 	*T
 	proto.Message
-}](ctx context.Context, client interface{ Driver() dialect.Driver }, query sql.Querier) (_ []PT, err error) {
-	desc := PT(new(T)).ProtoReflect().Descriptor()
-	defer func() {
-		if err != nil {
-			err = fmt.Errorf("protent: query %s: %w", desc.FullName(), err)
-		}
-	}()
-	drv := client.Driver()
+}](ctx context.Context, client interface{ Driver() dialect.Driver }, query sql.Querier) ([]PT, error) {
+	return queryAs[T, PT](ctx, client, query, "query")
+}
+
+// QueryAsSeq streams the rows of query into messages of type T one by one.
+// Breaking out of the range loop closes the underlying rows immediately.
+func QueryAsSeq[T any, PT interface {
+	*T
+	proto.Message
+}](ctx context.Context, client interface{ Driver() dialect.Driver }, query sql.Querier) iter.Seq2[PT, error] {
+	return queryAsSeq[T, PT](ctx, client, query, "query")
+}
+
+// RawAs runs a hand-written SQL query and reads each row into a new message of
+// type T. Placeholders are those of the database (? for MySQL and SQLite, $1 for
+// PostgreSQL).
+func RawAs[T any, PT interface {
+	*T
+	proto.Message
+}](ctx context.Context, client interface{ Driver() dialect.Driver }, query string, args ...any) ([]PT, error) {
+	return queryAs[T, PT](ctx, client, sql.Expr(query, args...), "raw")
+}
+
+// RawAsSeq streams the rows of a hand-written SQL query into messages of type T
+// one by one. Breaking out of the range loop closes the underlying rows
+// immediately.
+func RawAsSeq[T any, PT interface {
+	*T
+	proto.Message
+}](ctx context.Context, client interface{ Driver() dialect.Driver }, query string, args ...any) iter.Seq2[PT, error] {
+	return queryAsSeq[T, PT](ctx, client, sql.Expr(query, args...), "raw")
+}
+
+func prepareAsQuery(drv dialect.Driver, query sql.Querier) (string, []any, error) {
+	if query == nil {
+		return "", nil, errors.New("nil query")
+	}
 	if b, ok := query.(interface {
 		Dialect() string
 		SetDialect(name string)
@@ -58,9 +91,33 @@ func QueryAs[T any, PT interface {
 		b.SetTotal(0) // a query can be used again, and PostgreSQL numbers its arguments
 	}
 	text, args := query.Query()
-	if q, ok := query.(interface{ Err() error }); ok && q.Err() != nil {
-		return nil, q.Err()
+	if s, ok := query.(*sql.Selector); ok {
+		if err := tablectx.Err(s); err != nil {
+			return "", nil, err
+		}
 	}
+	if q, ok := query.(interface{ Err() error }); ok && q.Err() != nil {
+		return "", nil, q.Err()
+	}
+	return text, args, nil
+}
+
+func queryAs[T any, PT interface {
+	*T
+	proto.Message
+}](ctx context.Context, client interface{ Driver() dialect.Driver }, query sql.Querier, op string) (_ []PT, err error) {
+	desc := PT(new(T)).ProtoReflect().Descriptor()
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("protent: query %s: %w", desc.FullName(), err)
+		}
+	}()
+	drv := client.Driver()
+	text, args, err := prepareAsQuery(drv, query)
+	if err != nil {
+		return nil, err
+	}
+	ctx = opctx.With(ctx, opctx.Info{Dialect: drv.Dialect(), Op: op})
 	var rows sql.Rows
 	if err := drv.Query(ctx, text, args, &rows); err != nil {
 		return nil, err
@@ -70,14 +127,9 @@ func QueryAs[T any, PT interface {
 	if err != nil {
 		return nil, err
 	}
-	fields := make([]resultField, len(names))
-	dests := make([]any, len(names))
-	for i, name := range names {
-		if fields[i].desc = fieldOfColumn(desc, name); fields[i].desc == nil {
-			return nil, fmt.Errorf("the message has no field for the column %q", name)
-		}
-		fields[i].enum = enumStrings(fields[i].desc)
-		dests[i] = &fields[i]
+	fields, dests, err := buildResultFields(desc, names)
+	if err != nil {
+		return nil, err
 	}
 	out := []PT{}
 	for rows.Next() {
@@ -92,6 +144,71 @@ func QueryAs[T any, PT interface {
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+func queryAsSeq[T any, PT interface {
+	*T
+	proto.Message
+}](ctx context.Context, client interface{ Driver() dialect.Driver }, query sql.Querier, op string) iter.Seq2[PT, error] {
+	desc := PT(new(T)).ProtoReflect().Descriptor()
+	wrap := func(err error) error {
+		return fmt.Errorf("protent: query %s: %w", desc.FullName(), err)
+	}
+	return func(yield func(PT, error) bool) {
+		drv := client.Driver()
+		text, args, err := prepareAsQuery(drv, query)
+		if err != nil {
+			yield(nil, wrap(err))
+			return
+		}
+		ctx = opctx.With(ctx, opctx.Info{Dialect: drv.Dialect(), Op: op})
+		var rows sql.Rows
+		if err := drv.Query(ctx, text, args, &rows); err != nil {
+			yield(nil, wrap(err))
+			return
+		}
+		defer rows.Close() //nolint:errcheck // closed on early exit or after Rows.Err
+		names, err := rows.Columns()
+		if err != nil {
+			yield(nil, wrap(err))
+			return
+		}
+		fields, dests, err := buildResultFields(desc, names)
+		if err != nil {
+			yield(nil, wrap(err))
+			return
+		}
+		for rows.Next() {
+			m := PT(new(T))
+			msg := m.ProtoReflect()
+			for i := range fields {
+				fields[i].msg = msg
+			}
+			if err := rows.Scan(dests...); err != nil {
+				yield(nil, wrap(err))
+				return
+			}
+			if !yield(m, nil) {
+				return
+			}
+		}
+		if err := rows.Err(); err != nil {
+			yield(nil, wrap(err))
+		}
+	}
+}
+
+func buildResultFields(desc protoreflect.MessageDescriptor, names []string) ([]resultField, []any, error) {
+	fields := make([]resultField, len(names))
+	dests := make([]any, len(names))
+	for i, name := range names {
+		if fields[i].desc = fieldOfColumn(desc, name); fields[i].desc == nil {
+			return nil, nil, fmt.Errorf("the message has no field for the column %q", name)
+		}
+		fields[i].enum = enumStrings(fields[i].desc)
+		dests[i] = &fields[i]
+	}
+	return fields, dests, nil
 }
 
 func fieldOfColumn(m protoreflect.MessageDescriptor, column string) protoreflect.FieldDescriptor {

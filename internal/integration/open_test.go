@@ -14,10 +14,12 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
+	"github.com/go-sphere/protent"
 	"github.com/go-sphere/protent/ent/dialect"
 	"github.com/go-sphere/protent/ent/dialect/sql"
 	"github.com/go-sphere/protent/ent/dialect/sql/schema"
 	"github.com/go-sphere/protent/internal/integration/db"
+	"github.com/go-sphere/protent/runtime"
 )
 
 // The variables select the database of the suite: a MySQL or MariaDB server, such as
@@ -104,15 +106,15 @@ func open(t testing.TB) *db.Client {
 }
 
 // recordStatements collects the statements a migration runs.
-func recordStatements(stmts *[]string) schema.MigrateOption {
-	return schema.WithApplyHook(func(next schema.Applier) schema.Applier {
+func recordStatements(stmts *[]string) protent.MigrateOption {
+	return runtime.WithSchemaOptions(schema.WithApplyHook(func(next schema.Applier) schema.Applier {
 		return schema.ApplyFunc(func(ctx context.Context, conn dialect.ExecQuerier, plan *migrate.Plan) error {
 			for _, c := range plan.Changes {
 				*stmts = append(*stmts, c.Cmd)
 			}
 			return next.Apply(ctx, conn, plan)
 		})
-	})
+	}))
 }
 
 // mustNotMigrate fails if migrating again changes anything.

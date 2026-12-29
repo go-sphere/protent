@@ -108,10 +108,11 @@ func (c *NotificationClient) UpdateOneID(id int64) *NotificationUpdateOne {
 }
 
 // LoadUserId returns the User rows that user_id points to, by primary key. It
-// takes one query for every 10000 of them. A reference that is unset, or points to
-// nothing, has no entry.
-func (c *NotificationClient) LoadUserId(ctx context.Context, ms ...*shopdb.Notification) (map[int64]*shopdb.User, error) {
-	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Notification) *int64 { return &m.UserId })...)
+// takes one query for every 10000 of them. The options can filter, sort and select,
+// but not limit or offset: that would cut off rows across keys. A reference that is
+// unset, or points to nothing, has no entry.
+func (c *NotificationClient) LoadUserId(ctx context.Context, ms []*shopdb.Notification, opts ...func(q *UserQuery)) (map[int64]*shopdb.User, error) {
+	return userClientOf(c.drv).GetMany(ctx, runtime.Refs(ms, func(m *shopdb.Notification) *int64 { return &m.UserId }), opts...)
 }
 
 // NotificationCreate builds an INSERT of one row.
@@ -154,6 +155,13 @@ func (b *NotificationCreate) OnConflictColumns(columns ...string) *NotificationU
 // NotificationCreateBulk builds one INSERT of several rows.
 type NotificationCreateBulk struct {
 	*notificationCreateBulk
+}
+
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *NotificationCreateBulk) BatchSize(n int) *NotificationCreateBulk {
+	runtime.BatchSize(b.notificationCreateBulk, n)
+	return b
 }
 
 // OnConflictColumns is NotificationCreate.OnConflictColumns for every row.

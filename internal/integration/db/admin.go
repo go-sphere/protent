@@ -174,6 +174,13 @@ type AdminCreateBulk struct {
 	*adminCreateBulk
 }
 
+// BatchSize sets the maximum number of rows per INSERT statement. Values <= 0
+// fail with a *protent.ValidationError on Save, Exec, or Upsert.
+func (b *AdminCreateBulk) BatchSize(n int) *AdminCreateBulk {
+	runtime.BatchSize(b.adminCreateBulk, n)
+	return b
+}
+
 // OnConflictColumns is AdminCreate.OnConflictColumns for every row.
 func (b *AdminCreateBulk) OnConflictColumns(columns ...string) *AdminUpsert {
 	return adminUpsertOf(runtime.NewBulkUpsert(b.adminCreateBulk, columns...))

@@ -13,7 +13,7 @@ PACKAGES = $$($(GO) list ./... | grep -v '^github.com/go-sphere/protent/ent')
 
 .DEFAULT_GOAL := check
 
-.PHONY: deps-update tidy tidy-check sync-ent check-ent test-ent fmt build test test-databases lint buf-check check verify breaking generate
+.PHONY: deps-update tidy tidy-check sync-ent check-ent test-ent fmt build test test-databases lint buf-check api-compat check verify breaking generate
 
 # Runs a command in every module and stops at the first failure.
 define each
@@ -74,9 +74,12 @@ buf-check:
 	buf lint
 	buf build
 
+api-compat:
+	./scripts/check-api-compat.sh
+
 check: tidy-check check-ent lint test
 
-verify: check test-ent test-databases breaking
+verify: check api-compat test-ent test-databases breaking
 
 LATEST_TAG := $(shell git describe --tags --abbrev=0 2>/dev/null)
 

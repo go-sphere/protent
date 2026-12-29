@@ -215,7 +215,7 @@ func payBack(ctx context.Context, tx *db.Client, o *shopdb.Order, r *shopdb.Refu
 	if err != nil {
 		return err
 	}
-	items, err := tx.RefundItem.LoadOrderItemId(ctx, lines...)
+	items, err := tx.RefundItem.LoadOrderItemId(ctx, lines)
 	if err != nil {
 		return err
 	}
